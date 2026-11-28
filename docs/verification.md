@@ -29,12 +29,12 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
-## Results (98 samples, Windows x64, 28 November 2026)
+## Results (104 samples, Windows x64, 28 November 2026)
 
-`tools\verify.ps1` reported **188 passed, 0 failed** with the .NET 11.0.100 SDK:
-98 sample programs, 5 leak-report checks (`ARC_LEAKS=1`), 66 must-fail
+`tools\verify.ps1` reported **199 passed, 0 failed** with the .NET 11.0.100 SDK:
+104 sample programs, 5 leak-report checks (`ARC_LEAKS=1`), 71 must-fail
 diagnostics, 2 run-time abort checks, 3 command-line checks, 10 cycle checks,
-2 `ARC3200` checks, one run of the analyser unit tests (97 xUnit tests), and one
+2 `ARC3200` checks, one run of the analyser unit tests (99 xUnit tests), and one
 reference-surface check. `live=0` means every object was reclaimed.
 `byref` allocates nothing because it uses only value types, and `numerics` allocates only the strings of one concatenation check.
 `cycle_strong`, `cycle_struct`, `finaliser_cycle`, `lambda_cycle` and `event_cycle` are the leaks the harness
@@ -129,6 +129,12 @@ asserts on purpose.
 | `enumerable_foreach` | Interface dispatch and enumerator disposal on completion, break and exception | alloc=11 dead=11 freed=11 **live=0** | `enumerable foreach PASS` |
 | `iterators` | Iterator methods and getters, repeated enumeration, `finally` on dispose, `using`, `foreach` and lambdas inside iterators, generics | alloc=120 dead=120 freed=120 **live=0** | `iterators done` |
 | `iterators_regions` | Struct, array and string locals across a `yield`, nested `try` regions, an exception caught inside an iterator, recursion | alloc=99 dead=99 freed=99 **live=0** | `regions done` |
+| `linq_basic` | Filters, projections, set operators, quantifiers, element access, aggregates and conversions | alloc=1013 dead=1013 freed=1013 **live=0** | `linq basic PASS` |
+| `linq_ordering` | `OrderBy` and `ThenBy` over primitives, strings, `IComparable` classes and `IComparer` keys, and a stable sort | alloc=899 dead=899 freed=899 **live=0** | `linq ordering PASS` |
+| `linq_grouping_joins` | `GroupBy`, `ToLookup`, `Join`, `GroupJoin` and `ToDictionary` | alloc=701 dead=701 freed=701 **live=0** | `linq grouping joins PASS` |
+| `linq_query` | Query syntax, transparent identifiers, captured variables and anonymous types | alloc=1339 dead=1339 freed=1339 **live=0** | `linq query PASS` |
+| `linq_lifetime` | Early exit disposes the source, finalisers run at the last release, and execution is deferred | alloc=212 dead=212 freed=212 **live=0** | `linq lifetime PASS` |
+| `linq_errors` | Empty and null sequences, bad ranges and overflow raise the .NET exceptions | alloc=355 dead=355 freed=355 **live=0** | `linq errors PASS` |
 | `checked_arithmetic` | Checked integral overflow and conversions, catchable exceptions, and nested unchecked arithmetic | alloc=13 dead=13 freed=13 **live=0** | `checked PASS` |
 | `bitwise` | Eager Boolean operators, masked shifts, signed and unsigned shifts, and compound updates | alloc=1 dead=1 freed=1 **live=0** | `bitwise PASS` |
 | `numeric_compound` | One evaluation of an update target, numeric promotion, and auto-property updates including string concatenation | alloc=10 dead=10 freed=10 **live=0** | `compound PASS` |
@@ -275,8 +281,11 @@ when the error count is non-zero. Warnings, including definite-assignment
 `ARC2100` and cycle `ARC3100`, do not fail the build unless `-Werror` is
 passed, so the samples above still pass.
 
-The harness also compiles 66 programs that must fail (`samples/negative/`) and
-checks the expected code: `ARC3001` for unsupported constructs, including collection element types with no equality or hash (`collection_float_element`, `collection_object_key`, and two struct elements that lack a method, `collection_struct_no_equals` and `collection_struct_no_hash`), ref
+The harness also compiles 71 programs that must fail (`samples/negative/`) and
+checks the expected code. Five of them cover LINQ: `linq_cast` and
+`linq_thenby_unordered` report `CS1061`, `linq_order_key` reports that the key
+type must declare `CompareTo`, `linq_float_distinct` rejects a `double` element,
+and `anonymous_generic` reports `ARC3001`. The expected codes include `ARC3001` for unsupported constructs, including collection element types with no equality or hash (`collection_float_element`, `collection_object_key`, and two struct elements that lack a method, `collection_struct_no_equals` and `collection_struct_no_hash`), ref
 locals, ref returns, shift operators, exception filters, throw expressions and
 `GC.ReRegisterForFinalize`, `CS0029` for throwing a value that is not an
 exception, `CS1009`
@@ -306,12 +315,13 @@ complete line `[arc] alloc=4 dead=4 freed=4 live=0`.
 ## Analyser unit tests
 
 `analyzers/ArcSharp.Analyzers.Tests` is an xUnit project that compiles snippets
-in memory with Microsoft.CodeAnalysis and runs the analyser. It has 74 cases:
-44 unsupported constructs that must report `ARC3001`, 18 supported programs
-that must stay clean, 9 cycle checks for `ARC3100` (mutual and self
-references, arrays, statics, struct bridges, and weak references that break the
-cycle), and 3 checks for `ARC3200` (two calls that must report it, and a
-program whose `GC` calls the runtime honours that must not). `tools/verify.ps1`
+in memory with Microsoft.CodeAnalysis and runs the analyser. It has 99 cases.
+They cover unsupported constructs that must report `ARC3001`, supported
+programs that must stay clean (including query expressions and anonymous
+types), cycle checks for `ARC3100` (mutual and self references, arrays,
+statics, struct bridges, and weak references that break the cycle), and checks
+for `ARC3200` (two calls that must report it, and a program whose `GC` calls the
+runtime honours that must not). `tools/verify.ps1`
 runs `dotnet test` and counts the whole run as one check.
 
 ## The headline result: ARC + cycle breaking

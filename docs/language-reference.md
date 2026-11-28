@@ -527,7 +527,7 @@ A nullable value also accepts compound assignment, `++` and `--`, user-defined l
 `decimal` supports the arithmetic, comparison, increment and conversion operators, including on `decimal?`.
 The null-conditional operator `?.` works on a reference receiver when the result is a reference or the expression is a statement, such as `handler?.Invoke(1);`.
 Not supported: `??=`, `?.` with a value result, `typeof`, `sizeof`,
-`nameof`, anonymous types, tuples, tuple and indexer patterns, collection
+`nameof`, tuples, tuple and indexer patterns, collection
 initialisers, and object initialisers on structs.
 
 ### Lambdas
@@ -543,6 +543,26 @@ Synchronous local functions can call one another recursively or convert to
 delegates. They support generic specialisation and by-reference parameters.
 See [Nested closures and local functions](features/nested-closures.md) for
 the capture rules and current limits.
+
+### LINQ and anonymous types
+
+LINQ to objects works over `IEnumerable<T>`, in method syntax and in query
+syntax (`from`, `where`, `select`, `let`, `join`, `orderby`, `group by`, `into`,
+and several `from` clauses). Each operator is lazy, as in .NET, and raises the
+same exceptions. An array converts to `IEnumerable<T>`.
+
+```csharp
+var evens = from n in numbers where n % 2 == 0 select new { n, Square = n * n };
+```
+
+An anonymous type is a generated class with value equality, `GetHashCode` and a
+`ToString` that prints `{ n = 2, Square = 4 }`. An anonymous type that uses a
+type parameter is `ARC3001`. Sorting needs a primitive, a string, or a type with
+its own `CompareTo`, or an `IComparer<TKey>`. `float`, `double` and `decimal`
+cannot be collection elements or keys. `Min` and `Max` over an empty sequence
+always raise `InvalidOperationException`. `new[] { ... }` array initialisers are
+still unsupported. See [LINQ and anonymous types](features/linq.md) for the
+operators and every limit.
 
 ### Conversions
 
@@ -586,7 +606,7 @@ Comments use `//` and `/* ... */`.
 ## Built-in library
 
 ArcSharp provides a small library for console output, strings, weak references,
-collections and exceptions.
+collections, LINQ and exceptions.
 
 | Member | Notes |
 |---|---|
@@ -620,7 +640,7 @@ items that target marks as full and items it marks as limited.
   types that are not listed under [Exceptions](#exceptions).
 - Custom, virtual, abstract, override, extern, interface and struct events, and delegates bound to library methods or to struct instance methods. Record structs, generic records, and records with a struct or array member are also rejected.
 - Async lambdas, lambdas with `ref` parameters or results, anonymous methods, ref-returning local functions, `async`, `await`, and iterators in structs or local functions.
-- LINQ.
+- `Cast`, `OfType`, the LINQ overloads that take an `IEqualityComparer<T>`, `IQueryable` and PLINQ. See [LINQ and anonymous types](features/linq.md#limits).
 - Threads and anything else that shares objects between threads. Reference
   counts are not atomic.
 - Reflection, `dynamic`, attributes, `unsafe` code, and pointers.

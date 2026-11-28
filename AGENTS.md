@@ -136,7 +136,7 @@ honoured, and a namespace is part of a type's identity. A global
 `using System` is added so `Console` resolves without one.
 
 The verification baseline, the lifetime pass, deterministic finalisers, and
-exceptions have landed, and so has M6, the ordinary C# surface. M7 has landed. The next milestone is M8 in the [Roadmap](docs/roadmap.md). A defect in
+exceptions have landed, and so has M6, the ordinary C# surface. M7 and M8 have landed. The next milestone is M9 in the [Roadmap](docs/roadmap.md). A defect in
 the emitter or the runtime may still be fixed. A defect in binding is fixed in
 the Roslyn lowering.
 
@@ -467,12 +467,13 @@ The [compatibility target](docs/roadmap.md#compatibility-target) is the language
 - Boxing a primitive, an enum or a nullable primitive, and `??=` (`ARC3001`)
 - Non-virtual field-like events on classes and delegates over method groups and lambdas work. Custom accessors, virtual, abstract, override and extern events, and events on interfaces or structs report `ARC3001`.
 - A delegate cannot bind to a library method or a struct instance method (`ARC3001`), and a lambda cannot take a `ref` or `out` parameter (`ARC3001`)
-- Anonymous methods, `async` lambdas, ref-returning local functions, `async`, `await`, iterators in structs or local functions, and LINQ
+- Anonymous methods, `async` lambdas, ref-returning local functions, `async`, `await`, and iterators in structs or local functions
 - Null safety: a trailing `?` is accepted and ignored
 - Reassigning a reference-typed parameter (rejected by the binder)
 - Any BCL beyond `Console.Write` and `WriteLine`, the strings and formatting APIs
  listed in the language reference, `WeakReference<T>`, the collections in
- `corelib/Collections` (with generic enumeration),
+ `corelib/Collections` (with generic enumeration), LINQ to objects in
+  `corelib/Linq`,
   `decimal` arithmetic and conversions (no parsing, rounding methods or format
   strings), the exception types in `corelib`, and the `GC` calls
   `SuppressFinalize`, `Collect` and `WaitForPendingFinalizers`

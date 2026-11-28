@@ -93,6 +93,8 @@ reclaimed.
 - `if`, `while`, `do`/`while`, `for`, `break`, `continue`, `return`, constant-label
   and pattern `switch`, and `foreach` over arrays and supported reference enumerators.
 - Iterator methods and property getters with `yield return` and `yield break`.
+- LINQ to objects in method syntax and query syntax, with anonymous types. See
+  [LINQ and anonymous types](docs/features/linq.md).
 - Bitwise operators, shifts, prefix and postfix updates, compound assignments,
   and checked numeric arithmetic.
 - `using` statements with deterministic `Dispose()` at scope exit, including
@@ -145,10 +147,10 @@ workload recorded 9,200,856 retains and 10,601,216 releases per run.
 ## Status
 
 ArcSharp is a proof of concept. The full pipeline (C# to LLVM IR to a native
-executable, with ARC accounting) works, and 86 sample programs pass the test
-harness on Windows x64. The harness also runs four leak-report checks, 58
+executable, with ARC accounting) works, and 104 sample programs pass the test
+harness on Windows x64. The harness also runs five leak-report checks, 71
 must-fail diagnostics, two run-time abort checks, three command-line checks,
-cycle and `ARC3200` checks, and 84 analyser unit tests. The
+cycle and `ARC3200` checks, and 99 analyser unit tests. The
 compiler can also emit IR for Linux x64, but that path is not tested. See
 [Verification](docs/verification.md) for the latest results.
 

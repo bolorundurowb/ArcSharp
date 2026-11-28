@@ -286,6 +286,34 @@ The workloads do not exercise nested closures or local functions.
 The .NET churn sampler observed two pauses in each run. Across the five runs,
 the median longest pause was 18.447 ms and the median total was 23.716 ms.
 
+## M8 medians (28 November 2026)
+
+The five-run comparison used Windows x64, .NET SDK 11.0.100 and clang
+22.1.8, after the core library, iterators and LINQ landed. All checksums
+matched and all ArcSharp runs reported `live=0`.
+
+| Workload | Runtime | Wall time | Peak working set | Peak private commit |
+|---|---|---:|---:|---:|
+| baseline | ArcSharp | 25.5 ms | 3.9 MiB | 0.6 MiB |
+| baseline | .NET | 59.0 ms | 23.1 MiB | 6.3 MiB |
+| retained | ArcSharp | 67.8 ms | 25.1 MiB | 23.4 MiB |
+| retained | .NET | 75.0 ms | 35.4 MiB | 18.7 MiB |
+| churn | ArcSharp | 150.8 ms | 35.8 MiB | 34.8 MiB |
+| churn | .NET | 105.9 ms | 61.1 MiB | 44.2 MiB |
+
+ARC traffic matched M7. Retained recorded 3,200,351 retains and 3,600,456
+releases per run. Churn recorded 9,200,856 retains and 10,601,216 releases. The
+workloads use neither the collections nor LINQ, so the library does not change
+these numbers. The ArcSharp wall time is the same as in the M7 run on the
+baseline, and 32 ms and 25 ms lower on the retained and churn rows. The .NET
+rows moved by up to 15 ms in the same direction, so the machine differs between
+runs and the change is not evidence of a gain.
+
+The .NET churn sampler observed two pauses in each run. Across the five runs,
+the median first pause was 4.612 ms, the median longest pause was 15.644 ms and
+the median total was 20.256 ms. ArcSharp has no collector, so it has no pause
+to report.
+
 ## What the original numbers support
 
 **The empty process is smaller.** The ArcSharp baseline commits 0.6 MiB and
