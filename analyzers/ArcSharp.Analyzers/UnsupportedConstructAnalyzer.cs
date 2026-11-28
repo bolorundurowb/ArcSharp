@@ -61,12 +61,10 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
         SyntaxKind.ImplicitStackAllocArrayCreationExpression,
         SyntaxKind.AnonymousMethodExpression,
         SyntaxKind.BaseExpression,
-        SyntaxKind.QueryExpression,
         SyntaxKind.AwaitExpression,
         SyntaxKind.CoalesceAssignmentExpression,
         SyntaxKind.RangeExpression,
         SyntaxKind.ImplicitObjectCreationExpression,
-        SyntaxKind.AnonymousObjectCreationExpression,
         SyntaxKind.RefExpression,
         SyntaxKind.RefType,
         SyntaxKind.PointerType,
@@ -291,13 +289,11 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
         SyntaxKind.AnonymousMethodExpression => "anonymous methods are not supported",
         SyntaxKind.BaseExpression =>
             "'base' member access is not supported: inherited members are called by name",
-        SyntaxKind.QueryExpression => "LINQ is not supported",
         SyntaxKind.AwaitExpression => "'await' is not supported: there is no async support",
         SyntaxKind.CoalesceAssignmentExpression =>
             "the null-coalescing assignment ('??=') is not supported",
         SyntaxKind.RangeExpression => "ranges ('..') are not supported",
         SyntaxKind.ImplicitObjectCreationExpression => "target-typed 'new()' is not supported: name the type",
-        SyntaxKind.AnonymousObjectCreationExpression => "anonymous types are not supported",
         SyntaxKind.RefExpression =>
             "ref locals and ref returns are not supported: a managed reference must not outlive the call",
         SyntaxKind.RefType =>

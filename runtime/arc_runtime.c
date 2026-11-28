@@ -1431,6 +1431,22 @@ int arc_str_equal(void* a, void* b) {
     return len == arc_str_length(b) && memcmp(arc_str_data(a), arc_str_data(b), (size_t)len * sizeof(uint16_t)) == 0;
 }
 
+// Ordinal order over the UTF-16 code units, as String.CompareOrdinal does. A
+// null string sorts before every other string, as LINQ ordering expects.
+int arc_str_compare(void* a, void* b) {
+    if (a == b) return 0;
+    if (!a) return -1;
+    if (!b) return 1;
+    intptr_t la = arc_str_length(a), lb = arc_str_length(b);
+    const uint16_t* da = arc_str_data(a);
+    const uint16_t* db = arc_str_data(b);
+    intptr_t shared = la < lb ? la : lb;
+    for (intptr_t i = 0; i < shared; i++) {
+        if (da[i] != db[i]) return da[i] < db[i] ? -1 : 1;
+    }
+    return la < lb ? -1 : (la > lb ? 1 : 0);
+}
+
 // FNV-1a over the code units. A null string hashes to zero, which is the hash
 // the collections give a null element.
 int arc_str_hash(void* s) {

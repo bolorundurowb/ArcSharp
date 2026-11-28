@@ -50,6 +50,7 @@ source works for `int`, `string`, a class, and a struct.
 | Record class | Record `Equals` | Record `GetHashCode` |
 | Struct | Its own `Equals(T)` method | Its own `GetHashCode()` method |
 | Array | Reference identity | Identity hash |
+| Interface | Reference identity | Identity hash |
 
 A struct has no reference identity to fall back on, so it must declare both
 `Equals(T)` and `GetHashCode()`. Without them the use is rejected with
@@ -136,7 +137,6 @@ The collections store their elements in ordinary arrays:
 
 ## Limits
 
-- **No enumeration.** `foreach` over a collection is rejected until M8 step 4.
 - **The surface is the list above.** There is no `Keys`, `Values`, `Sort`,
   `Capacity` or `TrimExcess`.
 - **Null keys are accepted** (see above).

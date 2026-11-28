@@ -137,12 +137,13 @@ C# construct it cannot lower. The message names the construct.
 
 The rule covers generic interface methods on structs, generic `static abstract` methods, exception filters
 (`catch ... when`), throw expressions, `lock`, `foreach`, `switch`, `break`, `continue`, `do`/`while`, `goto`,
-async lambdas, anonymous methods, unsupported event declarations, ref-returning local functions, `async`/`await`, an iterator in a struct, `yield` in a local function, LINQ, pattern matching,
+async lambdas, anonymous methods, unsupported event declarations, ref-returning local functions, `async`/`await`, an iterator in a struct, `yield` in a local function, pattern matching,
 interpolated strings, top-level statements,
 attributes, expression-bodied members, `sealed`/`readonly`/`const`,
 `base.` access and the struct
 restrictions listed in the [Language reference](language-reference.md#structs).
 Records and `decimal` add a few more: a record struct, a generic record, a record with a struct or array member, a collection initialiser, an object initialiser on a struct, boxing a nullable primitive, `??=`, and `new decimal` with several arguments.
+LINQ adds one: an anonymous type that uses a type parameter. A LINQ operator that does not exist, such as `Cast`, is the Roslyn error `CS1061`, and a sort key type without its own `CompareTo` is reported as `ARC3001` with a message that names the missing method. See [LINQ and anonymous types](features/linq.md).
 Delegates, lambdas and `?.` add more: a delegate bound to a library method, a delegate bound to an instance method of a struct, a lambda with a `ref` or `out` parameter, and `?.` with a value result or a value receiver.
 and a value-type argument to `GC.SuppressFinalize`, which would need boxing. A bad Unicode escape is Roslyn's
 `CS1009`. A missing type such as `LinkedList<T>`, a wrong generic arity, and a

@@ -695,7 +695,10 @@ sealed partial class RoslynLowering
 
         if (type.Kind == BoundKind.Interface)
         {
-            var method = type.Methods.FirstOrDefault(candidate => candidate.Name == "Dispose" && candidate.Parameters.Count == 0);
+            // IEnumerator<T> and similar interfaces inherit Dispose from IDisposable.
+            var method = type.Methods.FirstOrDefault(candidate => candidate.Name == "Dispose" && candidate.Parameters.Count == 0)
+                ?? DeclaredInterfaceClosure(type).SelectMany(parent => parent.Methods)
+                    .FirstOrDefault(candidate => candidate.Name == "Dispose" && candidate.Parameters.Count == 0);
             if (method == null || !_selectors.TryGetValue(method, out var selector))
             {
                 Report(syntax, $"interface '{type}' has no parameterless 'Dispose' method", "ARC2011");
@@ -761,6 +764,12 @@ sealed partial class RoslynLowering
         IDelegateCreationOperation creation => LowerDelegateCreation(creation),
         IConditionalAccessOperation access => LowerConditionalAccess(access),
         IConditionalAccessInstanceOperation => _accessReceivers.Peek()(),
+        // Roslyn translates a query into the chain of Select, Where, SelectMany,
+        // OrderBy, GroupBy and Join calls that it means. Lowering that chain is
+        // the whole job: the lambdas, and the transparent identifiers that
+        // carry range variables between them, are ordinary operations.
+        ITranslatedQueryOperation query => LowerExpr(query.Operation),
+        IAnonymousObjectCreationOperation anonymous => LowerAnonymousCreation(anonymous),
         _ => UnsupportedExpr(operation)
     };
 
@@ -1659,6 +1668,12 @@ sealed partial class RoslynLowering
         if (type.Kind == BoundKind.Struct && value.Type.IsReferenceType)
         {
             return new BoundUnbox { Operand = value, BoxedValue = StructBox(type), Type = type };
+        }
+
+        if (value.Type.Kind == BoundKind.Array && type.Kind == BoundKind.Interface
+            && conversion.Operand.Type is IArrayTypeSymbol arrayType)
+        {
+            return ArrayAsSequence(value, arrayType, type, conversion.Syntax);
         }
 
         if (IsBoxing(conversion))

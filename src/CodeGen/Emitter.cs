@@ -170,6 +170,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
                      "declare i8* @arc_str_concat(i8*, i8*)",
                      "declare i32 @arc_str_equal(i8*, i8*)",
                      "declare i32 @arc_str_hash(i8*)",
+                     "declare i32 @arc_str_compare(i8*, i8*)",
                      "declare i32 @arc_identity_hash(i8*)",
                      "declare i32 @arc_str_index(i8*, i32)",
                      "declare i8* @arc_str_substring(i8*, i32, i32, i32)",
@@ -2126,6 +2127,8 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
             }
             case StringOp.Hash:
                 return Inst($"call i32 @arc_str_hash(i8* {arguments[0]})");
+            case StringOp.Compare:
+                return Inst($"call i32 @arc_str_compare(i8* {arguments[0]}, i8* {arguments[1]})");
             case StringOp.Substring:
             {
                 var count = arguments.Length == 2 ? arguments[1] : "0";

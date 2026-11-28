@@ -469,6 +469,7 @@ Two lists. The first is inherent in the memory model. The second is inside the
   accepted. See [Deterministic finalisers](features/finalisers.md).
 - **Field-like events.** Roslyn event symbols lower to strong backing fields and synthesised subscription and removal methods. The methods use the same delegate combine and remove operations as delegate fields. Access to an event as a value inside its declaring class uses the backing field directly. See [Events](features/events.md).
 - **Closure captures.** Shared capture cells and closure environments are ordinary ARC objects. An environment owns its capture cells and any captured receiver. A delegate holds the environment as its target, and the cycle graph follows that edge. See [Lambdas and captures](features/lambdas.md) and [Delegates](features/delegates.md).
+- **LINQ and anonymous types.** LINQ to objects is C# source in `corelib/Linq`, compiled with every program, and each operator is an iterator. A query expression is lowered from Roslyn's own translation into method calls. An anonymous type becomes a generated class whose `Equals`, `GetHashCode` and `ToString` are written as bound trees, as for records. Every iterator is an ordinary ARC object, so a source is released when its enumeration ends. See [LINQ and anonymous types](features/linq.md).
 - **`async`/`await`.** In the [compatibility target](roadmap.md#compatibility-target). A suspended local is an ARC-managed object, and strong captures stay strong, the same as a lambda capture. It is not built yet.
 
 - **Interior references.** Calls pin the heap owner of a managed reference for
@@ -481,7 +482,7 @@ The [compatibility target](roadmap.md#compatibility-target) is the bound. These 
 
 - **Remaining generic gaps.** Types nested in generic types, generic interface methods on structs, and generic `static abstract` methods are `ARC3001`. Virtual, abstract and interface generic methods dispatch through one selector for each closed instantiation, and static abstract members resolve to the concrete type at compile time. Closed types stay specialised. See [generic dispatch](features/generic-dispatch.md).
 - **Reflection, `dynamic`, and `unsafe`.** Limited, as that table says. Reflection is emitted metadata. `dynamic` binds only to members this compiler can lower. A pointer must not outlive the proved lifetime of the object it addresses.
-- **Events, LINQ, and `Span<T>`.** Specified in the target table. None of them is accepted yet.
+- **`Span<T>`.** Specified in the target table. It is not accepted yet.
 - **Struct forms still rejected.** Using a struct resource and self-containing structs are `ARC3001`. They belong to the full struct row.
 - **Record gaps.** Record structs, generic records, and records with a struct or array member are `ARC3001`. Record classes, `with`, deconstruction and object initialisers on classes are built. See [records](features/records.md).
 - **Nullable and `decimal` gaps.** Boxing a nullable primitive and `??=` are `ARC3001`. `decimal` has no parsing, rounding methods or format strings. See [nullable values](features/nullable-values.md) and [decimal](features/decimal.md).
@@ -513,6 +514,7 @@ The [compatibility target](roadmap.md#compatibility-target) is the bound. These 
 | Collections                                            | `List<T>`, `Dictionary<TKey, TValue>`, `HashSet<T>`, `Queue<T>`, `Stack<T>` (corelib, specialised per closed type, with [generic enumeration](features/collection-enumeration.md)) |
 | Control flow (`if`/`while`/`do`/`for`/`break`/`continue`/`return`, `foreach` over arrays and supported reference enumerators, constant-label `switch`)             | Implemented                           |
 | Iterator methods and getters (`yield return`, `yield break`)  | Implemented                           |
+| LINQ to objects (method and query syntax) and anonymous types | Implemented. See [LINQ and anonymous types](features/linq.md) |
 | `float` / `double`                                     | Implemented                           |
 | `byte` / `sbyte` / `short` / `ushort` / `uint` / `ulong` | Implemented                         |
 | `ref` / `out` / `in` parameters                        | Implemented                           |
@@ -527,7 +529,7 @@ The [compatibility target](roadmap.md#compatibility-target) is the bound. These 
 | Roslyn and ArcSharp diagnostics with codes and severities | Implemented                        |
 | `ARC3001` unsupported-construct diagnostics            | Implemented (compiler and analyser)   |
 | `ARC3100` possible strong-cycle warning                 | Implemented (compiler and analyser)   |
-| Roslyn analyser + unit tests (`analyzers/`)            | Implemented (84 xUnit cases)          |
+| Roslyn analyser + unit tests (`analyzers/`)            | Implemented (99 xUnit cases)          |
 | Multi-file compilation (merged type declarations)      | Implemented                           |
 | Definite-assignment analysis (conservative, warns)     | Implemented                           |
 | Field initialisers                                     | Implemented for instance and static fields |

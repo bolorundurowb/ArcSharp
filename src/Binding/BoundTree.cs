@@ -314,7 +314,7 @@ public enum StringOp
 {
     ToString, Index, Equals, Substring, IndexOf, IndexOfChar, Contains,
     ContainsChar, StartsWith, EndsWith, IsNullOrEmpty, IsNullOrWhiteSpace,
-    Trim, Replace, ReplaceChar, Concat, NewLine, Format, Align, CompositeFormat, Hash
+    Trim, Replace, ReplaceChar, Concat, NewLine, Format, Align, CompositeFormat, Hash, Compare
 }
 
 public sealed class BoundStringOp : BoundExpr

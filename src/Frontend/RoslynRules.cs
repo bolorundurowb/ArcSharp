@@ -167,9 +167,6 @@ sealed partial class RoslynLowering
                         or AccessorDeclarationSyntax or LocalFunctionStatementSyntax):
                     Reject(node, "this expression-bodied member is not supported");
                     break;
-                case SyntaxKind.QueryExpression:
-                    Reject(node, "query expressions are not supported");
-                    break;
                 case SyntaxKind.AwaitExpression:
                     Reject(node, "'await' is not supported");
                     break;
@@ -274,6 +271,7 @@ sealed partial class RoslynLowering
             if (type.TypeKind == RoslynKind.Interface)
             {
                 return type.GetMembers("Dispose").OfType<IMethodSymbol>()
+                    .Concat(type.AllInterfaces.SelectMany(parent => parent.GetMembers("Dispose").OfType<IMethodSymbol>()))
                     .Any(method => method.Parameters.Length == 0 && method.ReturnsVoid);
             }
 

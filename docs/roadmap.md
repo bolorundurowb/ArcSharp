@@ -72,7 +72,7 @@ and threads are not targets.
 | Interfaces, inheritance | Full | Single inheritance, transitive base interfaces, virtual tables, and interface tables. | [Shipped](#where-we-are) | Native dispatch tables. |
 | Generics | Full | Monomorphisation, inference, virtual and interface generic methods, static abstract members, variance, and constraints. | [Shipped](#where-we-are) | Each closed type is specialised ahead of time. A single shared representation for all type arguments is not the plan. |
 | Delegates, events | Full | Single and multicast delegates over method groups, local functions and nested lambdas, with captures, and `Action`, `Func` and `Predicate<T>`. Non-virtual field-like events on classes support subscription and removal. | [M7](#m7--delegates-lambdas-and-events) | The capture is an ARC object. Strong captures stay strong, and `ARC3100` still applies. |
-| LINQ | Full | Rejected. | [M8](#m8--core-library-iterators-and-linq) | A library written against delegates, generics, iterators, and the core collections. Query syntax lowers to those methods. |
+| LINQ | Full | LINQ to objects in method syntax and query syntax, with anonymous types. `Cast`, `OfType` and the equality-comparer overloads are not provided. | [M8](#m8--core-library-iterators-and-linq) | A library written against delegates, generics, iterators, and the core collections. Query syntax lowers to those methods. See [LINQ](features/linq.md). |
 | `async` / `await` | Full | Rejected. | [M9](#m9--async-and-await) | A state machine whose suspended locals follow the ARC rules. Continuations run on one thread. |
 | Exceptions | Full | `try`, `catch`, `finally`, `throw`, and a small `System` exception library. Exception filters and throw expressions are rejected. | [Shipped](#where-we-are) | Every unwind path releases live references. Finalisation and `using` both run on that path. |
 | `IDisposable` / `using` | Full | `using` runs `Dispose()` on normal completion, on `return`, and while an exception unwinds, then releases the resource. | [Shipped](#where-we-are) | Disposal stays an explicit call. A finaliser does not call `Dispose()`. |
@@ -145,6 +145,13 @@ results are in [Verification](verification.md).
   handles very deep graphs, and rejected resurrection. See
   [Deterministic finalisers](features/finalisers.md).
 - The M6 ordinary C# surface. Statements, operators, member forms, enums, struct storage and calls, patterns, generics with virtual and static abstract members, record classes, object initialisers, nullable values with boxing and updates, and `decimal`. See [Records](features/records.md), [Object initialisers](features/object-initialisers.md), [Generic dispatch](features/generic-dispatch.md), [Nullable values](features/nullable-values.md) and [Decimal](features/decimal.md).
+- M8 core library, iterators and LINQ. Strings and formatting, the five core
+  collections with generic enumeration, `foreach` over `IEnumerable<T>`,
+  iterator methods, and LINQ to objects in method syntax and query syntax, with
+  anonymous types. Every operator disposes its source and releases its buffers
+  at the statement that ends the query. See [LINQ](features/linq.md),
+  [Collections](features/collections.md), [Iterators](features/iterators.md) and
+  [Strings and formatting](features/strings.md).
 - M7 delegates, nested lambdas, local functions and field-like events. Escaping
   captures keep their own ARC ownership. `ARC3100` covers cycles through
   captures. See [Nested closures and local functions](features/nested-closures.md),
@@ -482,6 +489,9 @@ and removal, and a capture cycle that warns and leaks as documented.
 
 ## M8 — Core library, iterators, and LINQ
 
+**Landed.** See [LINQ](features/linq.md). The benchmark medians are in the
+[GC comparison](features/gc-comparison.md#m8-medians-28-november-2026).
+
 **Goal.** The libraries named in the compatibility target, written in ArcSharp
 C# against the ARC rules. The rest of the .NET base class library is not built.
 
@@ -502,7 +512,10 @@ C# against the ARC rules. The rest of the .NET base class library is not built.
    The state machine is an ARC object. Its lowering is the base for `async` in
    M9. Saving only the locals that are live across a `yield`, rather than every
    local, is a possible optimisation.
-5. LINQ to objects, in method syntax and query syntax.
+5. **Done.** LINQ to objects, in method syntax and query syntax. A query
+   expression is lowered from Roslyn's translated call chain, and the
+   anonymous types that `let`, `join` and a multiple `from` clause need are
+   lowered like record classes. See [LINQ](features/linq.md).
 
 **Done when.** Every API has a lifetime test that checks its accounting. LINQ
 samples run with `live=0`. Reusing an algorithm from the base class library is
