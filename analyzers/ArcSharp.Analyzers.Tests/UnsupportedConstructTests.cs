@@ -15,7 +15,6 @@ public sealed class UnsupportedConstructTests
         { "throw expression", "class C { static int Main() { int x = 1; return x > 0 ? x : throw new System.Exception(); } }" },
         { "lock", "class C { static void Main() { object o = new object(); lock (o) { } } }" },
         { "anonymous method", "class C { static void Main() { System.Func<int, int> f = delegate(int x) { return x + 1; }; } }" },
-        { "query", "class C { static void Main() { int[] xs = new int[1]; var q = from x in xs select x; } }" },
         { "list pattern", "class C { public int Length => 1; public int this[int i] => i; static bool Test(C value) => value is [1]; }" },
         { "list switch expression", "class C { public int Length => 1; public int this[int i] => i; static int Test(C value) => value switch { [1] => 2, _ => 3 }; }" },
         { "conditional access with a value result", "class C { static void Main() { string s = null; int n = s?.Length ?? 0; } }" },
@@ -53,6 +52,19 @@ public sealed class UnsupportedConstructTests
     {
         { "iterator method", "class C { static System.Collections.Generic.IEnumerable<int> Count() { yield return 1; yield break; } }" },
         { "iterator getter", "class C { public System.Collections.Generic.IEnumerable<int> Numbers { get { yield return 1; } } }" },
+        {
+            "query expression",
+            "using System.Collections.Generic; using System.Linq; " +
+            "class C { static IEnumerable<int> Evens(List<int> xs) { return from x in xs where x % 2 == 0 orderby x descending select x * 2; } }"
+        },
+        {
+            "query with let, join and grouping",
+            "using System.Collections.Generic; using System.Linq; " +
+            "class C { static void Main() { List<int> xs = new List<int>(); " +
+            "var a = from x in xs let y = x + 1 join z in xs on y equals z select y; " +
+            "var b = from x in xs group x by x % 2 into g select g.Key; } }"
+        },
+        { "anonymous type", "class C { static void Main() { var p = new { Name = \"a\", Age = 1 }; System.Console.WriteLine(p.Name); } }" },
         { "lambda capture", "delegate int D(); class C { static int M(int x) { D d = () => ++x; return d(); } }" },
         { "generic delegate", "delegate void D<T>(T value); class C { static void M(D<int> d) { d(1); } }" },
         { "method group delegate", "delegate void D(); class C { static void M() { D d = M; } }" },

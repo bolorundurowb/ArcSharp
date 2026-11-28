@@ -19,7 +19,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="../../corelib/**/*.cs" Link="corelib/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../../corelib/**/*.cs" Exclude="../../corelib/Linq/**/*.cs" Link="corelib/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

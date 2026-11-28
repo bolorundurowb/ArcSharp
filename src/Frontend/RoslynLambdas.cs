@@ -219,13 +219,8 @@ sealed partial class RoslynLowering
     private void PrepareCaptures(IMethodSymbol owner, SyntaxNode syntax, BoundBlock prologue)
     {
         var model = _compilation.GetSemanticModel(syntax.SyntaxTree);
-        foreach (var node in syntax.DescendantNodes().Where(node => node is LambdaExpressionSyntax or LocalFunctionStatementSyntax))
+        foreach (var callable in CallableOperations(model, syntax))
         {
-            if (model.GetOperation(node) is not { } callable)
-            {
-                continue;
-            }
-
             foreach (var operation in callable.Descendants())
             {
                 var captured = CaptureVariable(operation);
@@ -250,6 +245,35 @@ sealed partial class RoslynLowering
                         prologue.Statements.Add(InitialiseCapture(cell, ParameterRef(parameter, useCapture: false)));
                         break;
                 }
+            }
+        }
+    }
+
+    // The lambdas that a query clause turns into have no lambda syntax of their
+    // own, so they are found through the translated query.
+    private static IEnumerable<IOperation> CallableOperations(SemanticModel model, SyntaxNode syntax)
+    {
+        foreach (var node in syntax.DescendantNodes())
+        {
+            switch (node)
+            {
+                case LambdaExpressionSyntax or LocalFunctionStatementSyntax:
+                    if (model.GetOperation(node) is { } callable)
+                    {
+                        yield return callable;
+                    }
+
+                    break;
+                case QueryExpressionSyntax:
+                    if (model.GetOperation(node) is { } query)
+                    {
+                        foreach (var clause in query.Descendants().OfType<IAnonymousFunctionOperation>())
+                        {
+                            yield return clause;
+                        }
+                    }
+
+                    break;
             }
         }
     }
@@ -336,7 +360,9 @@ sealed partial class RoslynLowering
 
     private BoundExpr LowerLambda(IDelegateCreationOperation creation)
     {
-        if (creation.Target is not IAnonymousFunctionOperation { Syntax: LambdaExpressionSyntax } lambda
+        // A query clause becomes a lambda whose syntax is the clause itself, so
+        // only anonymous methods are turned away by their syntax.
+        if (creation.Target is not IAnonymousFunctionOperation { Syntax: not AnonymousMethodExpressionSyntax } lambda
             || lambda.Symbol.IsAsync || creation.Type is not INamedTypeSymbol delegateType)
         {
             return UnsupportedExpr(creation);

@@ -302,6 +302,11 @@ sealed partial class RoslynLowering
             return _error;
         }
 
+        if (named.IsAnonymousType && MentionsTypeParameter(named, location))
+        {
+            return _error;
+        }
+
         if (named.IsGenericType)
         {
             var arguments = named.TypeArguments.Select(argument => MapType(argument, location)).ToList();
@@ -384,6 +389,8 @@ sealed partial class RoslynLowering
         }
     }
 
+    private int _anonymousCount;
+
     private TypeSymbol CreateShell(INamedTypeSymbol symbol)
     {
         var kind = symbol.TypeKind switch
@@ -398,7 +405,8 @@ sealed partial class RoslynLowering
         var file = location?.SourceTree == null ? "" : Path.GetFileName(location.SourceTree.FilePath);
         var shell = new TypeSymbol
         {
-            Name = QualifiedTypeName(symbol),
+            // Roslyn gives an anonymous type an empty name.
+            Name = symbol.IsAnonymousType ? "$anonymous$" + _anonymousCount++ : QualifiedTypeName(symbol),
             Kind = kind,
             IsAbstract = symbol.IsAbstract,
             DeclarationLine = line,
@@ -518,6 +526,11 @@ sealed partial class RoslynLowering
                     CreateEvent(type, @event, declaredFields, declaredMethods);
                     break;
             }
+        }
+
+        if (symbol.IsAnonymousType)
+        {
+            AddAnonymousMembers(type, symbol, declaredFields, declaredMethods);
         }
 
         if (StructFieldsPending(type, declaredFields))
@@ -1697,11 +1710,25 @@ sealed partial class RoslynLowering
 
     private readonly record struct MemberKey(ISymbol Symbol, TypeSymbol Owner)
     {
-        public bool Equals(MemberKey other) =>
-            ReferenceEquals(Owner, other.Owner) && SymbolEqualityComparer.Default.Equals(Symbol, other.Symbol);
+        // Every `new { ... }` expression has its own symbols, even when the
+        // anonymous types are the same one, so a member is told apart by its name.
+        public bool Equals(MemberKey other)
+        {
+            if (!ReferenceEquals(Owner, other.Owner))
+            {
+                return false;
+            }
 
-        public override int GetHashCode() =>
-            HashCode.Combine(SymbolEqualityComparer.Default.GetHashCode(Symbol), RuntimeHelpers.GetHashCode(Owner));
+            return IsAnonymousMember(Symbol) && IsAnonymousMember(other.Symbol)
+                ? Symbol.Kind == other.Symbol.Kind && Symbol.Name == other.Symbol.Name
+                : SymbolEqualityComparer.Default.Equals(Symbol, other.Symbol);
+        }
+
+        public override int GetHashCode() => HashCode.Combine(
+            IsAnonymousMember(Symbol) ? Symbol.Name.GetHashCode() : SymbolEqualityComparer.Default.GetHashCode(Symbol),
+            RuntimeHelpers.GetHashCode(Owner));
+
+        private static bool IsAnonymousMember(ISymbol symbol) => symbol.ContainingType is { IsAnonymousType: true };
     }
 
     private readonly record struct PendingBody(MethodSymbol Method, IMethodSymbol Roslyn);

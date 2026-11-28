@@ -89,6 +89,17 @@ sealed partial class RoslynLowering
 
     private bool TryLowerRecordBody(MethodSymbol method, IMethodSymbol roslyn, BoundBlock block)
     {
+        if (roslyn.ContainingType is { IsAnonymousType: true })
+        {
+            if (!method.IsConstructor)
+            {
+                return false;
+            }
+
+            LowerAnonymousConstructor(method, block);
+            return true;
+        }
+
         if (roslyn.ContainingType is not { IsRecord: true })
         {
             return false;
@@ -350,7 +361,12 @@ sealed partial class RoslynLowering
             hash = new BoundCall { Receiver = self, Method = baseHash, Type = _int };
         }
 
-        foreach (var field in OwnFields(type))
+        return FoldHash(hash, self, OwnFields(type));
+    }
+
+    private BoundExpr FoldHash(BoundExpr hash, BoundThis self, IEnumerable<FieldSymbol> fields)
+    {
+        foreach (var field in fields)
         {
             var part = HashOf(Field(self, field), field.Type);
             if (part == null)
@@ -393,8 +409,8 @@ sealed partial class RoslynLowering
             return NumericConversion(value, _int);
         }
 
-        if (type.Kind == BoundKind.Class && _sources.TryGetValue(type, out var source) && IsRecordClass(source)
-            && RecordHashMethod(source) is { } hashMethod)
+        if (type.Kind == BoundKind.Class && _sources.TryGetValue(type, out var source)
+            && ValueClassHashMethod(type, source) is { } hashMethod)
         {
             var input = new BoundPatternInput { Type = type };
             return Capture(value, input, new BoundChoice
