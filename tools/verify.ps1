@@ -354,6 +354,12 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Invoke-Sample exceptions_finaliser "alloc=32 dead=32 freed=32 live=0" "exceptions finaliser PASS" @("exceptions_finaliser") # a throwing finaliser is reported and teardown continues
     Invoke-Sample collections "alloc=270 dead=270 freed=270 live=0" "collections PASS" @("collections") # List, Dictionary, HashSet, Queue, Stack; element equality and hashing; removal releases at once
     Invoke-Sample collection_enumeration "alloc=38 dead=38 freed=38 live=0" "collection enumeration PASS" @("collection_enumeration")
+    Invoke-Sample linq_basic "alloc=1013 dead=1013 freed=1013 live=0" "linq basic PASS" @("linq_basic") # filters, projections, set operators, quantifiers, element access, aggregates, conversions
+    Invoke-Sample linq_ordering "alloc=899 dead=899 freed=899 live=0" "linq ordering PASS" @("linq_ordering") # OrderBy and ThenBy over primitives, strings, IComparable classes and IComparer keys; the sort is stable
+    Invoke-Sample linq_grouping_joins "alloc=701 dead=701 freed=701 live=0" "linq grouping joins PASS" @("linq_grouping_joins") # GroupBy, ToLookup, Join, GroupJoin and ToDictionary
+    Invoke-Sample linq_query "alloc=1339 dead=1339 freed=1339 live=0" "linq query PASS" @("linq_query") # query syntax, transparent identifiers, captures, and anonymous types
+    Invoke-Sample linq_lifetime "alloc=212 dead=212 freed=212 live=0" "linq lifetime PASS" @("linq_lifetime") # early exit disposes the source, finalisers run at the last release, deferred execution
+    Invoke-Sample linq_errors "alloc=355 dead=355 freed=355 live=0" "linq errors PASS" @("linq_errors") # empty and null sequences, ranges and overflow raise the .NET exceptions
 
     Write-Host "--- leak detector (ARC_LEAKS=1) ---"
     Invoke-LeakCheck leaks 6 "leaks reported" @("leaks") @(
@@ -451,6 +457,11 @@ Invoke-MustFail lambda_ref_parameter "ARC3001" @("lambda_ref_parameter")
     Invoke-MustFail collection_object_key "ARC3001" @("collection_object_key")
     Invoke-MustFail collection_struct_no_equals "must declare Equals(Plain)" @("collection_struct_no_equals")
     Invoke-MustFail collection_struct_no_hash "must declare GetHashCode()" @("collection_struct_no_hash")
+    Invoke-MustFail linq_cast "CS1061" @("linq_cast")
+    Invoke-MustFail linq_thenby_unordered "CS1061" @("linq_thenby_unordered")
+    Invoke-MustFail linq_order_key "declare CompareTo(Plain)" @("linq_order_key")
+    Invoke-MustFail linq_float_distinct "collection element type 'double' is not supported" @("linq_float_distinct")
+    Invoke-MustFail anonymous_generic "an anonymous type that uses a type parameter is not supported" @("anonymous_generic")
 
     Write-Host "--- a finaliser that resurrects its object aborts the process ---"
     Invoke-RuntimeAbort finaliser_resurrect_call "ResurrectionException" @("finaliser_resurrect_call")
