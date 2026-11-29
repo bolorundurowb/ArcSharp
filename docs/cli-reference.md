@@ -77,8 +77,8 @@ When the program is run, its exit codes include:
 
 | Code | Meaning |
 |---|---|
-| `0` | `Main` returned normally, or `static int Main()` returned `0`. |
-| Any value | The value returned by `static int Main()`. |
+| `0` | A `void` or `Task` entry point finished normally, or an `int` or `Task<int>` entry point returned `0`. |
+| Any value | The value from a parameterless `Main` returning `int` or `Task<int>`. |
 | `70` | An [exception that nothing caught](features/exceptions.md#unhandled-exceptions) (including the ones the runtime raises, such as an array index out of range, a null reference, an invalid cast, an array type mismatch, or a division by zero), a finaliser that resurrected its object (`ResurrectionException`), an allocation that failed (`OutOfMemoryException`), or an [ARC checking mode](features/arc-checking-mode.md) violation. The `[arc]` line is printed first, except after a failed allocation or a checking-mode violation. |
 | `-1073741819` (`0xC0000005`) | Access violation. A null reference is now an exception, so this points at a defect or at `--no-bounds` with a bad index. |
 

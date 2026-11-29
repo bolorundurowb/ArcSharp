@@ -95,6 +95,11 @@ public static class DefiniteAssignment
                     {
                         if (w.ConditionIsTop)
                         {
+                            if (w.ConditionPrelude != null)
+                            {
+                                VisitStmt(w.ConditionPrelude, assigned);
+                            }
+
                             VisitExpr(w.Condition, assigned);
                             VisitLoopBody(w.Body, assigned);
                             return true;
@@ -104,6 +109,11 @@ public static class DefiniteAssignment
                         var conditionSet = MergePaths(paths.Continue);
                         if (conditionSet != null)
                         {
+                            if (w.ConditionPrelude != null)
+                            {
+                                VisitStmt(w.ConditionPrelude, conditionSet);
+                            }
+
                             VisitExpr(w.Condition, conditionSet);
                             paths.Break.Add(conditionSet);
                         }
@@ -127,12 +137,22 @@ public static class DefiniteAssignment
 
                         if (f.Condition != null)
                         {
+                            if (f.ConditionPrelude != null)
+                            {
+                                VisitStmt(f.ConditionPrelude, assigned);
+                            }
+
                             VisitExpr(f.Condition, assigned);
                         }
 
                         var paths = VisitLoopBody(f.Body, assigned);
                         if (f.Update != null && MergePaths(paths.Continue) is { } updateSet)
                         {
+                            if (f.UpdatePrelude != null)
+                            {
+                                VisitStmt(f.UpdatePrelude, updateSet);
+                            }
+
                             VisitExpr(f.Update, updateSet);
                         }
 
@@ -353,6 +373,14 @@ public static class DefiniteAssignment
             assigned.UnionWith(outputs);
         }
 
+        private void CheckLocalRead(LocalSymbol local, HashSet<int> assigned)
+        {
+            if (!assigned.Contains(local.Id) && _reported.Add(local.Id))
+            {
+                _report(_line, $"local '{local.Name}' may be used before assignment");
+            }
+        }
+
         // Visits an expression in evaluation order. Local reads are checked here;
         // local writes (assignment targets, out-targets) mark the local assigned.
         private void VisitExpr(BoundExpr e, HashSet<int> assigned)
@@ -360,11 +388,11 @@ public static class DefiniteAssignment
             switch (e)
             {
                 case BoundLocal lo:
-                    if (!assigned.Contains(lo.Symbol.Id) && _reported.Add(lo.Symbol.Id))
-                    {
-                        _report(_line, $"local '{lo.Symbol.Name}' may be used before assignment");
-                    }
+                    CheckLocalRead(lo.Symbol, assigned);
+                    break;
 
+                case BoundTakeLocal take:
+                    CheckLocalRead(take.Symbol, assigned);
                     break;
 
                 case BoundStringCompound compound:

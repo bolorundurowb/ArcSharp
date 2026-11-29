@@ -167,9 +167,6 @@ sealed partial class RoslynLowering
                         or AccessorDeclarationSyntax or LocalFunctionStatementSyntax):
                     Reject(node, "this expression-bodied member is not supported");
                     break;
-                case SyntaxKind.AwaitExpression:
-                    Reject(node, "'await' is not supported");
-                    break;
                 case SyntaxKind.RecordStructDeclaration:
                     Reject(node, "record structs are not supported: declare a record class");
                     break;
@@ -230,7 +227,11 @@ sealed partial class RoslynLowering
 
         public override void VisitAttribute(AttributeSyntax node)
         {
-            Reject(node, "attributes are not supported");
+            if (node.SyntaxTree.FilePath != "corelib/Tasks.cs" || node.Name.ToString() != "AsyncMethodBuilder")
+            {
+                Reject(node, "attributes are not supported");
+            }
+
             base.VisitAttribute(node);
         }
 
@@ -247,7 +248,7 @@ sealed partial class RoslynLowering
         public override void VisitUsingStatement(UsingStatementSyntax node)
         {
             var type = ResourceType(node);
-            if (type != null && type.TypeKind != RoslynKind.Error && !HasDispose(type))
+            if (node.AwaitKeyword.RawKind == 0 && type != null && type.TypeKind != RoslynKind.Error && !HasDispose(type))
             {
                 _lowering.Report(node, $"type '{type.Name}' used in 'using' has no parameterless 'void Dispose()' method", "ARC2011");
             }

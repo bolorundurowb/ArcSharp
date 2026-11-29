@@ -46,11 +46,19 @@ sealed partial class RoslynLowering
 
         var block = new BoundBlock();
         var syntax = roslyn.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
-        if (syntax != null && roslyn.MethodKind is MethodKind.Ordinary or MethodKind.PropertyGet
-            && ContainsYield(syntax) && IteratorBody(syntax) is { } iteratorBody)
+        var iteratorBody = syntax != null && !roslyn.IsAsync
+            && roslyn.MethodKind is MethodKind.Ordinary or MethodKind.PropertyGet && ContainsYield(syntax)
+                ? IteratorBody(syntax) : null;
+        if (syntax != null && (roslyn.IsAsync || iteratorBody != null))
         {
-            // The iterator lowering makes its own capture cells, inside the generated Step method.
-            LowerIterator(method, roslyn, syntax, iteratorBody, block);
+            if (roslyn.IsAsync)
+            {
+                LowerAsyncMethod(method, roslyn, syntax, block);
+            }
+            else
+            {
+                LowerIterator(method, roslyn, syntax, iteratorBody!, block);
+            }
             _readyBodies.Add(new BoundMethodBody { Method = method, Body = block, AllLocals = _methodLocals });
             _substitution.Clear();
             foreach (var pair in saved)
@@ -257,13 +265,57 @@ sealed partial class RoslynLowering
             return;
         }
 
-        foreach (var operation in body.Operations)
+        AppendStatements(block, body.Operations);
+    }
+
+    private void AppendStatements(BoundBlock block, ImmutableArray<IOperation> operations, int first = 0)
+    {
+        for (var i = first; i < operations.Length; i++)
         {
+            var operation = operations[i];
+            if (operation is IUsingDeclarationOperation { IsAsynchronous: true } declaration && CurrentAsync != null)
+            {
+                block.Statements.Add(LowerAsyncResources(declaration.Syntax, declaration.DeclarationGroup, () =>
+                {
+                    var tail = new BoundBlock();
+                    AppendStatements(tail, operations, i + 1);
+                    return tail;
+                }));
+                return;
+            }
+
             block.Statements.Add(LowerStmt(operation));
         }
     }
 
-    private BoundStmt LowerStmt(IOperation operation) => operation switch
+    private BoundStmt LowerStmt(IOperation operation)
+    {
+        if (CurrentAsync is not { } context)
+        {
+            return LowerStatement(operation);
+        }
+
+        return LowerAsyncStatement(context, operation, () => LowerStatement(operation));
+    }
+
+    private BoundStmt LowerAsyncStatement(AsyncContext context, IOperation operation, Func<BoundStmt> lower)
+    {
+        var previous = context.Statement;
+        var prefix = new BoundBlock();
+        var temporaries = new List<BoundLocal>();
+        context.Statement = (operation, prefix, temporaries);
+        var statement = lower();
+        context.Statement = previous;
+        if (prefix.Statements.Count == 0)
+        {
+            return statement;
+        }
+
+        prefix.Statements.Add(statement);
+        return temporaries.Count == 0 ? prefix : ReleaseAsyncTemporaries(prefix, temporaries);
+    }
+
+    private BoundStmt LowerStatement(IOperation operation) => operation switch
     {
         IBlockOperation block => LowerBlock(block),
         IVariableDeclarationGroupOperation group => LowerDeclarations(group),
@@ -278,14 +330,7 @@ sealed partial class RoslynLowering
             Then = LowerStmt(ifOperation.WhenTrue),
             Else = ifOperation.WhenFalse == null ? null : LowerStmt(ifOperation.WhenFalse)
         },
-        IWhileLoopOperation loop => new BoundWhile
-        {
-            Condition = loop.Condition == null
-                ? new BoundLiteral { Type = _bool, LitKind = LiteralKind.Bool, BoolValue = true }
-                : LowerExpr(loop.Condition),
-            Body = LowerStmt(loop.Body),
-            ConditionIsTop = loop.ConditionIsTop
-        },
+        IWhileLoopOperation loop => LowerWhile(loop),
         IForLoopOperation loop => LowerFor(loop),
         IForEachLoopOperation loop => LowerForEach(loop),
         ISwitchOperation selection => LowerSwitch(selection),
@@ -296,7 +341,7 @@ sealed partial class RoslynLowering
         ITryOperation tryOperation => LowerTry(tryOperation),
         IThrowOperation thrown => new BoundThrow
         {
-            Value = thrown.Exception == null ? null : LowerExpr(thrown.Exception)
+            Value = thrown.Exception == null ? CurrentAsync?.CaughtException : LowerExpr(thrown.Exception)
         },
         IReturnOperation { Kind: OperationKind.YieldReturn } yielded => LowerYieldReturn(yielded),
         IReturnOperation { Kind: OperationKind.YieldBreak } yielded => LowerYieldBreak(yielded),
@@ -311,9 +356,10 @@ sealed partial class RoslynLowering
     {
         var bound = new BoundTry
         {
-            Body = LowerBlock(operation.Body),
-            Finally = operation.Finally == null ? null : LowerBlock(operation.Finally)
+            Body = LowerBlock(operation.Body)
         };
+        var context = CurrentAsync;
+        var beforeCatches = context?.Suspensions.Count;
         foreach (var clause in operation.Catches)
         {
             // A clause without a type is reported as System.Object, and every
@@ -326,12 +372,26 @@ sealed partial class RoslynLowering
                 variable = Local(declarator.Symbol);
             }
 
+            var handler = LowerCatchHandler(clause, type, variable, out var caught);
             bound.Catches.Add(new BoundCatch
             {
                 ExceptionType = catchesAll ? null : type,
-                Variable = variable,
-                Body = LowerBlock(clause.Handler)
+                Variable = caught,
+                Body = handler
             });
+        }
+
+        bound.PreserveCatchLabels = beforeCatches != context?.Suspensions.Count;
+        if (operation.Finally != null)
+        {
+            var beforeFinally = context?.Suspensions.Count;
+            var cleanup = LowerBlock(operation.Finally);
+            if (context != null && beforeFinally != context.Suspensions.Count)
+            {
+                return AsyncCleanup(context, bound.Catches.Count == 0 ? bound.Body : bound, cleanup);
+            }
+
+            bound.Finally = cleanup;
         }
 
         return bound;
@@ -340,11 +400,7 @@ sealed partial class RoslynLowering
     private BoundBlock LowerBlock(IBlockOperation block)
     {
         var bound = new BoundBlock();
-        foreach (var operation in block.Operations)
-        {
-            bound.Statements.Add(LowerStmt(operation));
-        }
-
+        AppendBlock(bound, block);
         return bound;
     }
 
@@ -357,7 +413,14 @@ sealed partial class RoslynLowering
             {
                 if (!declarator.Symbol.IsConst)
                 {
-                    block.Statements.Add(LowerDeclarator(declarator));
+                    if (CurrentAsync is { } context)
+                    {
+                        block.Statements.Add(LowerAsyncStatement(context, declarator, () => LowerDeclarator(declarator)));
+                    }
+                    else
+                    {
+                        block.Statements.Add(LowerDeclarator(declarator));
+                    }
                 }
             }
         }
@@ -375,6 +438,18 @@ sealed partial class RoslynLowering
 
         var local = Local(declarator.Symbol);
         return new BoundLocalDecl { Symbol = local, Initializer = initialiser };
+    }
+
+    private BoundStmt LowerWhile(IWhileLoopOperation loop)
+    {
+        var (condition, prelude) = LowerLoopExpression(loop.Condition);
+        return new BoundWhile
+        {
+            Condition = condition ?? BoolLiteral(true),
+            ConditionPrelude = prelude,
+            Body = LowerStmt(loop.Body),
+            ConditionIsTop = loop.ConditionIsTop
+        };
     }
 
     private BoundStmt LowerFor(IForLoopOperation loop)
@@ -396,20 +471,24 @@ sealed partial class RoslynLowering
         }
 
         BoundExpr? update = null;
+        BoundBlock? updatePrelude = null;
         if (loop.AtLoopBottom.Length == 1 && loop.AtLoopBottom[0] is IExpressionStatementOperation statement)
         {
-            update = LowerExpr(statement.Operation);
+            (update, updatePrelude) = LowerLoopExpression(statement.Operation);
         }
         else if (loop.AtLoopBottom.Length > 0)
         {
             Report(loop.Syntax, "this for-loop update is not supported", DiagnosticCatalog.UnsupportedConstructId);
         }
 
+        var (condition, conditionPrelude) = LowerLoopExpression(loop.Condition);
         return new BoundFor
         {
             Init = init,
-            Condition = loop.Condition == null ? null : LowerExpr(loop.Condition),
+            Condition = condition,
+            ConditionPrelude = conditionPrelude,
             Update = update,
+            UpdatePrelude = updatePrelude,
             Body = LowerStmt(loop.Body)
         };
     }
@@ -643,7 +722,7 @@ sealed partial class RoslynLowering
     {
         if (operation.IsAsynchronous)
         {
-            return UnsupportedStmt(operation);
+            return LowerAsyncUsing(operation);
         }
 
         BoundExpr? init;
@@ -720,6 +799,7 @@ sealed partial class RoslynLowering
 
     private BoundExpr LowerExpr(IOperation operation) => operation switch
     {
+        IAwaitOperation awaited => LowerAwait(awaited),
         ILiteralOperation literal => LowerLiteral(literal),
         ILocalReferenceOperation { Local.HasConstantValue: true } local =>
             LowerConstant(local.Local.ConstantValue, local.Type, local.Syntax),
@@ -747,13 +827,7 @@ sealed partial class RoslynLowering
         IIsPatternOperation pattern => LowerPatternTest(pattern),
         ICoalesceOperation coalesce => LowerCoalesce(coalesce),
         ISwitchExpressionOperation expression => LowerSwitchExpression(expression),
-        IConditionalOperation { IsRef: false, WhenFalse: { } otherwise } choice => new BoundChoice
-        {
-            Condition = LowerExpr(choice.Condition),
-            WhenTrue = LowerExpr(choice.WhenTrue),
-            WhenFalse = LowerExpr(otherwise),
-            Type = MapType(choice.Type, choice.Syntax.GetLocation())
-        },
+        IConditionalOperation { IsRef: false, WhenFalse: { } otherwise } choice => LowerChoice(choice, otherwise),
         ISimpleAssignmentOperation assignment => LowerAssignment(assignment),
         ICompoundAssignmentOperation assignment => LowerCompound(assignment),
         IIncrementOrDecrementOperation increment => LowerIncrement(increment),
@@ -891,10 +965,10 @@ sealed partial class RoslynLowering
             return capture;
         }
 
-        // The body of an iterator runs in the generated Step method, which has no
-        // parameters. The method's own parameters are locals of Step.
+        // The generated step has no parameters. The source parameters are locals.
         var iterator = _iterator != null && _currentMethod == _iterator.Step ? _iterator : null;
-        var owner = iterator?.Method ?? _currentMethod;
+        var async = CurrentAsync;
+        var owner = iterator?.Method ?? async?.Method ?? _currentMethod;
         var symbol = owner.Parameters.FirstOrDefault(candidate => candidate.Index == parameter.Ordinal)
             ?? owner.Parameters.FirstOrDefault(candidate => candidate.Name == parameter.Name);
         if (symbol == null)
@@ -903,9 +977,9 @@ sealed partial class RoslynLowering
             return ErrorExpr();
         }
 
-        if (iterator != null)
+        if ((iterator?.Parameters ?? async?.Parameters) is { } parameters)
         {
-            var local = iterator.Parameters[symbol];
+            var local = parameters[symbol];
             return new BoundLocal { Symbol = local, Type = local.Type };
         }
 
@@ -1051,7 +1125,15 @@ sealed partial class RoslynLowering
             receiver = call.Instance == null ? SourceReceiver() : LowerExpr(call.Instance);
         }
 
-        return BindMemberCall(receiver, method, LowerArguments(call.Arguments, method));
+        var arguments = LowerArguments(call.Arguments, method);
+        if (call.Instance?.Syntax is BaseExpressionSyntax)
+        {
+            // A base call selects the declared implementation even when the
+            // receiver is held in a generated closure or state machine.
+            return new BoundCall { Receiver = receiver, Method = method, Arguments = arguments, Type = method.ReturnType };
+        }
+
+        return BindMemberCall(receiver, method, arguments);
     }
 
     private BoundCall BindMemberCall(BoundExpr? receiver, MethodSymbol method, List<BoundExpr> arguments)
@@ -1470,6 +1552,11 @@ sealed partial class RoslynLowering
 
         if (binary.OperatorKind is BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr)
         {
+            if (CurrentAsync?.Statement is { } statement && HasAwait(binary.RightOperand))
+            {
+                return LowerAsyncShortCircuit(binary, statement.Prefix);
+            }
+
             return new BoundBinary
             {
                 Op = binary.OperatorKind == BinaryOperatorKind.ConditionalAnd ? TokenKind.AmpAmp : TokenKind.PipePipe,
@@ -1483,17 +1570,19 @@ sealed partial class RoslynLowering
         if (binary.OperatorKind is BinaryOperatorKind.Add or BinaryOperatorKind.Concatenate
             && (IsStringSide(binary.LeftOperand) || IsStringSide(binary.RightOperand)))
         {
+            var first = LowerExpr(UnwrapBoxing(binary.LeftOperand));
             return new BoundBinary
             {
                 Op = TokenKind.Plus,
                 Kind = BinKind.StrConcat,
-                Left = StringOperand(LowerExpr(UnwrapBoxing(binary.LeftOperand)), binary.LeftOperand.Syntax),
+                Left = PreserveAsyncLeft(binary,
+                    StringOperand(first, binary.LeftOperand.Syntax)),
                 Right = StringOperand(LowerExpr(UnwrapBoxing(binary.RightOperand)), binary.RightOperand.Syntax),
                 Type = _string
             };
         }
 
-        var left = LowerExpr(binary.LeftOperand);
+        var left = PreserveAsyncLeft(binary, LowerExpr(binary.LeftOperand));
         var right = LowerExpr(binary.RightOperand);
         var op = BinaryToken(binary.OperatorKind);
         if (op is TokenKind.EqualsEquals or TokenKind.BangEquals

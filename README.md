@@ -95,6 +95,8 @@ reclaimed.
 - Iterator methods and property getters with `yield return` and `yield break`.
 - LINQ to objects in method syntax and query syntax, with anonymous types. See
   [LINQ and anonymous types](docs/features/linq.md).
+- Single-threaded `async` and `await` with `Task`, `Task<T>` and `ValueTask`,
+  including `await using`. See [Async methods and tasks](docs/features/async.md).
 - Bitwise operators, shifts, prefix and postfix updates, compound assignments,
   and checked numeric arithmetic.
 - `using` statements with deterministic `Dispose()` at scope exit, including

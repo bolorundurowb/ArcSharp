@@ -78,7 +78,7 @@ public sealed class LifetimeAnalysis
                 result._ownership[value] = value switch
                 {
                     BoundNewObject or BoundNewArray or BoundLiteral or BoundCall
-                        or BoundWeakRefNew or BoundAs or BoundBinary => ReferenceOwnership.Owned,
+                        or BoundWeakRefNew or BoundAs or BoundBinary or BoundTakeLocal => ReferenceOwnership.Owned,
                     BoundConversion conversion when result._ownership.GetValueOrDefault(
                         conversion.Operand, ReferenceOwnership.Shared) == ReferenceOwnership.Owned => ReferenceOwnership.Owned,
                     _ => ReferenceOwnership.Shared
@@ -271,8 +271,8 @@ public sealed class LifetimeAnalysis
         BoundLocalDecl declaration => [declaration.Initializer],
         BoundExprStmt statement => [statement.Expression],
         BoundIf branch => [branch.Condition, branch.Then, branch.Else],
-        BoundWhile loop => [loop.Condition, loop.Body],
-        BoundFor loop => [loop.Init, loop.Condition, loop.Body, loop.Update],
+        BoundWhile loop => [loop.ConditionPrelude, loop.Condition, loop.Body],
+        BoundFor loop => [loop.Init, loop.ConditionPrelude, loop.Condition, loop.Body, loop.UpdatePrelude, loop.Update],
         BoundSwitch selection => [selection.Value, .. selection.Sections],
         BoundSwitchSection section => [.. section.Tests, section.Body],
         BoundBranch or BoundLabel or BoundGoto => [],
@@ -316,7 +316,7 @@ public sealed class LifetimeAnalysis
         BoundStringOp text => [text.Receiver, .. text.Arguments],
         BoundConsoleCall call => [call.Argument],
         BoundGcCall call => [call.Argument],
-        BoundLiteral or BoundLocal or BoundParam or BoundThis or BoundFunctionAddress => [],
+        BoundLiteral or BoundLocal or BoundTakeLocal or BoundParam or BoundThis or BoundFunctionAddress => [],
         _ => throw new InvalidOperationException($"Missing lifetime traversal for {node.GetType().Name}")
     };
 }

@@ -360,6 +360,12 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Invoke-Sample linq_query "alloc=1339 dead=1339 freed=1339 live=0" "linq query PASS" @("linq_query") # query syntax, transparent identifiers, captures, and anonymous types
     Invoke-Sample linq_lifetime "alloc=212 dead=212 freed=212 live=0" "linq lifetime PASS" @("linq_lifetime") # early exit disposes the source, finalisers run at the last release, deferred execution
     Invoke-Sample linq_errors "alloc=355 dead=355 freed=355 live=0" "linq errors PASS" @("linq_errors") # empty and null sequences, ranges and overflow raise the .NET exceptions
+    Invoke-Sample async_tasks "alloc=20 dead=20 freed=20 live=0" "async tasks PASS" @("async_tasks") 17
+    Invoke-Sample async_control "alloc=125 dead=125 freed=125 live=0" "async control PASS" @("async_control")
+    Invoke-Sample async_dispatch "alloc=25 dead=25 freed=25 live=0" "async dispatch PASS" @("async_dispatch")
+    Invoke-Sample async_exceptions "alloc=56 dead=56 freed=56 live=0" "async exceptions PASS" @("async_exceptions")
+    Invoke-Sample async_using "alloc=76 dead=76 freed=76 live=0" "async using PASS" @("async_using")
+    Invoke-Sample async_shutdown "alloc=13 dead=13 freed=13 live=0" "async shutdown PASS" @("async_shutdown")
 
     Write-Host "--- leak detector (ARC_LEAKS=1) ---"
     Invoke-LeakCheck leaks 6 "leaks reported" @("leaks") @(
@@ -395,6 +401,7 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Invoke-MustFail break           "CS0139" @("break")
     Invoke-MustFail exception_filter "ARC3001" @("exception_filter")
     Invoke-MustFail iterator_struct "an iterator in a struct is not supported" @("iterator_struct")
+    Invoke-MustFail async_struct "ARC3001" @("async_struct")
     Invoke-MustFail iterator_local_function "'yield' is supported only in the body of a method or a property getter" @("iterator_local_function")
     Invoke-MustFail throw_expression "throw expressions are not supported" @("throw_expression")
     Invoke-MustFail throw_non_exception "CS0029" @("throw_non_exception")
@@ -468,6 +475,7 @@ Invoke-MustFail lambda_ref_parameter "ARC3001" @("lambda_ref_parameter")
 
     Write-Host "--- an unhandled exception ends the program with exit code 70 ---"
     Invoke-RuntimeAbort exception_unhandled "Unhandled exception. System.InvalidOperationException: nobody catches this" @("exception_unhandled") "alloc=4 dead=4 freed=4 live=0"
+    Invoke-RuntimeAbort async_unhandled "Unhandled exception. System.InvalidOperationException: async entry fault" @("async_unhandled") "alloc=11 dead=11 freed=11 live=0"
 
     Write-Host "--- command line must report an error instead of crashing ---"
     Invoke-Usage missing_option "requires a value" @((Join-Path $root "samples/fib.cs"), "-o")

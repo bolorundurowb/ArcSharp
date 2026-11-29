@@ -73,7 +73,7 @@ and threads are not targets.
 | Generics | Full | Monomorphisation, inference, virtual and interface generic methods, static abstract members, variance, and constraints. | [Shipped](#where-we-are) | Each closed type is specialised ahead of time. A single shared representation for all type arguments is not the plan. |
 | Delegates, events | Full | Single and multicast delegates over method groups, local functions and nested lambdas, with captures, and `Action`, `Func` and `Predicate<T>`. Non-virtual field-like events on classes support subscription and removal. | [M7](#m7--delegates-lambdas-and-events) | The capture is an ARC object. Strong captures stay strong, and `ARC3100` still applies. |
 | LINQ | Full | LINQ to objects in method syntax and query syntax, with anonymous types. `Cast`, `OfType` and the equality-comparer overloads are not provided. | [M8](#m8--core-library-iterators-and-linq) | A library written against delegates, generics, iterators, and the core collections. Query syntax lowers to those methods. See [LINQ](features/linq.md). |
-| `async` / `await` | Full | Rejected. | [M9](#m9--async-and-await) | A state machine whose suspended locals follow the ARC rules. Continuations run on one thread. |
+| `async` / `await` | Full | Class methods returning `Task`, `Task<T>` or `ValueTask`, with one-thread continuations and `await using`. See [async limits](features/async.md#limits). | [M9](#m9--async-and-await) | A state machine whose suspended locals follow the ARC rules. Continuations run on one thread. |
 | Exceptions | Full | `try`, `catch`, `finally`, `throw`, and a small `System` exception library. Exception filters and throw expressions are rejected. | [Shipped](#where-we-are) | Every unwind path releases live references. Finalisation and `using` both run on that path. |
 | `IDisposable` / `using` | Full | `using` runs `Dispose()` on normal completion, on `return`, and while an exception unwinds, then releases the resource. | [Shipped](#where-we-are) | Disposal stays an explicit call. A finaliser does not call `Dispose()`. |
 | `Span<T>` / `ref` struct | Full | A `ref` that would outlive the call is rejected. | [M10](#m10--spans-and-ref-structs) | Roslyn's escape rules stay. Stack storage does not, by itself, keep a heap object alive. |
@@ -145,6 +145,9 @@ results are in [Verification](verification.md).
   handles very deep graphs, and rejected resurrection. See
   [Deterministic finalisers](features/finalisers.md).
 - The M6 ordinary C# surface. Statements, operators, member forms, enums, struct storage and calls, patterns, generics with virtual and static abstract members, record classes, object initialisers, nullable values with boxing and updates, and `decimal`. See [Records](features/records.md), [Object initialisers](features/object-initialisers.md), [Generic dispatch](features/generic-dispatch.md), [Nullable values](features/nullable-values.md) and [Decimal](features/decimal.md).
+- M9 async methods and tasks. ARC-managed state machines suspend and resume on
+  one thread, carry exceptions across `await`, and await resource disposal on
+  scope exit. See [Async methods and tasks](features/async.md).
 - M8 core library, iterators and LINQ. Strings and formatting, the five core
   collections with generic enumeration, `foreach` over `IEnumerable<T>`,
   iterator methods, and LINQ to objects in method syntax and query syntax, with
@@ -529,6 +532,9 @@ character buffer is a possible optimisation when append-heavy workloads justify 
 
 ## M9 — `async` and `await`
 
+**Landed.** See [Async methods and tasks](features/async.md) and the
+[benchmark medians](features/gc-comparison.md#m9-medians-29-november-2026).
+
 **Goal.** `async` and `await` on one thread, with ARC-managed state machines.
 
 **Steps.**
@@ -542,6 +548,10 @@ character buffer is a possible optimisation when append-heavy workloads justify 
 
 **Done when.** Samples show suspension and resumption, exceptions across
 `await`, and `await using`, each with `live=0`.
+
+The state machine saves all locals at suspension. Saving only locals live
+across an await and indexing the scheduler's waiters by task are later
+optimisations.
 
 ---
 

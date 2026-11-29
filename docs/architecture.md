@@ -470,7 +470,7 @@ Two lists. The first is inherent in the memory model. The second is inside the
 - **Field-like events.** Roslyn event symbols lower to strong backing fields and synthesised subscription and removal methods. The methods use the same delegate combine and remove operations as delegate fields. Access to an event as a value inside its declaring class uses the backing field directly. See [Events](features/events.md).
 - **Closure captures.** Shared capture cells and closure environments are ordinary ARC objects. An environment owns its capture cells and any captured receiver. A delegate holds the environment as its target, and the cycle graph follows that edge. See [Lambdas and captures](features/lambdas.md) and [Delegates](features/delegates.md).
 - **LINQ and anonymous types.** LINQ to objects is C# source in `corelib/Linq`, compiled with every program, and each operator is an iterator. A query expression is lowered from Roslyn's own translation into method calls. An anonymous type becomes a generated class whose `Equals`, `GetHashCode` and `ToString` are written as bound trees, as for records. Every iterator is an ordinary ARC object, so a source is released when its enumeration ends. See [LINQ and anonymous types](features/linq.md).
-- **`async`/`await`.** In the [compatibility target](roadmap.md#compatibility-target). A suspended local is an ARC-managed object, and strong captures stay strong, the same as a lambda capture. It is not built yet.
+- **`async`/`await`.** As with iterator lowering, a generated ARC object records a resume state and saves locals in fields. The scheduler owns waiting and runnable continuations on one thread. A task holds a result or a pending exception. An async cleanup shares one resumption path across normal exit, return, loop branches and exception unwinding. See [Async methods and tasks](features/async.md).
 
 - **Interior references.** Calls pin the heap owner of a managed reference for
   the duration of the call. Ref locals, ref returns, and heap-backed spans
@@ -515,6 +515,7 @@ The [compatibility target](roadmap.md#compatibility-target) is the bound. These 
 | Control flow (`if`/`while`/`do`/`for`/`break`/`continue`/`return`, `foreach` over arrays and supported reference enumerators, constant-label `switch`)             | Implemented                           |
 | Iterator methods and getters (`yield return`, `yield break`)  | Implemented                           |
 | LINQ to objects (method and query syntax) and anonymous types | Implemented. See [LINQ and anonymous types](features/linq.md) |
+| `async` / `await` and `await using` | Single-threaded task and resource cleanup support. See [Async methods and tasks](features/async.md) |
 | `float` / `double`                                     | Implemented                           |
 | `byte` / `sbyte` / `short` / `ushort` / `uint` / `ulong` | Implemented                         |
 | `ref` / `out` / `in` parameters                        | Implemented                           |

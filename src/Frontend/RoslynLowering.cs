@@ -130,6 +130,21 @@ sealed partial class RoslynLowering
             }
         }
 
+        var roslynEntry = _compilation.GetEntryPoint(default);
+        if (roslynEntry is { Parameters.Length: 0, ReturnType: INamedTypeSymbol entryReturn }
+            && entryReturn.ContainingNamespace.ToDisplayString() == "System.Threading.Tasks"
+            && entryReturn.Name == "Task"
+            && MapMethod(roslynEntry, roslynEntry.Locations.FirstOrDefault()) is { } asyncEntry)
+        {
+            program.Entry = WrapAsyncEntry(asyncEntry);
+        }
+
+        var scheduler = _compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.AsyncScheduler");
+        if (scheduler?.GetMembers("Clear").OfType<IMethodSymbol>().FirstOrDefault() is { } clear)
+        {
+            program.ClearAsyncScheduler = MapMethod(clear);
+        }
+
         // Lowering a body can reach a new generic instantiation, and resolving
         // an implementation queues a body, so the two repeat until neither adds work.
         bool resolved;
@@ -162,7 +177,7 @@ sealed partial class RoslynLowering
         CycleAnalysis.Analyze(program, (line, msg) =>
             Report(line, 0, msg, DiagnosticCatalog.PossibleStrongCycleId, DiagnosticSeverity.Warning));
 
-        program.Entry = FindEntry(program.Types);
+        program.Entry ??= FindEntry(program.Types);
         if (program.Entry == null)
         {
             Report(0, 0, "no static 'Main()' entry point found", "ARC2050");
@@ -1660,6 +1675,31 @@ sealed partial class RoslynLowering
         }
 
         return null;
+    }
+
+    private MethodSymbol? WrapAsyncEntry(MethodSymbol entry)
+    {
+        var getAwaiter = FindMethod(entry.ReturnType, "GetAwaiter", 0);
+        var getResult = FindMethod(getAwaiter?.ReturnType, "GetResult", 0);
+        if (getAwaiter == null || getResult == null || (getResult.ReturnType != _void && getResult.ReturnType != _int))
+        {
+            Report(entry.DeclarationLine, 0, "an async entry point must return Task or Task<int>", "ARC2001");
+            return null;
+        }
+
+        var wrapper = new MethodSymbol
+        {
+            Name = "$asyncMain", Owner = entry.Owner, ReturnType = getResult.ReturnType, IsStatic = true,
+            DeclarationLine = entry.DeclarationLine
+        };
+        var task = new BoundCall { Method = entry, Type = entry.ReturnType };
+        var awaiter = new BoundCall { Method = getAwaiter, Receiver = task, Type = getAwaiter.ReturnType };
+        var result = new BoundCall { Method = getResult, Receiver = awaiter, Type = getResult.ReturnType };
+        BoundStmt statement = getResult.ReturnType == _void
+            ? new BoundExprStmt { Expression = result }
+            : new BoundReturn { Value = result };
+        _readyBodies.Add(new BoundMethodBody { Method = wrapper, Body = new BoundBlock { Statements = [statement] } });
+        return wrapper;
     }
 
     private void ReportOnce(ISymbol symbol, string message)

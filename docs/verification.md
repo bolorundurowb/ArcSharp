@@ -12,7 +12,7 @@ link it with `runtime/arc_runtime.c` into a native Windows x64 `.exe`
 and ARC accounting. It runs every sample with [ARC checking](features/arc-checking-mode.md)
 enabled. It also compiles the must-fail samples, checks the `ARC3100` cycle
 warnings, runs the analyser unit tests, and checks the reference assembly
-surface, including the exception and delegate APIs from `corelib/`. The
+surface, including the exception, delegate and task APIs from `corelib/`. The
 compiler can also emit the Linux
 x64 triple (`x86_64-pc-linux-gnu`); the table below is a Windows x64 run. On
 Linux only the triple, data layout, and the C runtime build differ.
@@ -24,17 +24,17 @@ still retained at exit). **`live=0` means no leaks.**
 
 Peak memory and collector pauses are a separate measurement. The programs in
 `bench/` are compiled with ArcSharp and with the ordinary .NET runtime by
-`tools\compare-gc.ps1`. The original results and the M2, M3, M4, M5 and M6 medians are in
+`tools\compare-gc.ps1`. The original results and the milestone medians are in
 [Comparing ArcSharp with the .NET garbage collector](features/gc-comparison.md).
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
-## Results (104 samples, Windows x64, 28 November 2026)
+## Results (110 samples, Windows x64, 29 November 2026)
 
-`tools\verify.ps1` reported **199 passed, 0 failed** with the .NET 11.0.100 SDK:
-104 sample programs, 5 leak-report checks (`ARC_LEAKS=1`), 71 must-fail
-diagnostics, 2 run-time abort checks, 3 command-line checks, 10 cycle checks,
-2 `ARC3200` checks, one run of the analyser unit tests (99 xUnit tests), and one
+`tools\verify.ps1` reported **207 passed, 0 failed** with the .NET 11.0.100 SDK:
+110 sample programs, 5 leak-report checks (`ARC_LEAKS=1`), 72 must-fail
+diagnostics, 3 run-time abort checks, 3 command-line checks, 10 cycle checks,
+2 `ARC3200` checks, one run of the analyser unit tests (119 xUnit tests), and one
 reference-surface check. `live=0` means every object was reclaimed.
 `byref` allocates nothing because it uses only value types, and `numerics` allocates only the strings of one concatenation check.
 `cycle_strong`, `cycle_struct`, `finaliser_cycle`, `lambda_cycle` and `event_cycle` are the leaks the harness
@@ -146,6 +146,12 @@ asserts on purpose.
 | `exceptions_finaliser` | a finaliser that throws is reported and ignored, the object's children are still finalised, an exception already unwinding survives it, and a finaliser that catches its own exception | alloc=32 dead=32 freed=32 **live=0** | `exceptions finaliser PASS` |
 | `collections` | `List<T>`, `Dictionary<TKey, TValue>` (including `KeyNotFoundException`), `HashSet<T>`, `Queue<T>` and `Stack<T>`, with int, string, `long`, class, `record` and struct keys. A `WeakReference<T>` shows that each removal, replacement, dequeue, pop and clear releases its element at that statement | alloc=270 dead=270 freed=270 **live=0** | `collections PASS` |
 | `collection_enumeration` | Generic enumeration of all five core collections, reference-valued dictionary pairs, skipped entries, queue wraparound, early exit and mutation detection | alloc=38 dead=38 freed=38 **live=0** | `collection enumeration PASS` |
+| `async_tasks` | Cooperative task ordering, reference results, completed tasks and a `Task<int>` entry point | alloc=20 dead=20 freed=20 **live=0** | `async tasks PASS`, exit 17 |
+| `async_control` | Evaluation order, short-circuiting, loop conditions and updates, expression-bodied async methods, and an awaited `finally` on return | alloc=125 dead=125 freed=125 **live=0** | `async control PASS` |
+| `async_dispatch` | Virtual generic async override, direct base call, and a `Task` entry point without `async` | alloc=25 dead=25 freed=25 **live=0** | `async dispatch PASS` |
+| `async_exceptions` | Faults before and after suspension, rethrow after an awaited catch, an awaited `finally`, and release of an unfinished expression's temporary before `catch` | alloc=56 dead=56 freed=56 **live=0** | `async exceptions PASS` |
+| `async_using` | Nested asynchronous resources, suspension during disposal, early returns, loop exits and disposal failure during unwinding | alloc=76 dead=76 freed=76 **live=0** | `async using PASS` |
+| `async_shutdown` | Dropping waiting and ready continuations at process exit releases their saved locals | alloc=13 dead=13 freed=13 **live=0** | `async shutdown PASS` |
 
 The two new generic samples were also built and run with the normal .NET 8
 compiler, producing the same stdout. The generic identity example in the
@@ -281,7 +287,7 @@ when the error count is non-zero. Warnings, including definite-assignment
 `ARC2100` and cycle `ARC3100`, do not fail the build unless `-Werror` is
 passed, so the samples above still pass.
 
-The harness also compiles 71 programs that must fail (`samples/negative/`) and
+The harness also compiles 72 programs that must fail (`samples/negative/`) and
 checks the expected code. Five of them cover LINQ: `linq_cast` and
 `linq_thenby_unordered` report `CS1061`, `linq_order_key` reports that the key
 type must declare `CompareTo`, `linq_float_distinct` rejects a `double` element,
@@ -312,10 +318,15 @@ compiles, and the harness checks that running it exits with code 70, prints
 on stderr, never reaches the line that follows the call, and prints the
 complete line `[arc] alloc=4 dead=4 freed=4 live=0`.
 
+`negative/async_unhandled` verifies that a faulted async entry point reports
+its exception, discards detached work and exits with code 70. Its accounting is
+`alloc=11 dead=11 freed=11 live=0`. `negative/async_struct` checks `ARC3001`
+for async methods in structs.
+
 ## Analyser unit tests
 
 `analyzers/ArcSharp.Analyzers.Tests` is an xUnit project that compiles snippets
-in memory with Microsoft.CodeAnalysis and runs the analyser. It has 99 cases.
+in memory with Microsoft.CodeAnalysis and runs the analyser. It has 119 cases.
 They cover unsupported constructs that must report `ARC3001`, supported
 programs that must stay clean (including query expressions and anonymous
 types), cycle checks for `ARC3100` (mutual and self references, arrays,

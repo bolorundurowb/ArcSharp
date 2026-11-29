@@ -564,6 +564,17 @@ always raise `InvalidOperationException`. `new[] { ... }` array initialisers are
 still unsupported. See [LINQ and anonymous types](features/linq.md) for the
 operators and every limit.
 
+### Async methods and disposal
+
+Class methods can return `Task`, `Task<T>` or `ValueTask` with `async`. Awaiting
+one of these types resumes with its result or raises its exception. Use
+`await Task.Yield()` to yield to the single-threaded scheduler. A parameterless
+`Main` returning `Task` or `Task<int>` can await work before the program exits.
+
+`await using` accepts a reference type implementing `IAsyncDisposable` and
+awaits `DisposeAsync()` on every exit from the resource scope. See [Async
+methods and tasks](features/async.md) for the supported library and limits.
+
 ### Conversions
 
 Implicit conversions:
@@ -606,7 +617,7 @@ Comments use `//` and `/* ... */`.
 ## Built-in library
 
 ArcSharp provides a small library for console output, strings, weak references,
-collections, LINQ and exceptions.
+collections, LINQ, tasks and exceptions.
 
 | Member | Notes |
 |---|---|
@@ -622,6 +633,8 @@ collections, LINQ and exceptions.
 | `weak.TryGetTarget(out T target)` | Returns `true` and a strong reference if the target is alive |
 | `weak.SetTarget(target)` | |
 | `List<T>`, `Dictionary<TKey, TValue>`, `HashSet<T>`, `Queue<T>`, `Stack<T>` | Count, indexers, generic enumeration and the other members listed in [Collections](features/collections.md) |
+| `Task.CompletedTask`, `Task.FromResult(value)`, `Task.Yield()` | Completed tasks and cooperative suspension |
+| `Task`, `Task<T>`, `ValueTask`, `IAsyncDisposable` | See [Async methods and tasks](features/async.md) |
 
 The reference assembly provides these types under their standard `System`
 names. General-purpose file and network APIs are outside the currently
@@ -639,7 +652,7 @@ items that target marks as full and items it marks as limited.
 - Exception filters (`catch ... when`), throw expressions, and the exception
   types that are not listed under [Exceptions](#exceptions).
 - Custom, virtual, abstract, override, extern, interface and struct events, and delegates bound to library methods or to struct instance methods. Record structs, generic records, and records with a struct or array member are also rejected.
-- Async lambdas, lambdas with `ref` parameters or results, anonymous methods, ref-returning local functions, `async`, `await`, and iterators in structs or local functions.
+- Async lambdas, async local functions, async iterators, async methods in structs and `async void`. Lambdas with `ref` parameters or results, anonymous methods, ref-returning local functions and iterators in structs or local functions are also rejected.
 - `Cast`, `OfType`, the LINQ overloads that take an `IEqualityComparer<T>`, `IQueryable` and PLINQ. See [LINQ and anonymous types](features/linq.md#limits).
 - Threads and anything else that shares objects between threads. Reference
   counts are not atomic.

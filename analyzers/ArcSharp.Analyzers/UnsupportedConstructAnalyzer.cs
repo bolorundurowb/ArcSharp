@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Linq;
 using ArcSharp.Diagnostics;
+using ArcSharp.Frontend;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -43,6 +44,7 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
         context.RegisterOperationAction(AnalyzeDelegateCreation, OperationKind.DelegateCreation);
         context.RegisterSyntaxNodeAction(AnalyzeEventField, SyntaxKind.EventFieldDeclaration);
         context.RegisterSyntaxNodeAction(AnalyzeYield, SyntaxKind.YieldReturnStatement, SyntaxKind.YieldBreakStatement);
+        context.RegisterOperationAction(AnalyzeAwait, OperationKind.Await);
         context.RegisterOperationAction(AnalyzeConditionalAccess, OperationKind.ConditionalAccess);
     }
 
@@ -61,7 +63,6 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
         SyntaxKind.ImplicitStackAllocArrayCreationExpression,
         SyntaxKind.AnonymousMethodExpression,
         SyntaxKind.BaseExpression,
-        SyntaxKind.AwaitExpression,
         SyntaxKind.CoalesceAssignmentExpression,
         SyntaxKind.RangeExpression,
         SyntaxKind.ImplicitObjectCreationExpression,
@@ -259,6 +260,13 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeForEach(SyntaxNodeAnalysisContext context)
     {
         var loop = (ForEachStatementSyntax)context.Node;
+        if (!loop.AwaitKeyword.IsKind(SyntaxKind.None))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(Descriptors.UnsupportedConstruct,
+                loop.AwaitKeyword.GetLocation(), "'await foreach' is not supported"));
+            return;
+        }
+
         var model = context.SemanticModel;
         var type = model.GetTypeInfo(loop.Expression, context.CancellationToken).Type;
         var info = model.GetForEachStatementInfo(loop);
@@ -289,7 +297,6 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
         SyntaxKind.AnonymousMethodExpression => "anonymous methods are not supported",
         SyntaxKind.BaseExpression =>
             "'base' member access is not supported: inherited members are called by name",
-        SyntaxKind.AwaitExpression => "'await' is not supported: there is no async support",
         SyntaxKind.CoalesceAssignmentExpression =>
             "the null-coalescing assignment ('??=') is not supported",
         SyntaxKind.RangeExpression => "ranges ('..') are not supported",
@@ -342,7 +349,22 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeMember(SyntaxNodeAnalysisContext context)
     {
         var decl = (MemberDeclarationSyntax)context.Node;
-        var message = ModifierMessage(decl.Modifiers, decl is FieldDeclarationSyntax);
+        var message = ModifierMessage(decl.Modifiers, decl is FieldDeclarationSyntax, allowAsync: decl is MethodDeclarationSyntax);
+        if (decl is MethodDeclarationSyntax asyncMethod && asyncMethod.Modifiers.Any(SyntaxKind.AsyncKeyword)
+            && context.SemanticModel.GetDeclaredSymbol(asyncMethod, context.CancellationToken) is IMethodSymbol asyncSymbol)
+        {
+            if (asyncSymbol.ContainingType.TypeKind != TypeKind.Class)
+            {
+                message ??= "async methods are supported only on classes";
+            }
+            else if (asyncSymbol.ReturnType.TypeKind != TypeKind.Error
+                && !IsTask(asyncSymbol.ReturnType, context.Compilation)
+                && !IsFrameworkType(asyncSymbol.ReturnType, context.Compilation, "System.Threading.Tasks.ValueTask"))
+            {
+                message ??= "async methods must return Task, Task<T> or ValueTask";
+            }
+        }
+
         if (decl is MethodDeclarationSyntax { TypeParameterList: not null, Parent: InterfaceDeclarationSyntax } generic
             && generic.Modifiers.Any(SyntaxKind.StaticKeyword)
             && (generic.Modifiers.Any(SyntaxKind.AbstractKeyword) || generic.Modifiers.Any(SyntaxKind.VirtualKeyword)))
@@ -365,7 +387,7 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    private static string? ModifierMessage(SyntaxTokenList modifiers, bool field = false)
+    private static string? ModifierMessage(SyntaxTokenList modifiers, bool field = false, bool allowAsync = false)
     {
         foreach (var m in modifiers)
         {
@@ -377,7 +399,7 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
                     return "'readonly' is not supported on this declaration";
                 case SyntaxKind.ExternKeyword:
                     return "'extern' is not supported";
-                case SyntaxKind.AsyncKeyword:
+                case SyntaxKind.AsyncKeyword when !allowAsync:
                     return "'async' is not supported";
                 case SyntaxKind.VolatileKeyword:
                     return "'volatile' is not supported";
@@ -387,22 +409,114 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
         return null;
     }
 
+    private static bool IsFrameworkType(ITypeSymbol type, Compilation compilation, string metadataName) =>
+        SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, compilation.GetTypeByMetadataName(metadataName));
+
+    private static bool IsTask(ITypeSymbol type, Compilation compilation) =>
+        IsFrameworkType(type, compilation, "System.Threading.Tasks.Task")
+        || IsFrameworkType(type, compilation, "System.Threading.Tasks.Task`1");
+
+    private static void AnalyzeAwait(OperationAnalysisContext context)
+    {
+        var operation = (IAwaitOperation)context.Operation;
+        if (operation.Operation.Type is { TypeKind: not TypeKind.Error } type
+            && !IsTask(type, context.Compilation)
+            && !IsFrameworkType(type, context.Compilation, "System.Threading.Tasks.ValueTask")
+            && !IsFrameworkType(type, context.Compilation, "System.Runtime.CompilerServices.YieldAwaitable"))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(Descriptors.UnsupportedConstruct, operation.Syntax.GetLocation(),
+                "'await' requires Task, Task<T>, ValueTask or YieldAwaitable"));
+            return;
+        }
+
+        if (FindAwaitStatement(operation) is { } statement && !AsyncAwaitShape.CanLift(operation, statement))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(Descriptors.UnsupportedConstruct, operation.Syntax.GetLocation(),
+                "this 'await' expression position is not supported"));
+        }
+    }
+
+    private static IOperation? FindAwaitStatement(IAwaitOperation operation)
+    {
+        for (IOperation? current = operation; current != null; current = current.Parent)
+        {
+            var expressionRoot = current.Parent switch
+            {
+                IUsingOperation { IsAsynchronous: true } asyncUsing => asyncUsing.Resources == current,
+                IWhileLoopOperation loop => loop.Condition == current,
+                IForLoopOperation loop => loop.Condition == current,
+                IExpressionStatementOperation { Parent: IForLoopOperation loop } update =>
+                    update.Operation == current && loop.AtLoopBottom.Length == 1 && loop.AtLoopBottom[0] == update,
+                _ => false
+            };
+            if (expressionRoot)
+            {
+                return current;
+            }
+
+            switch (current)
+            {
+                case IVariableDeclaratorOperation { Parent.Parent.Parent: IUsingOperation { IsAsynchronous: false } usingOperation }:
+                    return usingOperation;
+                case IExpressionStatementOperation expression when expression.Parent is IForLoopOperation loop
+                    && loop.AtLoopBottom.Contains(expression):
+                    return loop;
+                case IVariableDeclaratorOperation or IExpressionStatementOperation or IReturnOperation or IThrowOperation
+                    or ILoopOperation or ISwitchOperation or IUsingOperation or IConditionalOperation { Syntax: IfStatementSyntax }:
+                    return current;
+            }
+        }
+
+        return null;
+    }
+
     private static void AnalyzeUsing(SyntaxNodeAnalysisContext context)
     {
         var u = (UsingStatementSyntax)context.Node;
-        if (u.Declaration is { Variables.Count: > 1 })
+        if (u.AwaitKeyword.IsKind(SyntaxKind.None))
         {
-            context.ReportDiagnostic(Diagnostic.Create(
-                Descriptors.UnsupportedConstruct,
-                u.UsingKeyword.GetLocation(),
-                "a 'using' statement may declare only one resource"));
+            if (u.Declaration is { Variables.Count: > 1 })
+            {
+                context.ReportDiagnostic(Diagnostic.Create(Descriptors.UnsupportedConstruct, u.UsingKeyword.GetLocation(),
+                    "a 'using' statement may declare only one resource"));
+            }
+
+            return;
+        }
+
+        var resourceType = u.Expression is { } resource
+            ? context.SemanticModel.GetTypeInfo(resource, context.CancellationToken).Type
+            : GetResourceType(context, u.Declaration);
+        AnalyzeAsyncResource(context, u.AwaitKeyword, resourceType);
+    }
+
+    private static ITypeSymbol? GetResourceType(SyntaxNodeAnalysisContext context, VariableDeclarationSyntax? declaration)
+    {
+        var variable = declaration?.Variables.FirstOrDefault();
+        return variable == null ? null
+            : (context.SemanticModel.GetDeclaredSymbol(variable, context.CancellationToken) as ILocalSymbol)?.Type;
+    }
+
+    private static void AnalyzeAsyncResource(SyntaxNodeAnalysisContext context, SyntaxToken awaitKeyword, ITypeSymbol? resourceType)
+    {
+        if (resourceType is { TypeKind: not TypeKind.Error }
+            && (!resourceType.IsReferenceType
+                || (!IsFrameworkType(resourceType, context.Compilation, "System.IAsyncDisposable")
+                    && !resourceType.AllInterfaces.Any(type => IsFrameworkType(type, context.Compilation, "System.IAsyncDisposable")))))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(Descriptors.UnsupportedConstruct, awaitKeyword.GetLocation(),
+                "'await using' requires a reference resource implementing IAsyncDisposable"));
         }
     }
 
     private static void AnalyzeLocalDeclaration(SyntaxNodeAnalysisContext context)
     {
         var d = (LocalDeclarationStatementSyntax)context.Node;
-        if (!d.UsingKeyword.IsKind(SyntaxKind.None))
+        if (!d.AwaitKeyword.IsKind(SyntaxKind.None))
+        {
+            AnalyzeAsyncResource(context, d.AwaitKeyword, GetResourceType(context, d.Declaration));
+        }
+        else if (!d.UsingKeyword.IsKind(SyntaxKind.None))
         {
             context.ReportDiagnostic(Diagnostic.Create(
                 Descriptors.UnsupportedConstruct,

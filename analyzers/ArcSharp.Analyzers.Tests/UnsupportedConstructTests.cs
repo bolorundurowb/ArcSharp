@@ -45,11 +45,47 @@ public sealed class UnsupportedConstructTests
         { "nullable primitive boxing", "class C { static void Main() { int? n = 1; object o = n; } }" },
         { "GC.ReRegisterForFinalize", "class C { static void Main() { System.GC.ReRegisterForFinalize(new C()); } }" },
         { "iterator in a struct", "struct S { public System.Collections.Generic.IEnumerable<int> Numbers() { yield return 1; } }" },
-        { "yield in a local function", "class C { static void Main() { System.Collections.Generic.IEnumerable<int> Local() { yield return 1; } Local(); } }" }
+        { "yield in a local function", "class C { static void Main() { System.Collections.Generic.IEnumerable<int> Local() { yield return 1; } Local(); } }" },
+        { "async void", "class C { static async void Run() { await System.Threading.Tasks.Task.Yield(); } }" },
+        { "async method in a struct", "using System.Threading.Tasks; struct S { public async Task Run() { await Task.Yield(); } }" },
+        { "async local function", "using System.Threading.Tasks; class C { static void Run() { async Task Local() { await Task.Yield(); } Local(); } }" },
+        { "async lambda", "using System.Threading.Tasks; class C { static void Run() { System.Func<Task> f = async () => { await Task.Yield(); }; } }" },
+        { "async iterator", "using System.Collections.Generic; using System.Threading.Tasks; class C { static async IAsyncEnumerable<int> Run() { await Task.Yield(); yield return 1; } }" },
+        { "async foreach", "using System.Collections.Generic; using System.Threading.Tasks; class C { static async Task Run(IAsyncEnumerable<int> items) { await foreach (int item in items) { } } }" },
+        { "unsupported awaitable", "using System.Threading.Tasks; class C { static async Task Run(Task task) { await task.ConfigureAwait(false); } }" },
+        {
+            "await after an effectful argument",
+            "using System.Threading.Tasks; class C { static int Next() => 1; static void Take(int a, int b) { } " +
+            "static async Task Run(Task<int> task) { Take(Next(), await task); } }"
+        },
+        { "await using with a value resource", "using System.Threading.Tasks; struct R : System.IAsyncDisposable { public ValueTask DisposeAsync() => default; } class C { static async Task Run(R resource) { await using (resource) { } } }" }
     };
 
     public static TheoryData<string, string> SupportedSources => new()
     {
+        { "async task method", "using System.Threading.Tasks; class C { static async Task Run(Task task) { await task; await Task.Yield(); } }" },
+        { "async task with result", "using System.Threading.Tasks; class C { static async Task<int> Run(Task<int> task) { return await task; } }" },
+        { "expression-bodied async method", "using System.Threading.Tasks; class C { static async Task<int> Run(Task<int> task) => await task; }" },
+        { "await in an if condition", "using System.Threading.Tasks; class C { static async Task Run(Task<bool> task) { if (await task) { } } }" },
+        { "await in loop conditions and updates", "using System.Threading.Tasks; class C { static async Task Run(Task<bool> task, Task<int> next) { while (await task) { } for (int i = 0; await task; i = await next) { } } }" },
+        { "await on both sides of a binary expression", "using System.Threading.Tasks; class C { static async Task<int> Run(Task<int> a, Task<int> b) => await a + await b; }" },
+        { "await ValueTask", "using System.Threading.Tasks; class C { static async Task Run(ValueTask task) { await task; } }" },
+        { "async ValueTask method", "using System.Threading.Tasks; class C { static async ValueTask Run() { await Task.Yield(); } }" },
+        {
+            "await in exception handlers",
+            "using System.Threading.Tasks; class C { static async Task Run(Task task) { " +
+            "try { await task; } catch { await Task.Yield(); } finally { await Task.Yield(); } } }"
+        },
+        {
+            "await using with a reference resource",
+            "using System.Threading.Tasks; class R : System.IAsyncDisposable { public ValueTask DisposeAsync() => default; } " +
+            "class C { static async Task Run(R resource) { await using (resource) { } } }"
+        },
+        {
+            "await using declaration",
+            "using System.Threading.Tasks; class R : System.IAsyncDisposable { public ValueTask DisposeAsync() => default; } " +
+            "class C { static async Task Run() { await using var resource = await Task.FromResult(new R()); await Task.Yield(); } }"
+        },
         { "iterator method", "class C { static System.Collections.Generic.IEnumerable<int> Count() { yield return 1; yield break; } }" },
         { "iterator getter", "class C { public System.Collections.Generic.IEnumerable<int> Numbers { get { yield return 1; } } }" },
         {

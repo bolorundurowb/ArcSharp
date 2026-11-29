@@ -24,6 +24,12 @@ public sealed class BoundLocal : BoundExpr
     public required LocalSymbol Symbol;
 }
 
+// A compiler-generated temporary is consumed by its only read.
+public sealed class BoundTakeLocal : BoundExpr
+{
+    public required LocalSymbol Symbol;
+}
+
 public sealed class BoundParam : BoundExpr
 {
     public required ParamSymbol Symbol;
@@ -396,6 +402,7 @@ public sealed class BoundIf : BoundStmt
 public sealed class BoundWhile : BoundStmt
 {
     public required bool ConditionIsTop;
+    public BoundBlock? ConditionPrelude;
     public required BoundExpr Condition;
     public required BoundStmt Body;
 }
@@ -403,7 +410,9 @@ public sealed class BoundWhile : BoundStmt
 public sealed class BoundFor : BoundStmt
 {
     public BoundStmt? Init;
+    public BoundBlock? ConditionPrelude;
     public BoundExpr? Condition;
+    public BoundBlock? UpdatePrelude;
     public BoundExpr? Update;
     public required BoundStmt Body;
 }
@@ -432,14 +441,13 @@ public sealed class BoundReturn : BoundStmt
     public BoundExpr? Value;
 
     // Leaves the method without running the cleanup of the try and using
-    // regions it is inside. A suspended iterator body returns this way, because
+    // regions it is inside. A suspended iterator or async body returns this way, because
     // its cleanups belong to the point where it resumes.
     public bool SkipCleanups;
 }
 
-// A target for BoundGoto. The only user is the iterator lowering, which jumps
-// from the entry of a body to the point after the yield it was suspended at,
-// so a goto never leaves a try or using region and needs no cleanup.
+// State machines jump from method entry to their resumption label. An async
+// cleanup also uses a label to collect the exits from its protected body.
 public sealed class BoundLabel : BoundStmt
 {
     public required string Name;
@@ -448,6 +456,7 @@ public sealed class BoundLabel : BoundStmt
 public sealed class BoundGoto : BoundStmt
 {
     public required string Name;
+    public BoundTry? LeaveTry;
 }
 
 // 'using' statement: the resource local holds the owned (+1) resource for the
@@ -485,6 +494,7 @@ public sealed class BoundTry : BoundStmt
     public required BoundBlock Body;
     public List<BoundCatch> Catches = [];
     public BoundBlock? Finally;
+    public bool PreserveCatchLabels;
 }
 
 public sealed class BoundMethodBody
@@ -504,5 +514,6 @@ public sealed class BoundProgram
     public List<BoundMethodBody> MethodBodies = [];
     public int InterfaceSelectorCount;
     public MethodSymbol? Entry;
+    public MethodSymbol? ClearAsyncScheduler;
     public List<Diagnostic> Diagnostics = [];
 }

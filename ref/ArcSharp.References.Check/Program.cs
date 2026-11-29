@@ -80,6 +80,35 @@ static SurfaceCase[] Cases() =>
             }
         }
         """),
+    new("async tasks and asynchronous disposal", """
+        using System;
+        using System.Threading.Tasks;
+
+        class Resource : IAsyncDisposable
+        {
+            public async ValueTask DisposeAsync()
+            {
+                await Task.Yield();
+            }
+        }
+
+        class P
+        {
+            private static async Task Yield()
+            {
+                await Task.Yield();
+            }
+
+            static async Task<int> Test()
+            {
+                await using (var resource = new Resource())
+                {
+                    await Yield();
+                    return await Task.FromResult(42);
+                }
+            }
+        }
+        """),
     new("decimal arithmetic", """
         class P
         {

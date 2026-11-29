@@ -34,6 +34,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
     {
         public required string Label;
         public bool Used;
+        public BoundTry? Try;
 
         // Runs when control leaves the region by an exception, a return, or
         // normal completion. Null for a try block that only has catch clauses.
@@ -929,7 +930,24 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
             case BoundBranch branch: EmitBranch(branch); break;
             case BoundReturn r: EmitReturn(r); break;
             case BoundLabel label: EmitLabel(label); break;
-            case BoundGoto jump: Term($"br label %{UserLabel(jump.Name)}"); break;
+            case BoundGoto jump:
+                if (jump.LeaveTry != null)
+                {
+                    var depth = _regions.FindIndex(region => region.Try == jump.LeaveTry);
+                    if (depth < 0)
+                    {
+                        throw new InvalidOperationException("An async cleanup jump has no enclosing try.");
+                    }
+
+                    EmitRegionCleanups(depth);
+                }
+
+                if (!_terminated)
+                {
+                    Term($"br label %{UserLabel(jump.Name)}");
+                }
+
+                break;
             case BoundUsing u: EmitUsing(u); break;
             case BoundTry t: EmitTry(t); break;
             case BoundThrow th: EmitThrow(th); break;
@@ -950,6 +968,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         }
 
         var mark = _stmtTemps.Count;
+        var smark = _stmtStructTemps.Count;
         var v = EmitR(d.Initializer);
         var slot = _localSlot[d.Symbol.Id];
         if (d.Symbol.Type.IsReferenceType)
@@ -962,6 +981,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         }
 
         ReleaseTemps(mark);
+        ReleaseStructTemps(smark);
     }
 
     private void EmitStructLocalDecl(BoundLocalDecl d)
@@ -997,6 +1017,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         // Construct directly into the slot: no temporary struct, no copy.
         var n = (BoundNewObject)d.Initializer!;
         var cmark = _stmtTemps.Count;
+        var structMark = _stmtStructTemps.Count;
         if (n.Ctor != null)
         {
             var pins = BeginPins();
@@ -1009,6 +1030,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         }
 
         ReleaseTemps(cmark);
+        ReleaseStructTemps(structMark);
     }
 
     private void EmitExprStmt(BoundExprStmt e)
@@ -1071,6 +1093,11 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         string condL = L("while.cond"), bodyL = L("while.body"), endL = L("while.end");
         Term($"br label %{(s.ConditionIsTop ? condL : bodyL)}");
         Lbl(condL);
+        if (s.ConditionPrelude != null)
+        {
+            EmitStmt(s.ConditionPrelude);
+        }
+
         var mark = _stmtTemps.Count;
         var smark = _stmtStructTemps.Count;
         var c = EmitR(s.Condition);
@@ -1094,6 +1121,11 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         Lbl(condL);
         if (s.Condition != null)
         {
+            if (s.ConditionPrelude != null)
+            {
+                EmitStmt(s.ConditionPrelude);
+            }
+
             var mark = _stmtTemps.Count;
             var smark = _stmtStructTemps.Count;
             var c = EmitR(s.Condition);
@@ -1111,11 +1143,12 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         Lbl(stepL);
         if (s.Update != null)
         {
-            var mark = _stmtTemps.Count;
-            var smark = _stmtStructTemps.Count;
-            EmitR(s.Update);
-            ReleaseTemps(mark);
-            ReleaseStructTemps(smark);
+            if (s.UpdatePrelude != null)
+            {
+                EmitStmt(s.UpdatePrelude);
+            }
+
+            EmitExprStmt(new BoundExprStmt { Expression = s.Update });
         }
 
         Term($"br label %{condL}");
@@ -1447,7 +1480,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
     {
         if (t.Finally == null)
         {
-            EmitTryCatch(t.Body, t.Catches);
+            EmitTryCatch(t.Body, t.Catches, t);
         }
         else if (t.Catches.Count == 0)
         {
@@ -1456,7 +1489,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         else
         {
             // try { try { body } catch { ... } } finally { ... }
-            EmitProtected(() => EmitTryCatch(t.Body, t.Catches), () => EmitStmt(t.Finally));
+            EmitProtected(() => EmitTryCatch(t.Body, t.Catches, t), () => EmitStmt(t.Finally));
         }
     }
 
@@ -1500,9 +1533,9 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         Lbl(endL);
     }
 
-    private void EmitTryCatch(BoundBlock body, List<BoundCatch> catches)
+    private void EmitTryCatch(BoundBlock body, List<BoundCatch> catches, BoundTry? statement = null)
     {
-        var region = new Region { Label = L("catch.dispatch") };
+        var region = new Region { Label = L("catch.dispatch"), Try = statement };
         _regions.Add(region);
         EmitStmt(body);
         _regions.Remove(region);
@@ -1513,7 +1546,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
             Term($"br label %{endL}");
         }
 
-        if (region.Used)
+        if (region.Used || statement?.PreserveCatchLabels == true)
         {
             // The catch clauses are outside the region: an exception thrown in
             // one goes to the enclosing handler.
@@ -1682,6 +1715,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         switch (e)
         {
             case BoundLiteral l: return EmitLiteral(l);
+            case BoundTakeLocal taken: return EmitTakeLocal(taken);
             case BoundLocal lo:
                 // A struct local is its own storage: it evaluates to the
                 // address of its blob, never a loaded value.
@@ -1760,6 +1794,24 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
             case BoundGcCall gc: return EmitGc(gc);
             default: return "0";
         }
+    }
+
+    private string EmitTakeLocal(BoundTakeLocal taken)
+    {
+        var type = taken.Type;
+        var slot = _localSlot[taken.Symbol.Id];
+        var value = Inst($"load {type.LlvmType}, {type.LlvmType}* {slot}");
+        if (type.IsReferenceType)
+        {
+            Do($"store i8* null, i8** {slot}");
+            return value;
+        }
+
+        // Transfer ownership of the fields to a statement temporary.
+        var temporary = NewStructTemp(type);
+        Do($"store {type.LlvmType} zeroinitializer, {type.LlvmType}* {slot}");
+        Do($"store {type.LlvmType} {value}, {type.LlvmType}* {temporary}");
+        return temporary;
     }
 
     private string EmitLiteral(BoundLiteral l)
@@ -3914,6 +3966,19 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         else
         {
             fns.AppendLine($"  %r = call {entry.ReturnType.LlvmType} @{entry.MangledName}()");
+        }
+
+        if (_program.ClearAsyncScheduler is { } clearAsyncScheduler)
+        {
+            fns.AppendLine("  %entry.exception = load i8*, i8** @arc_exception");
+            fns.AppendLine("  store i8* null, i8** @arc_exception");
+            fns.AppendLine($"  call void @{clearAsyncScheduler.MangledName}()");
+            fns.AppendLine("  %entry.failed = icmp ne i8* %entry.exception, null");
+            fns.AppendLine("  br i1 %entry.failed, label %main.restore, label %main.cleaned");
+            fns.AppendLine("main.restore:");
+            fns.AppendLine("  call void @arc_assign_take(i8** @arc_exception, i8* %entry.exception)");
+            fns.AppendLine("  br label %main.cleaned");
+            fns.AppendLine("main.cleaned:");
         }
 
         foreach (var type in _program.Types)
