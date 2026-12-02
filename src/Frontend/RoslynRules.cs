@@ -217,9 +217,12 @@ sealed partial class RoslynLowering
 
         public override void VisitLocalDeclarationStatement(LocalDeclarationStatementSyntax node)
         {
-            if (node.Declaration.Type is RefTypeSyntax)
+            if (node.Declaration.Type is RefTypeSyntax
+                && (node.Parent is not BlockSyntax
+                    || _model.GetOperation(node) is not IVariableDeclarationGroupOperation group
+                    || ArrayElementAlias(group) == null))
             {
-                Reject(node, "ref locals and ref returns are not supported: a managed reference must not outlive the call");
+                Reject(node, "only block-scoped ref locals directly aliasing int[] elements are supported");
             }
 
             base.VisitLocalDeclarationStatement(node);

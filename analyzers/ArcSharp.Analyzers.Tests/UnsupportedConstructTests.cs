@@ -63,6 +63,7 @@ public sealed class UnsupportedConstructTests
 
     public static TheoryData<string, string> SupportedSources => new()
     {
+        { "array element ref local", "class C { static int Read(int[] values) { ref int item = ref values[0]; return item; } }" },
         { "async task method", "using System.Threading.Tasks; class C { static async Task Run(Task task) { await task; await Task.Yield(); } }" },
         { "async task with result", "using System.Threading.Tasks; class C { static async Task<int> Run(Task<int> task) { return await task; } }" },
         { "expression-bodied async method", "using System.Threading.Tasks; class C { static async Task<int> Run(Task<int> task) => await task; }" },
