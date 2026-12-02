@@ -154,7 +154,9 @@ asserts on purpose.
 | `async_shutdown` | Dropping waiting and ready continuations at process exit releases their saved locals | alloc=13 dead=13 freed=13 **live=0** | `async shutdown PASS` |
 | `memory_owner` | Slices and copies own the backing array, invalid slice throws and clearing the last copy releases the array | alloc=6 dead=6 freed=6 **live=0** (local macOS run) | `memory ownership PASS` |
 | `ref_array_scope` | Array owner pin for primitive and struct elements; cleanup on scope exit, return, exception and failed bounds check | alloc=14 dead=14 freed=14 **live=0** (local macOS run) | `array ref local PASS` |
-| `array_span_scope` | Returning a view from `Memory<T>.Span`, sharing array writes, slicing, and dropping owners at block exit | alloc=4 dead=4 freed=4 **live=0** (local macOS run) | `array span scope PASS` |
+| `array_span_scope` | Returning a view from `Memory<T>.Span`, sharing array writes, slicing, and dropping owners at block exit | alloc=4 dead=4 freed=4 **live=0** | `array span scope PASS` |
+| `managed_references` | Ref returns, generic ref conditionals, ref fields, alias reassignment, span indexers, and stack allocation | alloc=3 dead=3 freed=3 **live=0** | `managed references PASS` |
+| `span_covariance` | Mutable views reject covariant arrays and readonly views can read them | alloc=8 dead=8 freed=8 **live=0** | `array covariance PASS` |
 
 The two new generic samples were also built and run with the normal .NET 8
 compiler, producing the same stdout. The generic identity example in the
@@ -295,11 +297,12 @@ The harness checks the expected diagnostic code for each program in
 `ref_return_local` reports `CS8168` for returning a reference to a local,
 `ref_struct_heap_field` reports `CS8345` for a ref struct field on a class,
 and `ref_struct_scoped_return` reports `CS8352` for returning a scoped
-ref struct parameter. Five cases cover LINQ: `linq_cast` and
+ref struct parameter. `ref_escape` rejects a returned stack-backed span,
+while `ref_struct_ref_field` reports `CS8374` when a ref field would
+outlive the local it references. Five cases cover LINQ: `linq_cast` and
 `linq_thenby_unordered` report `CS1061`, `linq_order_key` reports that the key
 type must declare `CompareTo`, `linq_float_distinct` rejects a `double` element,
-and `anonymous_generic` reports `ARC3001`. The expected codes include `ARC3001` for unsupported constructs, including collection element types with no equality or hash (`collection_float_element`, `collection_object_key`, and two struct elements that lack a method, `collection_struct_no_equals` and `collection_struct_no_hash`), ref
-locals, ref returns, shift operators, exception filters, throw expressions and
+and `anonymous_generic` reports `ARC3001`. The expected codes include `ARC3001` for unsupported constructs, including collection element types with no equality or hash (`collection_float_element`, `collection_object_key`, and two struct elements that lack a method, `collection_struct_no_equals` and `collection_struct_no_hash`), shift operators, exception filters, throw expressions and
 `GC.ReRegisterForFinalize`, `CS0029` for throwing a value that is not an
 exception, `CS1009`
 for an invalid Unicode escape, `ARC2011` for an invalid `using` resource,

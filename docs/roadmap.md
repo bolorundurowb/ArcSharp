@@ -568,9 +568,8 @@ and `stackalloc`.
    struct returns.
 2. Extend the owner pin from one call to the proved scope of the span or the
    ref local, so the heap object behind it stays alive for that whole scope.
-   Block-scoped references to value-type array elements and array-backed spans use
-   this model. Ref-returning indexers, ref returns, and stack-backed spans
-   are still pending.
+   Ref arguments, ref returns, span indexers and ref fields preserve the
+   owner of the address. Stack-backed spans rely on Roslyn's escape checks.
 3. Add `Memory<T>` as an ordinary struct that holds a strong reference to its
    owner.
 

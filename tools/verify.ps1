@@ -369,6 +369,8 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Invoke-Sample memory_owner "alloc=6 dead=6 freed=6 live=0" "memory ownership PASS" @("memory_owner")
     Invoke-Sample ref_array_scope "alloc=14 dead=14 freed=14 live=0" "array ref local PASS" @("ref_array_scope")
     Invoke-Sample array_span_scope "alloc=4 dead=4 freed=4 live=0" "array span scope PASS" @("array_span_scope")
+    Invoke-Sample managed_references "alloc=3 dead=3 freed=3 live=0" "managed references PASS" @("managed_references")
+    Invoke-Sample span_covariance "alloc=8 dead=8 freed=8 live=0" "array covariance PASS" @("span_covariance")
 
     Write-Host "--- leak detector (ARC_LEAKS=1) ---"
     Invoke-LeakCheck leaks 6 "leaks reported" @("leaks") @(
@@ -459,12 +461,12 @@ Invoke-MustFail lambda_ref_parameter "ARC3001" @("lambda_ref_parameter")
     Invoke-MustFail using_bad       "ARC2011" @("using_bad")
     Invoke-MustFail bad_escape      "CS1009" @("bad_escape")
     Invoke-MustFail abstract_new    "ARC2012" @("abstract_new")
-    Invoke-MustFail ref_escape      "ARC3001" @("ref_escape")
+    Invoke-MustFail ref_escape      "CS8352" @("ref_escape")
     Invoke-MustFail ref_return_local "CS8168" @("ref_return_local")
     Invoke-MustFail ref_struct_heap_field "CS8345" @("ref_struct_heap_field")
     Invoke-MustFail ref_struct_scoped_return "CS8352" @("ref_struct_scoped_return")
     Invoke-MustFail span_scoped_return "CS8352" @("span_scoped_return")
-    Invoke-MustFail ref_struct_ref_field "ref fields are not supported" @("ref_struct_ref_field")
+    Invoke-MustFail ref_struct_ref_field "CS8374" @("ref_struct_ref_field")
     Invoke-MustFail ref_owner       "ARC2015" @("ref_owner")
     Invoke-MustFail finaliser_resurrect "ARC2016" @("finaliser_resurrect")
     Invoke-MustFail gc_reregister   "ARC3001" @("gc_reregister")

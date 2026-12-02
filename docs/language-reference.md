@@ -348,9 +348,9 @@ error.
   Assigning that storage, passing it as `ref` or `out`, or calling an instance
   method on an `in` struct is [`ARC2015`](diagnostics.md#arc2015). A reference
   loaded from the struct is a different object and can still be written.
-- A block-scoped `ref` or `ref readonly` local can alias a value-type array
-  element. ArcSharp keeps the array alive through the end of that block.
-  See [Array element ref locals](features/array-ref-locals.md).
+- Ref locals may alias locals, parameters, fields, array elements and
+  ref-returning members. Ref returns and ref fields preserve the heap
+  owner of an interior address. See [Managed references](features/array-ref-locals.md).
 
 ## Statements
 
@@ -659,8 +659,8 @@ items that target marks as full and items it marks as limited.
   counts are not atomic.
 - Reflection, `dynamic`, attributes, `unsafe` code, and pointers.
 - The struct restrictions listed under [Structs](#structs).
-- Ref returns, ref reassignment and ref locals outside the supported array-element form.
-- Span indexers, stack-backed spans and ref fields. See [Array-backed spans](features/array-spans.md) for the supported operations.
+- Ref-returning local functions and by-reference `foreach`.
+- `stackalloc` converted to a pointer. See [Spans and stack allocation](features/array-spans.md) for the span forms.
 
 Unsupported constructs are reported as `ARC3001` by the compiler, with a
 message that names the construct. The same rule is available in an ordinary

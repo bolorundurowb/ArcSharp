@@ -1,17 +1,23 @@
-# Array element ref locals
+# Managed references
 
-A block-scoped `ref` or `ref readonly` local can alias a value-type array
-element. The array and index are evaluated once, and the bounds check runs
-when the local is declared. The alias continues to address that element
-after the original array variable is reassigned or cleared.
+A ref local can alias a local, parameter, field, array element, ref-returning
+member or ref conditional. Ref reassignment changes the address and replaces
+the old owner pin. A readonly reference can be read or forwarded to a readonly
+parameter.
 
-ArcSharp takes the same pin used for a by-reference argument and transfers
-it to a hidden strong local after the bounds check succeeds. The lexical
-cleanup releases that owner on fall-through, return, loop exit or exception.
-Roslyn enforces C# ref safety. Ref reassignment and ref returns still report
-`ARC3001`.
+A managed address into heap storage carries a strong owner pin. Calls borrow
+the address and owner from the caller. A ref return transfers an owned pin to
+the caller. A ref field of a ref struct stores the address and optional owner
+in two slots. Its owner is retained on struct copy and released on drop.
 
-The `ref_array_scope` sample checks that the array is reachable through a
-weak reference while the alias is live and disappears when the scope ends.
-It also checks writes through the alias, passing it to a `ref` parameter,
-return, exception cleanup and a failed bounds check.
+Roslyn's ref-safety rules determine how long the address can be used. A ref
+local's cleanup releases its pin on fall-through, return, loop exit or
+exception. A ref field follows the lifetime of the ref struct that holds it.
+Addresses into stack storage are valid only for the region that Roslyn
+allows.
+
+The `managed_references` and `ref_array_scope` samples check heap and stack
+aliases, scope cleanup, ref field copies, ref returns, and ref reassignment.
+The negative samples check escapes through a return or a ref field.
+
+Ref-returning local functions and by-reference `foreach` remain unsupported.

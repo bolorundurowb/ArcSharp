@@ -51,6 +51,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
     private string _block = "entry";
     private MethodSymbol _curMethod = null!;
     private readonly Dictionary<int, string> _localSlot = [];
+    private readonly Dictionary<TypeSymbol, string> _arrayElementIdentities = [];
 
     private string T() => "%t" + (_tmp++);
     private string L(string p) => p + (_lbl++);
@@ -98,6 +99,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         _mod.AppendLine("; ArcSharp generated module");
         _mod.AppendLine($"target triple = \"{_triple}\"");
         _mod.AppendLine();
+        _mod.AppendLine("%ManagedRef = type { i8*, i8* }");
         _mod.AppendLine("%ArcSlot = type { i64, i32, i32, i8* }");
         _mod.AppendLine("%TypeInfo = type { i8*, i64, void (i8*)*, i8**, i64, i8**, i64, i8*, %ArcSlot*, i64, void (i8*)* }");
         _mod.AppendLine();
@@ -138,6 +140,11 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
 
         EmitMain(fns);
 
+        foreach (var identity in _arrayElementIdentities.Values)
+        {
+            _mod.AppendLine($"{identity} = private global i8 0");
+        }
+
         foreach (var s in _strings)
         {
             _mod.AppendLine(s);
@@ -160,7 +167,10 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
                      "declare i8* @arc_weakref_new(i8*, i8*)",
                      "declare i8* @arc_weakref_try_get(i8*)",
                      "declare void @arc_weakref_set(i8*, i8*)",
-            "declare i8* @arc_array_new(i64, i32, %TypeInfo*, i8*)",
+            "declare i8* @arc_array_new(i64, i32, %TypeInfo*, i8*, i8*)",
+            "declare void @arc_array_require_exact_type(i8*, i8*)",
+            "declare i64 @arc_stack_array_size(i64, i64)",
+            "declare void @arc_stack_array_init(i8*, i64, i64, i8*)",
             "declare i8* @arc_array_slice_new(i8*, i64, i8*)",
             "declare i64 @arc_array_length(i8*)",
             "declare void @arc_bounds_check(i8*, i64)",
@@ -308,7 +318,11 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
                 continue;
             }
 
-            if (f.Type.Kind == TypeKind.Struct)
+            if (f.IsManagedReference)
+            {
+                parts.Add($"%ArcSlot {{ i64 {f.ByteOffset + 8}, i32 1, i32 0, i8* null }}");
+            }
+            else if (f.Type.Kind == TypeKind.Struct)
             {
                 parts.Add($"%ArcSlot {{ i64 {f.ByteOffset}, i32 2, i32 0, i8* bitcast (%TypeInfo* @{f.Type.Name}__ti to i8*) }}");
             }
@@ -563,12 +577,12 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         if (f.Owner.Kind == TypeKind.Struct)
         {
             into.AppendLine($"  %gp{n} = getelementptr {f.Owner.LlvmType}, {f.Owner.LlvmType}* {basePtr}, i64 0, i64 {f.ByteOffset / 8}");
-            into.AppendLine($"  %fp{n} = bitcast i64* %gp{n} to {f.Type.LlvmType}*");
+            into.AppendLine($"  %fp{n} = bitcast i64* %gp{n} to {(f.IsManagedReference ? "%ManagedRef" : f.Type.LlvmType)}*");
             return $"%fp{n}";
         }
 
         into.AppendLine($"  %gp{n} = getelementptr i8, i8* {basePtr}, i64 {f.ByteOffset}");
-        into.AppendLine($"  %fp{n} = bitcast i8* %gp{n} to {f.Type.LlvmType}*");
+        into.AppendLine($"  %fp{n} = bitcast i8* %gp{n} to {(f.IsManagedReference ? "%ManagedRef" : f.Type.LlvmType)}*");
         return $"%fp{n}";
     }
 
@@ -589,6 +603,18 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
             var dst = FieldAddrFromGep(fns, "%dst", t, f);
             var src = FieldAddrFromGep(fns, "%src", t, f);
             var n = NextGen();
+            if (f.IsManagedReference)
+            {
+                fns.AppendLine($"  %r{n} = load %ManagedRef, %ManagedRef* {src}");
+                fns.AppendLine($"  %addr{n} = extractvalue %ManagedRef %r{n}, 0");
+                fns.AppendLine($"  %owner{n} = extractvalue %ManagedRef %r{n}, 1");
+                fns.AppendLine($"  %addrSlot{n} = getelementptr %ManagedRef, %ManagedRef* {dst}, i32 0, i32 0");
+                fns.AppendLine($"  %ownerSlot{n} = getelementptr %ManagedRef, %ManagedRef* {dst}, i32 0, i32 1");
+                fns.AppendLine($"  store i8* %addr{n}, i8** %addrSlot{n}");
+                fns.AppendLine($"  call void @arc_store_strong(i8** %ownerSlot{n}, i8* %owner{n})");
+                continue;
+            }
+
             switch (f.Type.Kind)
             {
                 case TypeKind.Struct:
@@ -631,7 +657,14 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         foreach (var f in t.InstanceFields)
         {
             var slot = FieldAddrFromGep(fns, "%p", t, f);
-            if (f.Type.Kind == TypeKind.Struct)
+            if (f.IsManagedReference)
+            {
+                var n = NextGen();
+                fns.AppendLine($"  %r{n} = load %ManagedRef, %ManagedRef* {slot}");
+                fns.AppendLine($"  %owner{n} = extractvalue %ManagedRef %r{n}, 1");
+                fns.AppendLine($"  call void @arc_release(i8* %owner{n})");
+            }
+            else if (f.Type.Kind == TypeKind.Struct)
             {
                 fns.AppendLine($"  call void @{f.Type.Name}__drop({f.Type.LlvmType}* {slot})");
             }
@@ -659,7 +692,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
     {
         var n = NextGen();
         fns.AppendLine($"  %gp{n} = getelementptr {owner.LlvmType}, {owner.LlvmType}* {basePtr}, i64 0, i64 {f.ByteOffset / 8}");
-        fns.AppendLine($"  %fp{n} = bitcast i64* %gp{n} to {f.Type.LlvmType}*");
+        fns.AppendLine($"  %fp{n} = bitcast i64* %gp{n} to {(f.IsManagedReference ? "%ManagedRef" : f.Type.LlvmType)}*");
         return $"%fp{n}";
     }
 
@@ -677,9 +710,13 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         foreach (var p in m.Parameters)
         {
             ps.Add(ParameterAbiType(p));
+            if (p.RefKind != RefKind.None)
+            {
+                ps.Add("i8*");
+            }
         }
 
-        if (m.ReturnType.Kind == TypeKind.Struct)
+        if (m.ReturnType.Kind == TypeKind.Struct && !m.ReturnsManagedReference)
         {
             ps.Add(m.ReturnType.LlvmType + "*");
         }
@@ -693,7 +730,8 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
             : parameter.Type.LlvmType;
 
     private static string ReturnAbiType(MethodSymbol method) =>
-        method.ReturnType.Kind == TypeKind.Struct ? "void" : method.ReturnType.LlvmType;
+        method.ReturnsManagedReference ? "%ManagedRef"
+        : method.ReturnType.Kind == TypeKind.Struct ? "void" : method.ReturnType.LlvmType;
 
     private void EmitMethod(BoundMethodBody b, StringBuilder fns)
     {
@@ -724,9 +762,13 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         foreach (var p in m.Parameters)
         {
             ps.Add($"{ParameterAbiType(p)} %a{p.Index}");
+            if (p.RefKind != RefKind.None)
+            {
+                ps.Add($"i8* %a{p.Index}.owner");
+            }
         }
 
-        if (m.ReturnType.Kind == TypeKind.Struct)
+        if (m.ReturnType.Kind == TypeKind.Struct && !m.ReturnsManagedReference)
         {
             ps.Add($"{m.ReturnType.LlvmType}* %struct.result");
         }
@@ -766,7 +808,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         {
             var slot = $"%loc{loc.Id}";
             _localSlot[loc.Id] = slot;
-            if (loc.IsArrayElementAlias)
+            if (loc.ManagedOwner != null)
             {
                 _entry.Add($"  {slot} = alloca {loc.Type.LlvmType}*");
                 continue;
@@ -795,10 +837,10 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         var isVoid = returnType == "void";
         if (!isVoid)
         {
-            _entry.Add($"  %retval = alloca {m.ReturnType.LlvmType}");
-            if (m.ReturnType.IsReferenceType)
+            _entry.Add($"  %retval = alloca {returnType}");
+            if (m.ReturnsManagedReference || m.ReturnType.IsReferenceType)
             {
-                _entry.Add("  store i8* null, i8** %retval");
+                _entry.Add($"  store {returnType} zeroinitializer, {returnType}* %retval");
             }
         }
 
@@ -829,7 +871,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
 
         if (!_terminated)
         {
-            if (!isVoid)
+            if (!isVoid && !m.ReturnsManagedReference)
             {
                 StoreRet(DefaultVal(m.ReturnType), m.ReturnType);
             }
@@ -855,7 +897,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         Lbl("func.exit");
         foreach (var loc in b.AllLocals)
         {
-            if (loc.IsArrayElementAlias)
+            if (loc.ManagedOwner != null)
             {
                 continue;
             }
@@ -891,8 +933,8 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         }
         else
         {
-            var r = Inst($"load {m.ReturnType.LlvmType}, {m.ReturnType.LlvmType}* %retval");
-            Term($"ret {m.ReturnType.LlvmType} {r}");
+            var r = Inst($"load {returnType}, {returnType}* %retval");
+            Term($"ret {returnType} {r}");
         }
 
         fns.AppendLine($"define {returnType} @{m.MangledName}({string.Join(", ", ps)}) {{");
@@ -967,17 +1009,16 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
 
     private void EmitLocalDecl(BoundLocalDecl d)
     {
-        if (d.PinnedOwner is { } owner && d.Initializer is BoundIndex index)
+        if (d.Symbol.ManagedOwner is { } owner && d.Initializer is { } target)
         {
             var pins = BeginPins();
             var tempMark = _stmtTemps.Count;
             var structMark = _stmtStructTemps.Count;
-            var address = EmitManagedAddress(index, pins);
+            var address = EmitManagedAddress(target, pins, allowCovariant: d.Symbol.IsReadOnlyAlias);
             Do($"store {d.Symbol.Type.LlvmType}* {address}, {d.Symbol.Type.LlvmType}** {_localSlot[d.Symbol.Id]}");
 
-            // The address is valid only while the original array is alive.
-            // Transfer the checked address's pin into the lexical cleanup.
-            Do($"call void @arc_assign_take(i8** {_localSlot[owner.Id]}, i8* {pins[0]})");
+            var pinnedOwner = pins.Count == 0 ? "null" : pins[0];
+            Do($"call void @arc_assign_take(i8** {_localSlot[owner.Id]}, i8* {pinnedOwner})");
             pins.Clear();
             EndPins(pins);
             ReleaseTemps(tempMark);
@@ -1284,7 +1325,20 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         var type = _curMethod.ReturnType;
         string? reference = null;
         Action? abandonReturn = null;
-        if (r.Value != null)
+        string? managedReference = null;
+        if (_curMethod.ReturnsManagedReference && r.Value is { } target)
+        {
+            var pins = BeginPins();
+            var address = EmitManagedAddress(target, pins, allowCovariant: _curMethod.ReturnsReadOnlyReference);
+            var owner = pins.Count == 0 ? "null" : pins[0];
+            var rawAddress = Inst($"bitcast {type.LlvmType}* {address} to i8*");
+            var pair = Inst($"insertvalue %ManagedRef zeroinitializer, i8* {rawAddress}, 0");
+            managedReference = Inst($"insertvalue %ManagedRef {pair}, i8* {owner}, 1");
+            pins.Clear();
+            EndPins(pins);
+            abandonReturn = () => Do($"call void @arc_release(i8* {owner})");
+        }
+        else if (r.Value != null)
         {
             var v = EmitR(r.Value);
             if (type.Kind == TypeKind.Struct)
@@ -1319,7 +1373,11 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
             return;
         }
 
-        if (reference != null)
+        if (managedReference != null)
+        {
+            Do($"store %ManagedRef {managedReference}, %ManagedRef* %retval");
+        }
+        else if (reference != null)
         {
             StoreRet(reference, type);
         }
@@ -1745,9 +1803,9 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         {
             case BoundLiteral l: return EmitLiteral(l);
             case BoundTakeLocal taken: return EmitTakeLocal(taken);
-            case BoundLocal { Symbol.IsArrayElementAlias: true } alias:
+            case BoundLocal { Symbol.ManagedOwner: not null } alias:
             {
-                var address = ArrayAliasAddress(alias);
+                var address = AliasAddress(alias);
                 return alias.Type.Kind == TypeKind.Struct ? address : EmitLoadSlot(address, alias.Type);
             }
             case BoundLocal lo:
@@ -1793,6 +1851,14 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
             case BoundLength len: return EmitLength(len);
             case BoundStringOp text: return EmitStringOp(text);
             case BoundCall c: return EmitCall(c);
+            case BoundArrayExactTypeCheck check:
+            {
+                var array = EmitR(check.Array);
+                TrackReferenceTemp(check.Array, array);
+                Do($"call void @arc_array_require_exact_type(i8* {array}, i8* {ArrayElementIdentity(check.ElementType)})");
+                EmitPendingCheck();
+                return "";
+            }
             case BoundNewObject n: return EmitNewObject(n);
             case BoundNewArray a: return EmitNewArray(a);
             case BoundIndex ix: return EmitIndexRead(ix);
@@ -1924,18 +1990,26 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
     // Address a ref/out/in slot. When the slot lives inside a heap object, that
     // object is pinned for the rest of the call: stack locals, static fields,
     // and by-ref parameters borrowed from the caller already outlive it.
-    private string ArrayAliasAddress(BoundLocal alias) =>
+    private string AliasAddress(BoundLocal alias) =>
         Inst($"load {alias.Type.LlvmType}*, {alias.Type.LlvmType}** {_localSlot[alias.Symbol.Id]}");
 
-    private string EmitManagedAddress(BoundExpr lval, List<string> pins)
+    private string EmitManagedAddress(BoundExpr lval, List<string> pins, bool allowCovariant = false)
     {
         switch (lval)
         {
+            case BoundCall { Method.ReturnsManagedReference: true } call:
+                return EmitCall(call, addressOwners: pins);
+            case BoundChoice { IsRef: true } choice:
+                return EmitManagedChoice(choice, pins, allowCovariant);
+            case BoundLocal { Symbol.ManagedOwner: { } owner } alias:
+                PinOwner(pins, Inst($"load i8*, i8** {_localSlot[owner.Id]}"));
+                return AliasAddress(alias);
             case BoundLocal lo:
-                return lo.Symbol.IsArrayElementAlias ? ArrayAliasAddress(lo) : _localSlot[lo.Symbol.Id];
+                return _localSlot[lo.Symbol.Id];
             case BoundParam p:
                 if (p.ByRef)
                 {
+                    PinOwner(pins, $"%a{p.Symbol.Index}.owner");
                     return Inst($"load {p.Type.LlvmType}*, {p.Type.LlvmType}** %arg{p.Symbol.Index}");
                 }
 
@@ -1944,6 +2018,17 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
             {
                 var ty = th.Type.LlvmType;
                 return Inst($"load {ty}*, {ty}** %this.addr");
+            }
+            case BoundFieldAccess { Field.IsManagedReference: true } field:
+            {
+                var slot = RefFieldSlot(field);
+                var pair = Inst($"load %ManagedRef, %ManagedRef* {slot}");
+                var address = Inst($"extractvalue %ManagedRef {pair}, 0");
+                var owner = Inst($"extractvalue %ManagedRef {pair}, 1");
+                PinOwner(pins, owner);
+                Do($"call void @arc_null_check(i8* {address})");
+                EmitPendingCheck();
+                return Inst($"bitcast i8* {address} to {field.Type.LlvmType}*");
             }
             case BoundFieldAccess { Field.IsStatic: true } fa:
                 return StaticFieldAddress(fa.Field);
@@ -1975,11 +2060,51 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
                 _stmtTemps.Add(arr);
                 PinOwner(pins, arr);
                 var idx = EmitArrayIndex(ix.Index);
-                return ElemAddr(arr, idx, ix.Type);
+                var address = ElemAddr(arr, idx, ix.Type);
+                if (ix.Type.IsReferenceType && !allowCovariant)
+                {
+                    Do($"call void @arc_array_require_exact_type(i8* {arr}, i8* {ArrayElementIdentity(ix.Type)})");
+                    EmitPendingCheck();
+                }
+
+                return address;
             }
         }
 
         return "null";
+    }
+
+    private string EmitManagedChoice(BoundChoice choice, List<string> pins, bool allowCovariant)
+    {
+        var yes = L("ref.yes");
+        var no = L("ref.no");
+        var end = L("ref.end");
+        var condition = EmitR(choice.Condition);
+        Term($"br i1 {condition}, label %{yes}, label %{no}");
+
+        (string Address, string Owner, string Block) Arm(string label, BoundExpr expression)
+        {
+            Lbl(label);
+            var mark = _stmtTemps.Count;
+            var structMark = _stmtStructTemps.Count;
+            var armPins = BeginPins();
+            var address = EmitManagedAddress(expression, armPins, allowCovariant);
+            var owner = armPins.Count == 0 ? "null" : armPins[0];
+            armPins.Clear();
+            EndPins(armPins);
+            ReleaseTemps(mark);
+            ReleaseStructTemps(structMark);
+            var block = _block;
+            Term($"br label %{end}");
+            return (address, owner, block);
+        }
+
+        var whenTrue = Arm(yes, choice.WhenTrue);
+        var whenFalse = Arm(no, choice.WhenFalse);
+        Lbl(end);
+        var result = Inst($"phi {choice.Type.LlvmType}* [{whenTrue.Address}, %{whenTrue.Block}], [{whenFalse.Address}, %{whenFalse.Block}]");
+        pins.Add(Inst($"phi i8* [{whenTrue.Owner}, %{whenTrue.Block}], [{whenFalse.Owner}, %{whenFalse.Block}]"));
+        return result;
     }
 
     private void PinOwner(List<string> pins, string owner)
@@ -2003,15 +2128,31 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
             // Struct storage is an opaque blob of 8-byte slots: address the
             // field by its slot index, then cast to the field's type.
             var sp = Inst($"getelementptr {recvType.LlvmType}, {recvType.LlvmType}* {basePtr}, i64 0, i64 {f.ByteOffset / 8}");
-            return Inst($"bitcast i64* {sp} to {f.Type.LlvmType}*");
+            return Inst($"bitcast i64* {sp} to {(f.IsManagedReference ? "%ManagedRef" : f.Type.LlvmType)}*");
         }
 
         var p = Inst($"getelementptr i8, i8* {basePtr}, i64 {f.ByteOffset}");
-        return Inst($"bitcast i8* {p} to {f.Type.LlvmType}*");
+        return Inst($"bitcast i8* {p} to {(f.IsManagedReference ? "%ManagedRef" : f.Type.LlvmType)}*");
+    }
+
+    private string RefFieldSlot(BoundFieldAccess field)
+    {
+        var receiver = field.Receiver!;
+        return FieldAddr(EmitR(receiver), receiver.Type, field.Field);
     }
 
     private string EmitFieldAccess(BoundFieldAccess fa)
     {
+        if (fa.Field.IsManagedReference)
+        {
+            var pins = BeginPins();
+            var address = EmitManagedAddress(fa, pins);
+            _stmtTemps.AddRange(pins);
+            pins.Clear();
+            EndPins(pins);
+            return fa.Type.Kind == TypeKind.Struct ? address : EmitLoadSlot(address, fa.Type);
+        }
+
         // A struct-typed field is addressed, not loaded: its value lives
         // inline in the owner.
         if (fa.Type.Kind == TypeKind.Struct)
@@ -2335,7 +2476,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         return result;
     }
 
-    private string EmitCall(BoundCall c)
+    private string EmitCall(BoundCall c, List<string>? addressOwners = null)
     {
         // Pins keep the heap object behind an interior reference alive until
         // this call returns. The callee can drop every named reference to that
@@ -2366,7 +2507,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         var ret = ReturnAbiType(m);
         var isVoid = ret == "void";
         string? structResult = null;
-        if (m.ReturnType.Kind == TypeKind.Struct)
+        if (m.ReturnType.Kind == TypeKind.Struct && !m.ReturnsManagedReference)
         {
             structResult = NewStructTemp(m.ReturnType);
             argVals = [..argVals, $"{m.ReturnType.LlvmType}* {structResult}"];
@@ -2450,6 +2591,21 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
             return lastValue;
         }
 
+        if (m.ReturnsManagedReference)
+        {
+            var rawAddress = Inst($"extractvalue %ManagedRef {result}, 0");
+            var owner = Inst($"extractvalue %ManagedRef {result}, 1");
+            var address = Inst($"bitcast i8* {rawAddress} to {m.ReturnType.LlvmType}*");
+            if (addressOwners != null)
+            {
+                addressOwners.Add(owner);
+                return address;
+            }
+
+            _stmtTemps.Add(owner);
+            return m.ReturnType.Kind == TypeKind.Struct ? address : EmitLoadSlot(address, m.ReturnType);
+        }
+
         return structResult ?? result;
     }
 
@@ -2472,8 +2628,10 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
             var p = ordinal < parameters.Count ? parameters[ordinal] : null;
             if (p != null && p.RefKind != RefKind.None && a is BoundByRefArg bra)
             {
+                var pinMark = pins.Count;
                 var addr = bra.Kind == RefKind.In ? EmitInAddress(bra.Lvalue, pins) : EmitManagedAddress(bra.Lvalue, pins);
-                argVals[ordinal] = $"{p.Type.LlvmType}* {addr}";
+                var owner = pins.Count == pinMark ? "null" : pins[^1];
+                argVals[ordinal] = $"{p.Type.LlvmType}* {addr}, i8* {owner}";
             }
             else if (p?.Type.Kind == TypeKind.Struct)
             {
@@ -2532,9 +2690,10 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
 
     private string EmitInAddress(BoundExpr value, List<string> pins)
     {
-        if (value is BoundLocal or BoundParam or BoundFieldAccess or BoundIndex or BoundThis { Type.Kind: TypeKind.Struct })
+        if (value is BoundLocal or BoundParam or BoundFieldAccess or BoundIndex or BoundThis { Type.Kind: TypeKind.Struct }
+            or BoundCall { Method.ReturnsManagedReference: true } or BoundChoice { IsRef: true })
         {
-            return EmitManagedAddress(value, pins);
+            return EmitManagedAddress(value, pins, allowCovariant: true);
         }
 
         var result = EmitR(value);
@@ -2626,15 +2785,38 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         return temp;
     }
 
+    private string ArrayElementIdentity(TypeSymbol element)
+    {
+        if (!_arrayElementIdentities.TryGetValue(element, out var identity))
+        {
+            identity = $"@arc.array.element.{_arrayElementIdentities.Count}";
+            _arrayElementIdentities.Add(element, identity);
+        }
+
+        return identity;
+    }
+
     private string EmitNewArray(BoundNewArray a)
     {
         var s64 = EmitArrayIndex(a.Size);
         var elementKind = a.ElementType.IsReferenceType ? 1 : a.ElementType.Kind == TypeKind.Struct ? 2 : 0;
-        var elemTi = a.ElementType.Kind is TypeKind.Class or TypeKind.Struct
+        var elemTi = a.ElementType.Name != "object" && a.ElementType.Kind is TypeKind.Class or TypeKind.Struct
             ? $"%TypeInfo* @{a.ElementType.Name}__ti"
             : "%TypeInfo* null";
-        var array = Inst($"call i8* @arc_array_new(i64 {s64}, i32 {elementKind}, {elemTi}, i8* {SiteOperand(a.Site)})");
-        EmitPendingCheck();
+        var identity = ArrayElementIdentity(a.ElementType);
+        string array;
+        if (a.IsStackAllocated)
+        {
+            var size = Inst($"call i64 @arc_stack_array_size(i64 {s64}, i64 {Math.Max(8, a.ElementType.SlotSize)})");
+            EmitPendingCheck();
+            array = Inst($"alloca i8, i64 {size}, align 8");
+            Do($"call void @arc_stack_array_init(i8* {array}, i64 {size}, i64 {s64}, i8* {identity})");
+        }
+        else
+        {
+            array = Inst($"call i8* @arc_array_new(i64 {s64}, i32 {elementKind}, {elemTi}, i8* {identity}, i8* {SiteOperand(a.Site)})");
+            EmitPendingCheck();
+        }
         if (a.Initializers.Count == 0)
         {
             return array;
@@ -2736,7 +2918,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         }
 
         var mul = Inst($"mul i64 {i64}, {Math.Max(8, elem.SlotSize)}");
-        var off = Inst($"add i64 {mul}, 40");
+        var off = Inst($"add i64 {mul}, 48");
         var p = Inst($"getelementptr i8, i8* {arr}, i64 {off}");
         return Inst($"bitcast i8* {p} to {elem.LlvmType}*");
     }
@@ -3192,6 +3374,56 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
 
     private string EmitAssign(BoundAssign a)
     {
+        if (a.RebindsReference && a.Target is BoundLocal { Symbol.ManagedOwner: { } localOwner } local)
+        {
+            var pins = BeginPins();
+            var address = EmitManagedAddress(a.Value, pins);
+            var owner = pins.Count == 0 ? "null" : pins[0];
+            Do($"store {a.Type.LlvmType}* {address}, {a.Type.LlvmType}** {_localSlot[local.Symbol.Id]}");
+            Do($"call void @arc_store_strong(i8** {_localSlot[localOwner.Id]}, i8* {owner})");
+            EndPins(pins);
+            return a.Type.Kind == TypeKind.Struct ? address : EmitLoadSlot(address, a.Type);
+        }
+
+        if (a.RebindsReference && a.Target is BoundFieldAccess field)
+        {
+            var slot = RefFieldSlot(field);
+            var pins = BeginPins();
+            var address = EmitManagedAddress(a.Value, pins);
+            var owner = pins.Count == 0 ? "null" : pins[0];
+            var rawAddress = Inst($"bitcast {a.Type.LlvmType}* {address} to i8*");
+            var addressSlot = Inst($"getelementptr %ManagedRef, %ManagedRef* {slot}, i32 0, i32 0");
+            var ownerSlot = Inst($"getelementptr %ManagedRef, %ManagedRef* {slot}, i32 0, i32 1");
+            Do($"store i8* {rawAddress}, i8** {addressSlot}");
+            Do($"call void @arc_store_strong(i8** {ownerSlot}, i8* {owner})");
+            EndPins(pins);
+            return a.Type.Kind == TypeKind.Struct ? address : EmitLoadSlot(address, a.Type);
+        }
+
+        if (a.Target is BoundCall { Method.ReturnsManagedReference: true }
+            or BoundFieldAccess { Field.IsManagedReference: true } or BoundChoice { IsRef: true })
+        {
+            var pins = BeginPins();
+            var slot = EmitManagedAddress(a.Target, pins);
+            var valueToStore = EmitR(a.Value);
+            if (a.Type.Kind == TypeKind.Struct)
+            {
+                CopyStruct(a.Type, slot, valueToStore);
+            }
+            else if (a.Type.IsReferenceType)
+            {
+                Do($"call void @arc_assign_take(i8** {slot}, i8* {valueToStore})");
+                Do($"call void @arc_retain(i8* {valueToStore})");
+            }
+            else
+            {
+                Do($"store {a.Type.LlvmType} {valueToStore}, {a.Type.LlvmType}* {slot}");
+            }
+
+            EndPins(pins);
+            return valueToStore;
+        }
+
         if (a.Type.Kind == TypeKind.Struct)
         {
             return EmitStructAssign(a);
@@ -3210,8 +3442,17 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
 
         switch (a.Target)
         {
-            case BoundLocal { Symbol.IsArrayElementAlias: true } alias:
-                Do($"store {alias.Type.LlvmType} {value}, {alias.Type.LlvmType}* {ArrayAliasAddress(alias)}");
+            case BoundLocal { Symbol.ManagedOwner: not null } alias:
+                var address = AliasAddress(alias);
+                if (alias.Type.IsReferenceType)
+                {
+                    Do($"call void @arc_assign_take(i8** {address}, i8* {value})");
+                    Do($"call void @arc_retain(i8* {value})");
+                }
+                else
+                {
+                    Do($"store {alias.Type.LlvmType} {value}, {alias.Type.LlvmType}* {address}");
+                }
                 return value;
             case BoundLocal lo:
                 if (lo.Type.IsReferenceType)
@@ -3289,7 +3530,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         var src = EmitR(a.Value);
         var dst = a.Target switch
         {
-            BoundLocal { Symbol.IsArrayElementAlias: true } alias => ArrayAliasAddress(alias),
+            BoundLocal { Symbol.ManagedOwner: not null } alias => AliasAddress(alias),
             BoundLocal lo => _localSlot[lo.Symbol.Id],
             BoundParam p => p.ByRef
                 ? Inst($"load {p.Type.LlvmType}*, {p.Type.LlvmType}** %arg{p.Symbol.Index}")
@@ -3835,6 +4076,9 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
     {
         switch (lval)
         {
+            case BoundLocal { Symbol.ManagedOwner: not null } alias:
+                Do($"call void @arc_assign_take(i8** {AliasAddress(alias)}, i8* {value})");
+                break;
             case BoundLocal lo:
                 Do($"call void @arc_assign_take(i8** {_localSlot[lo.Symbol.Id]}, i8* {value})");
                 break;

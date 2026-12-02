@@ -199,20 +199,33 @@ sealed partial class RoslynLowering
         {
             if (node.ReturnType is RefTypeSyntax)
             {
-                Reject(node, "ref locals and ref returns are not supported: a managed reference must not outlive the call");
+                if (_model.GetDeclaredSymbol(node) is not IMethodSymbol method || !CanReturnManagedReference(method))
+                {
+                    Reject(node, "this member cannot return a managed reference");
+                }
+                else
+                {
+                    foreach (var expression in node.DescendantNodes(child =>
+                            child is not (LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax))
+                        .OfType<RefExpressionSyntax>()
+                        .Where(expression => expression.Parent is ReturnStatementSyntax
+                            || expression.Parent == node.ExpressionBody))
+                    {
+                        var target = expression.Expression;
+                        while (target is ParenthesizedExpressionSyntax parenthesised)
+                        {
+                            target = parenthesised.Expression;
+                        }
+
+                        if (!IsManagedAddress(_model.GetOperation(target)))
+                        {
+                            Reject(expression, "this ref return requires an unsupported managed address");
+                        }
+                    }
+                }
             }
 
             base.VisitMethodDeclaration(node);
-        }
-
-        public override void VisitFieldDeclaration(FieldDeclarationSyntax node)
-        {
-            if (node.Declaration.Type is RefTypeSyntax)
-            {
-                Reject(node, "ref fields are not supported");
-            }
-
-            base.VisitFieldDeclaration(node);
         }
 
         public override void VisitStructDeclaration(StructDeclarationSyntax node)
@@ -230,9 +243,9 @@ sealed partial class RoslynLowering
             if (node.Declaration.Type is RefTypeSyntax
                 && (node.Parent is not BlockSyntax
                     || _model.GetOperation(node) is not IVariableDeclarationGroupOperation group
-                    || ArrayElementAlias(group) == null))
+                    || ManagedAlias(group) == null))
             {
-                Reject(node, "only block-scoped ref locals directly aliasing value-type array elements are supported");
+                Reject(node, "this ref local requires an unsupported managed address");
             }
 
             base.VisitLocalDeclarationStatement(node);
@@ -316,7 +329,7 @@ sealed partial class RoslynLowering
 
             foreach (var field in type.GetMembers().OfType<IFieldSymbol>())
             {
-                if (field.IsStatic)
+                if (field.IsStatic || field.RefKind != Microsoft.CodeAnalysis.RefKind.None)
                 {
                     continue;
                 }

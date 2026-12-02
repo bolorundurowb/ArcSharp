@@ -19,6 +19,10 @@ public readonly ref struct Span<T>
         _memory = memory;
     }
 
+    internal ReadOnlySpan<T> AsReadOnly() => new ReadOnlySpan<T>(_memory);
+
+    public ref T this[int index] => ref _memory[index];
+
     public int Length => _memory.Length;
 
     public bool IsEmpty => _memory.IsEmpty;
@@ -36,22 +40,26 @@ public readonly ref struct Span<T>
 
 public readonly ref struct ReadOnlySpan<T>
 {
-    private readonly Span<T> _view;
+    private readonly Memory<T> _view;
 
     public ReadOnlySpan(T[] array)
     {
-        _view = new Span<T>(array);
+        _view = new Memory<T>(array, 0, array == null ? 0 : array.Length, false);
     }
 
     public ReadOnlySpan(T[] array, int start, int length)
     {
-        _view = new Span<T>(array, start, length);
+        _view = new Memory<T>(array, start, length, false);
     }
 
-    private ReadOnlySpan(Span<T> view)
+    internal ReadOnlySpan(Memory<T> view)
     {
         _view = view;
     }
+
+    public static implicit operator ReadOnlySpan<T>(Span<T> span) => span.AsReadOnly();
+
+    public ref readonly T this[int index] => ref _view.ReadAt(index);
 
     public int Length => _view.Length;
 

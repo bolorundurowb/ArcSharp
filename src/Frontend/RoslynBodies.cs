@@ -286,20 +286,23 @@ sealed partial class RoslynLowering
 
             if (operation is IVariableDeclarationGroupOperation group
                 && operation.Syntax is LocalDeclarationStatementSyntax { Parent: BlockSyntax }
-                && ArrayElementAlias(group) is { } alias
+                && ManagedAlias(group) is { } alias
                 && CurrentAsync == null && _currentMethod != _iterator?.Step)
             {
-                if (LowerExpr(alias.Initializer!.Value) is not BoundIndex index)
+                var target = LowerExpr(alias.Initializer!.Value);
+                if (target is not (BoundIndex or BoundLocal or BoundParam or BoundFieldAccess
+                    or BoundCall { Method.ReturnsManagedReference: true } or BoundChoice { IsRef: true }))
                 {
                     block.Statements.Add(UnsupportedStmt(operation));
                     continue;
                 }
 
                 var local = Local(alias.Symbol);
-                local.IsArrayElementAlias = true;
-                var owner = new LocalSymbol { Name = "#ref_owner", Type = index.Receiver.Type, Id = _localId++ };
+                var owner = new LocalSymbol { Name = "#ref_owner", Type = _object, Id = _localId++ };
+                local.ManagedOwner = owner;
+                local.IsReadOnlyAlias = alias.Symbol.RefKind == Microsoft.CodeAnalysis.RefKind.RefReadOnly;
                 _methodLocals.Add(owner);
-                block.Statements.Add(new BoundLocalDecl { Symbol = local, Initializer = index, PinnedOwner = owner });
+                block.Statements.Add(new BoundLocalDecl { Symbol = local, Initializer = target });
 
                 var tail = new BoundBlock();
                 AppendStatements(tail, operations, i + 1);
@@ -333,19 +336,33 @@ sealed partial class RoslynLowering
         }
     }
 
-    private static IVariableDeclaratorOperation? ArrayElementAlias(IVariableDeclarationGroupOperation group)
+    private static bool CanReturnManagedReference(IMethodSymbol method) =>
+        (method.ReturnsByRef || method.ReturnsByRefReadonly)
+        && !method.IsExtern && method.MethodKind is MethodKind.Ordinary or MethodKind.PropertyGet;
+
+    private static IVariableDeclaratorOperation? ManagedAlias(IVariableDeclarationGroupOperation group)
     {
         if (group.Declarations is [{ Declarators: [var alias] }]
             && alias.Symbol.RefKind is Microsoft.CodeAnalysis.RefKind.Ref
                 or Microsoft.CodeAnalysis.RefKind.RefReadOnly
-            && alias.Initializer?.Value is IArrayElementReferenceOperation
-                { ArrayReference.Type: IArrayTypeSymbol { IsSZArray: true, ElementType.IsValueType: true } })
+            && IsManagedAddress(alias.Initializer?.Value))
         {
             return alias;
         }
 
         return null;
     }
+
+    private static bool IsManagedAddress(IOperation? operation) => operation switch
+    {
+        ILocalReferenceOperation or IParameterReferenceOperation or IFieldReferenceOperation => true,
+        IArrayElementReferenceOperation { ArrayReference.Type: IArrayTypeSymbol { IsSZArray: true } } => true,
+        IInvocationOperation call => CanReturnManagedReference(call.TargetMethod),
+        IPropertyReferenceOperation { Property.GetMethod: { } getter } => CanReturnManagedReference(getter),
+        IConditionalOperation { IsRef: true } choice =>
+            IsManagedAddress(choice.WhenTrue) && IsManagedAddress(choice.WhenFalse),
+        _ => false
+    };
 
     private BoundStmt LowerStmt(IOperation operation)
     {
@@ -491,7 +508,7 @@ sealed partial class RoslynLowering
     {
         if (declarator.Symbol.RefKind != Microsoft.CodeAnalysis.RefKind.None)
         {
-            Report(declarator.Syntax, "only block-scoped ref locals directly aliasing value-type array elements are supported",
+            Report(declarator.Syntax, "this ref local requires an unsupported managed address",
                 DiagnosticCatalog.UnsupportedConstructId);
         }
 
@@ -864,6 +881,8 @@ sealed partial class RoslynLowering
 
     private BoundExpr LowerExpr(IOperation operation) => operation switch
     {
+        { Syntax: StackAllocArrayCreationExpressionSyntax or ImplicitStackAllocArrayCreationExpressionSyntax } =>
+            LowerStackAllocation(operation),
         IAwaitOperation awaited => LowerAwait(awaited),
         ILiteralOperation literal => LowerLiteral(literal),
         ILocalReferenceOperation { Local.HasConstantValue: true } local =>
@@ -892,7 +911,15 @@ sealed partial class RoslynLowering
         IIsPatternOperation pattern => LowerPatternTest(pattern),
         ICoalesceOperation coalesce => LowerCoalesce(coalesce),
         ISwitchExpressionOperation expression => LowerSwitchExpression(expression),
-        IConditionalOperation { IsRef: false, WhenFalse: { } otherwise } choice => LowerChoice(choice, otherwise),
+        IConditionalOperation { IsRef: true, WhenFalse: { } otherwise } choice => new BoundChoice
+        {
+            IsRef = true,
+            Condition = LowerExpr(choice.Condition),
+            WhenTrue = LowerExpr(choice.WhenTrue),
+            WhenFalse = LowerExpr(otherwise),
+            Type = MapType(choice.Type, choice.Syntax.GetLocation())
+        },
+        IConditionalOperation { WhenFalse: { } otherwise } choice => LowerChoice(choice, otherwise),
         ISimpleAssignmentOperation assignment => LowerAssignment(assignment),
         ICompoundAssignmentOperation assignment => LowerCompound(assignment),
         IIncrementOrDecrementOperation increment => LowerIncrement(increment),
@@ -911,6 +938,61 @@ sealed partial class RoslynLowering
         IAnonymousObjectCreationOperation anonymous => LowerAnonymousCreation(anonymous),
         _ => UnsupportedExpr(operation)
     };
+
+    private BoundExpr LowerStackAllocation(IOperation operation)
+    {
+        var model = _compilation.GetSemanticModel(operation.Syntax.SyntaxTree);
+        if (model.GetTypeInfo(operation.Syntax).ConvertedType is not INamedTypeSymbol
+                { Name: "Span" or "ReadOnlySpan", TypeArguments: [var element] } span
+            || span.ContainingNamespace.ToDisplayString() != "System" || !element.IsUnmanagedType)
+        {
+            return UnsupportedExpr(operation);
+        }
+
+        var (size, initializer) = operation.Syntax switch
+        {
+            StackAllocArrayCreationExpressionSyntax { Type: ArrayTypeSyntax array } explicitAllocation =>
+                (array.RankSpecifiers[0].Sizes[0], explicitAllocation.Initializer),
+            ImplicitStackAllocArrayCreationExpressionSyntax implicitAllocation =>
+                ((ExpressionSyntax?)null, implicitAllocation.Initializer),
+            _ => ((ExpressionSyntax?)null, (InitializerExpressionSyntax?)null)
+        };
+        var arrayType = _compilation.CreateArrayTypeSymbol(element);
+        var boundArray = new BoundNewArray
+        {
+            Type = MapType(arrayType, operation.Syntax.GetLocation()),
+            ElementType = MapType(element, operation.Syntax.GetLocation()),
+            Size = size is not (null or OmittedArraySizeExpressionSyntax) && model.GetOperation(size) is { } count
+                ? LowerExpr(count)
+                : Number(initializer?.Expressions.Count ?? 0),
+            Site = Site(operation.Syntax),
+            IsStackAllocated = true
+        };
+        if (initializer != null)
+        {
+            foreach (var item in initializer.Expressions)
+            {
+                if (model.GetOperation(item) is not { } value)
+                {
+                    return UnsupportedExpr(operation);
+                }
+
+                var lowered = LowerExpr(value);
+                boundArray.Initializers.Add(lowered.Type == boundArray.ElementType ? lowered
+                    : new BoundConversion { Operand = lowered, Type = boundArray.ElementType });
+            }
+        }
+
+        var constructor = span.InstanceConstructors.FirstOrDefault(candidate =>
+            candidate.Parameters is [{ Type: IArrayTypeSymbol }]);
+        var mapped = constructor == null ? null : MapMethod(constructor, operation.Syntax.GetLocation());
+        if (mapped == null)
+        {
+            return UnsupportedExpr(operation);
+        }
+
+        return new BoundNewObject { Type = mapped.Owner, Ctor = mapped, Arguments = [boundArray], Site = boundArray.Site };
+    }
 
     private BoundExpr LowerTypeTest(IIsTypeOperation test)
     {
@@ -1128,6 +1210,13 @@ sealed partial class RoslynLowering
     private BoundExpr LowerInvocation(IInvocationOperation call)
     {
         var target = call.TargetMethod;
+        if (target.Name == "RequireExactArrayType" && call.Syntax.SyntaxTree.FilePath == "corelib/Memory.cs"
+            && target.DeclaringSyntaxReferences.FirstOrDefault()?.SyntaxTree.FilePath == "corelib/Memory.cs")
+        {
+            var array = LowerExpr(call.Arguments[0].Value);
+            return new BoundArrayExactTypeCheck { Array = array, ElementType = array.Type.ElementType!, Type = _void };
+        }
+
         if (target.MethodKind == MethodKind.LocalFunction)
         {
             return LowerLocalFunctionCall(call);
@@ -1196,6 +1285,11 @@ sealed partial class RoslynLowering
             // A base call selects the declared implementation even when the
             // receiver is held in a generated closure or state machine.
             return new BoundCall { Receiver = receiver, Method = method, Arguments = arguments, Type = method.ReturnType };
+        }
+
+        if ((target.ReturnsByRef || target.ReturnsByRefReadonly) && !method.ReturnsManagedReference)
+        {
+            return UnsupportedExpr(call);
         }
 
         return BindMemberCall(receiver, method, arguments);
@@ -1871,10 +1965,20 @@ sealed partial class RoslynLowering
     {
         if (assignment.IsRef)
         {
+            var address = LowerExpr(assignment.Value);
+            var destination = LowerExpr(assignment.Target);
+            if (destination is BoundFieldAccess { Field.IsManagedReference: true }
+                    or BoundLocal { Symbol.ManagedOwner: not null }
+                && address is BoundLocal or BoundParam or BoundFieldAccess or BoundIndex
+                    or BoundCall { Method.ReturnsManagedReference: true } or BoundChoice { IsRef: true })
+            {
+                return new BoundAssign { Target = destination, Value = address, Type = destination.Type, RebindsReference = true };
+            }
+
             return UnsupportedExpr(assignment);
         }
 
-        if (assignment.Target is IPropertyReferenceOperation property)
+        if (assignment.Target is IPropertyReferenceOperation { Property.ReturnsByRef: false } property)
         {
             return AssignProperty(property, LowerExpr(assignment.Value), assignment.Syntax);
         }
@@ -1893,7 +1997,9 @@ sealed partial class RoslynLowering
     private BoundExpr? LowerUpdateTarget(IOperation operation)
     {
         if (operation is ILocalReferenceOperation or IParameterReferenceOperation
-            or IFieldReferenceOperation or IEventReferenceOperation or IArrayElementReferenceOperation)
+            or IFieldReferenceOperation or IEventReferenceOperation or IArrayElementReferenceOperation
+            or IPropertyReferenceOperation { Property.ReturnsByRef: true }
+            or IInvocationOperation { TargetMethod.ReturnsByRef: true })
         {
             return LowerExpr(operation);
         }

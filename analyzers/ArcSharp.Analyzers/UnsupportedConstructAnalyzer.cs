@@ -138,30 +138,52 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeNode(SyntaxNodeAnalysisContext context)
     {
         var message = Describe(context.Node);
-        if (message != null && !IsDeconstructionTarget(context.Node) && !IsArrayElementAlias(context))
+        if (message != null && !IsDeconstructionTarget(context.Node) && !IsSupportedManagedSyntax(context))
         {
             context.ReportDiagnostic(Diagnostic.Create(
                 Descriptors.UnsupportedConstruct, context.Node.GetLocation(), message));
         }
     }
 
-    private static bool IsArrayElementAlias(SyntaxNodeAnalysisContext context)
+    private static bool IsSupportedManagedSyntax(SyntaxNodeAnalysisContext context)
     {
         var node = context.Node;
-        if (node is not (RefTypeSyntax or RefExpressionSyntax)
-            || node.FirstAncestorOrSelf<LocalDeclarationStatementSyntax>() is not { Parent: BlockSyntax } statement
-            || statement.Declaration.Variables.Count != 1
-            || statement.Declaration.Variables[0].Initializer?.Value is not RefExpressionSyntax initializer
-            || (node != initializer && node != (statement.Declaration.Type is ScopedTypeSyntax scoped
-                ? scoped.Type : statement.Declaration.Type)))
+        var model = context.SemanticModel;
+        var cancellation = context.CancellationToken;
+        if (node is StackAllocArrayCreationExpressionSyntax or ImplicitStackAllocArrayCreationExpressionSyntax)
         {
-            return false;
+            return model.GetTypeInfo(node, cancellation).ConvertedType is INamedTypeSymbol span
+                && span.Name is "Span" or "ReadOnlySpan" && span.ContainingNamespace.ToDisplayString() == "System"
+                && span.TypeArguments.Length == 1 && span.TypeArguments[0].IsUnmanagedType;
         }
 
-        return context.SemanticModel.GetOperation(initializer.Expression, context.CancellationToken)
-            is Microsoft.CodeAnalysis.Operations.IArrayElementReferenceOperation
-            { ArrayReference.Type: IArrayTypeSymbol { IsSZArray: true, ElementType.IsValueType: true } };
+        if (node is RefTypeSyntax)
+        {
+            return node.Parent is MethodDeclarationSyntax or PropertyDeclarationSyntax or IndexerDeclarationSyntax
+                || node.Parent is VariableDeclarationSyntax { Parent: FieldDeclarationSyntax }
+                || node.FirstAncestorOrSelf<LocalDeclarationStatementSyntax>() is
+                    { Parent: BlockSyntax, Declaration.Variables.Count: 1 } statement
+                    && statement.Declaration.Variables[0].Initializer?.Value is RefExpressionSyntax initializer
+                    && IsManagedAddress(model.GetOperation(initializer.Expression, cancellation));
+        }
+
+        return node is RefExpressionSyntax expression
+            && expression.Parent is not LocalFunctionStatementSyntax
+            && !expression.Ancestors().OfType<LocalFunctionStatementSyntax>()
+                .Any(function => function.ReturnType is RefTypeSyntax)
+            && IsManagedAddress(model.GetOperation(expression.Expression, cancellation));
     }
+
+    private static bool IsManagedAddress(IOperation? operation) => operation switch
+    {
+        ILocalReferenceOperation or IParameterReferenceOperation or IFieldReferenceOperation => true,
+        IArrayElementReferenceOperation { ArrayReference.Type: IArrayTypeSymbol { IsSZArray: true } } => true,
+        IInvocationOperation { TargetMethod: { } target } => target.ReturnsByRef || target.ReturnsByRefReadonly,
+        IPropertyReferenceOperation { Property: { } property } => property.ReturnsByRef || property.ReturnsByRefReadonly,
+        IConditionalOperation { IsRef: true } choice =>
+            IsManagedAddress(choice.WhenTrue) && IsManagedAddress(choice.WhenFalse),
+        _ => false
+    };
 
     // `(a, b) = value;` deconstructs into existing variables. The tuple syntax is
     // only the shape of the targets, so it is not a tuple value.
@@ -320,9 +342,9 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
         SyntaxKind.RangeExpression => "ranges ('..') are not supported",
         SyntaxKind.ImplicitObjectCreationExpression => "target-typed 'new()' is not supported: name the type",
         SyntaxKind.RefExpression =>
-            "ref locals and ref returns are not supported: a managed reference must not outlive the call",
+            "this ref expression requires an unsupported managed address",
         SyntaxKind.RefType =>
-            "ref locals and ref returns are not supported: a managed reference must not outlive the call",
+            "this ref expression requires an unsupported managed address",
         SyntaxKind.PointerType => "pointers are not supported",
         SyntaxKind.FunctionPointerType => "function pointers are not supported",
         SyntaxKind.TupleExpression or SyntaxKind.TupleType => "tuples are not supported",
@@ -547,7 +569,7 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
             context.ReportDiagnostic(Diagnostic.Create(
                 Descriptors.UnsupportedConstruct,
                 d.Modifiers.First(m => m.IsKind(SyntaxKind.RefKeyword)).GetLocation(),
-                "ref locals and ref returns are not supported: a managed reference must not outlive the call"));
+                "this ref expression requires an unsupported managed address"));
         }
     }
 

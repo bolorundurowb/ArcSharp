@@ -153,6 +153,7 @@ public sealed class FieldSymbol
     public required TypeSymbol Owner;
     public bool IsStatic;
     public bool IsWeak;
+    public bool IsManagedReference;
     public int Index; // slot index among instance fields (0-based)
 
     // The generated auto-property backing name contains '<' and '>', which are
@@ -177,7 +178,8 @@ public sealed class LocalSymbol
     public required string Name;
     public required TypeSymbol Type;
     public int Id; // unique within a method
-    public bool IsArrayElementAlias;
+    public LocalSymbol? ManagedOwner;
+    public bool IsReadOnlyAlias;
 }
 
 public sealed class PropertySymbol
@@ -208,6 +210,8 @@ public sealed class MethodSymbol
     public bool IsAbstract;
     public bool IsConstructor;
     public bool IsFinaliser;
+    public bool ReturnsManagedReference;
+    public bool ReturnsReadOnlyReference;
     public int VtableSlot = -1;
     public int DeclarationLine;
 

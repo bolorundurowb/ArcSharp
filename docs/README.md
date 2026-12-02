@@ -82,8 +82,8 @@ before you rely on it for anything beyond experiments.
 - [LINQ and anonymous types](features/linq.md)
 - [Async methods and tasks](features/async.md)
 - [Array-backed Memory<T>](features/memory.md)
-- [Array element ref locals](features/array-ref-locals.md)
-- [Array-backed spans](features/array-spans.md)
+- [Managed references](features/array-ref-locals.md)
+- [Spans and stack allocation](features/array-spans.md)
 - [Comparing ArcSharp with the .NET garbage collector](features/gc-comparison.md)
 
 ## Logo

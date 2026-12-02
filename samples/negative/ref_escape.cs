@@ -1,14 +1,12 @@
 class Program
 {
-    static ref int Get(ref int x)
+    static Span<int> Escape()
     {
-        return ref x;
+        Span<int> view = stackalloc int[1];
+        return view;
     }
 
     static void Main()
     {
-        int n = 1;
-        ref int a = ref n;
-        Get(ref n);
     }
 }

@@ -97,10 +97,11 @@ reclaimed.
   [LINQ and anonymous types](docs/features/linq.md).
 - Single-threaded `async` and `await` with `Task`, `Task<T>` and `ValueTask`,
   including `await using`. See [Async methods and tasks](docs/features/async.md).
-- Block-scoped [array element ref locals](docs/features/array-ref-locals.md)
-  keep their backing value-type arrays alive for the scope.
-- [Array-backed spans](docs/features/array-spans.md) share storage with
-  `Memory<T>` and release block-local owners at scope exit.
+- [Managed references](docs/features/array-ref-locals.md) keep heap-backed
+  storage alive through ref locals, ref returns, and ref fields.
+- [Spans](docs/features/array-spans.md) support array-backed views, ref
+  indexers, and `stackalloc` for unmanaged elements. `Memory<T>.Span`
+  shares the backing array.
 - Bitwise operators, shifts, prefix and postfix updates, compound assignments,
   and checked numeric arithmetic.
 - `using` statements with deterministic `Dispose()` at scope exit, including

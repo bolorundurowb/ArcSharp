@@ -39,8 +39,6 @@ public sealed class UnsupportedConstructTests
         { "top-level statements", "System.Console.WriteLine(\"x\");" },
         { "tuple", "class C { static void Main() { (int a, int b) t = (1, 2); } }" },
         { "base access", "class B { public int X; } class C : B { public int Get() { return base.X; } }" },
-        { "ref local", "class C { static void Main() { int n = 1; ref int a = ref n; } }" },
-        { "ref return", "class C { static ref int Get(ref int x) { return ref x; } }" },
         { "decimal constructor with parts", "class C { static void Main() { decimal d = new decimal(1, 2, 3, false, 0); } }" },
         { "nullable primitive boxing", "class C { static void Main() { int? n = 1; object o = n; } }" },
         { "GC.ReRegisterForFinalize", "class C { static void Main() { System.GC.ReRegisterForFinalize(new C()); } }" },
@@ -63,6 +61,10 @@ public sealed class UnsupportedConstructTests
 
     public static TheoryData<string, string> SupportedSources => new()
     {
+        { "reference-typed ref local", "class C { static void Main() { C n = null; ref C a = ref n; } }" },
+        { "ref return", "class C { static ref int Get(ref int x) { return ref x; } }" },
+        { "stackalloc span", "class C { static int Read() { System.Span<int> values = stackalloc int[1]; return values[0]; } }" },
+        { "stack ref local", "class C { static void Main() { int n = 1; ref int a = ref n; } }" },
         { "array element ref local", "class C { static int Read(int[] values) { ref int item = ref values[0]; return item; } }" },
         { "async task method", "using System.Threading.Tasks; class C { static async Task Run(Task task) { await task; await Task.Yield(); } }" },
         { "async task with result", "using System.Threading.Tasks; class C { static async Task<int> Run(Task<int> task) { return await task; } }" },
