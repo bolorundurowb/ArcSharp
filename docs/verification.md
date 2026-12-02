@@ -287,8 +287,12 @@ when the error count is non-zero. Warnings, including definite-assignment
 `ARC2100` and cycle `ARC3100`, do not fail the build unless `-Werror` is
 passed, so the samples above still pass.
 
-The harness also compiles 72 programs that must fail (`samples/negative/`) and
-checks the expected code. Five of them cover LINQ: `linq_cast` and
+The harness checks the expected diagnostic code for each program in
+`samples/negative/`. Three cases check Roslyn's ref-safety rules:
+`ref_return_local` reports `CS8168` for returning a reference to a local,
+`ref_struct_heap_field` reports `CS8345` for a ref struct field on a class,
+and `ref_struct_scoped_return` reports `CS8352` for returning a scoped
+ref struct parameter. Five cases cover LINQ: `linq_cast` and
 `linq_thenby_unordered` report `CS1061`, `linq_order_key` reports that the key
 type must declare `CompareTo`, `linq_float_distinct` rejects a `double` element,
 and `anonymous_generic` reports `ARC3001`. The expected codes include `ARC3001` for unsupported constructs, including collection element types with no equality or hash (`collection_float_element`, `collection_object_key`, and two struct elements that lack a method, `collection_struct_no_equals` and `collection_struct_no_hash`), ref
