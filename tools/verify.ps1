@@ -366,6 +366,7 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Invoke-Sample async_exceptions "alloc=56 dead=56 freed=56 live=0" "async exceptions PASS" @("async_exceptions")
     Invoke-Sample async_using "alloc=76 dead=76 freed=76 live=0" "async using PASS" @("async_using")
     Invoke-Sample async_shutdown "alloc=13 dead=13 freed=13 live=0" "async shutdown PASS" @("async_shutdown")
+    Invoke-Sample memory_owner "alloc=6 dead=6 freed=6 live=0" "memory ownership PASS" @("memory_owner")
     Invoke-Sample ref_array_scope "alloc=11 dead=11 freed=11 live=0" "array ref local PASS" @("ref_array_scope")
 
     Write-Host "--- leak detector (ARC_LEAKS=1) ---"
