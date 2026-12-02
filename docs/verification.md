@@ -152,6 +152,7 @@ asserts on purpose.
 | `async_exceptions` | Faults before and after suspension, rethrow after an awaited catch, an awaited `finally`, and release of an unfinished expression's temporary before `catch` | alloc=56 dead=56 freed=56 **live=0** | `async exceptions PASS` |
 | `async_using` | Nested asynchronous resources, suspension during disposal, early returns, loop exits and disposal failure during unwinding | alloc=76 dead=76 freed=76 **live=0** | `async using PASS` |
 | `async_shutdown` | Dropping waiting and ready continuations at process exit releases their saved locals | alloc=13 dead=13 freed=13 **live=0** | `async shutdown PASS` |
+| `memory_owner` | Slices and copies own the backing array, invalid slice throws and clearing the last copy releases the array | alloc=6 dead=6 freed=6 **live=0** (local macOS run) | `memory ownership PASS` |
 
 The two new generic samples were also built and run with the normal .NET 8
 compiler, producing the same stdout. The generic identity example in the
