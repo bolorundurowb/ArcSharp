@@ -473,17 +473,18 @@ Two lists. The first is inherent in the memory model. The second is inside the
 - **`async`/`await`.** As with iterator lowering, a generated ARC object records a resume state and saves locals in fields. The scheduler owns waiting and runnable continuations on one thread. A task holds a result or a pending exception. An async cleanup shares one resumption path across normal exit, return, loop branches and exception unwinding. See [Async methods and tasks](features/async.md).
 
 - **Interior references.** Calls pin the heap owner of a managed reference for
-  the duration of the call. A block-scoped `int[]` element alias instead
+  the duration of the call. A block-scoped value-type array element alias instead
   transfers that pin to a hidden strong local and uses the existing protected
-  region machinery to release it at scope exit. Ref returns and heap-backed
-  spans are still pending.
+  region machinery to release it at scope exit. Array-backed spans store
+  the owner in an inline struct field and use the same protected cleanup
+  for block locals. Ref returns are still pending.
 
 ### In the compatibility target, not built yet
 The [compatibility target](roadmap.md#compatibility-target) is the bound. These items are inside it and absent from the compiler today.
 
 - **Remaining generic gaps.** Types nested in generic types, generic interface methods on structs, and generic `static abstract` methods are `ARC3001`. Virtual, abstract and interface generic methods dispatch through one selector for each closed instantiation, and static abstract members resolve to the concrete type at compile time. Closed types stay specialised. See [generic dispatch](features/generic-dispatch.md).
 - **Reflection, `dynamic`, and `unsafe`.** Limited, as that table says. Reflection is emitted metadata. `dynamic` binds only to members this compiler can lower. A pointer must not outlive the proved lifetime of the object it addresses.
-- **`Span<T>`.** Specified in the target table. It is not accepted yet.
+- **Span indexers and `stackalloc`.** The array-backed span methods use ordinary struct ownership. Ref-returning indexers and stack-backed storage are still pending.
 - **Struct forms still rejected.** Using a struct resource and self-containing structs are `ARC3001`. They belong to the full struct row.
 - **Record gaps.** Record structs, generic records, and records with a struct or array member are `ARC3001`. Record classes, `with`, deconstruction and object initialisers on classes are built. See [records](features/records.md).
 - **Nullable and `decimal` gaps.** Boxing a nullable primitive and `??=` are `ARC3001`. `decimal` has no parsing, rounding methods or format strings. See [nullable values](features/nullable-values.md) and [decimal](features/decimal.md).

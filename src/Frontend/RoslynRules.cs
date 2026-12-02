@@ -205,6 +205,16 @@ sealed partial class RoslynLowering
             base.VisitMethodDeclaration(node);
         }
 
+        public override void VisitFieldDeclaration(FieldDeclarationSyntax node)
+        {
+            if (node.Declaration.Type is RefTypeSyntax)
+            {
+                Reject(node, "ref fields are not supported");
+            }
+
+            base.VisitFieldDeclaration(node);
+        }
+
         public override void VisitStructDeclaration(StructDeclarationSyntax node)
         {
             if (_model.GetDeclaredSymbol(node) is INamedTypeSymbol symbol && ContainsItself(symbol))
@@ -222,7 +232,7 @@ sealed partial class RoslynLowering
                     || _model.GetOperation(node) is not IVariableDeclarationGroupOperation group
                     || ArrayElementAlias(group) == null))
             {
-                Reject(node, "only block-scoped ref locals directly aliasing int[] elements are supported");
+                Reject(node, "only block-scoped ref locals directly aliasing value-type array elements are supported");
             }
 
             base.VisitLocalDeclarationStatement(node);

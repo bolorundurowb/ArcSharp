@@ -307,6 +307,28 @@ sealed partial class RoslynLowering
                 return;
             }
 
+            if (operation is IVariableDeclarationGroupOperation declarationGroup
+                && operation.Syntax is LocalDeclarationStatementSyntax { Parent: BlockSyntax }
+                && CurrentAsync == null && _currentMethod != _iterator?.Step)
+            {
+                var refLikeLocals = declarationGroup.Declarations.SelectMany(declaration => declaration.Declarators)
+                    .Where(declarator => declarator.Symbol.Type.IsRefLikeType)
+                    .Select(declarator => Local(declarator.Symbol))
+                    .ToList();
+                if (refLikeLocals.Count > 0)
+                {
+                    var tail = new BoundBlock { Statements = [LowerStmt(operation)] };
+                    AppendStatements(tail, operations, i + 1);
+                    for (var localIndex = refLikeLocals.Count - 1; localIndex >= 0; localIndex--)
+                    {
+                        tail = new BoundBlock { Statements = [ReleaseScopedLocal(refLikeLocals[localIndex], tail)] };
+                    }
+
+                    block.Statements.Add(tail);
+                    return;
+                }
+            }
+
             block.Statements.Add(LowerStmt(operation));
         }
     }
@@ -317,7 +339,7 @@ sealed partial class RoslynLowering
             && alias.Symbol.RefKind is Microsoft.CodeAnalysis.RefKind.Ref
                 or Microsoft.CodeAnalysis.RefKind.RefReadOnly
             && alias.Initializer?.Value is IArrayElementReferenceOperation
-                { ArrayReference.Type: IArrayTypeSymbol { IsSZArray: true, ElementType.SpecialType: SpecialType.System_Int32 } })
+                { ArrayReference.Type: IArrayTypeSymbol { IsSZArray: true, ElementType.IsValueType: true } })
         {
             return alias;
         }
@@ -469,7 +491,7 @@ sealed partial class RoslynLowering
     {
         if (declarator.Symbol.RefKind != Microsoft.CodeAnalysis.RefKind.None)
         {
-            Report(declarator.Syntax, "only block-scoped ref locals directly aliasing int[] elements are supported",
+            Report(declarator.Syntax, "only block-scoped ref locals directly aliasing value-type array elements are supported",
                 DiagnosticCatalog.UnsupportedConstructId);
         }
 

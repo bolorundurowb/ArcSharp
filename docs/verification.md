@@ -153,7 +153,8 @@ asserts on purpose.
 | `async_using` | Nested asynchronous resources, suspension during disposal, early returns, loop exits and disposal failure during unwinding | alloc=76 dead=76 freed=76 **live=0** | `async using PASS` |
 | `async_shutdown` | Dropping waiting and ready continuations at process exit releases their saved locals | alloc=13 dead=13 freed=13 **live=0** | `async shutdown PASS` |
 | `memory_owner` | Slices and copies own the backing array, invalid slice throws and clearing the last copy releases the array | alloc=6 dead=6 freed=6 **live=0** (local macOS run) | `memory ownership PASS` |
-| `ref_array_scope` | Array owner pin through lexical scope, return and exception; rejected index releases the temporary pin | alloc=11 dead=11 freed=11 **live=0** (local macOS run) | `array ref local PASS` |
+| `ref_array_scope` | Array owner pin for primitive and struct elements; cleanup on scope exit, return, exception and failed bounds check | alloc=14 dead=14 freed=14 **live=0** (local macOS run) | `array ref local PASS` |
+| `array_span_scope` | Returning a view from `Memory<T>.Span`, sharing array writes, slicing, and dropping owners at block exit | alloc=4 dead=4 freed=4 **live=0** (local macOS run) | `array span scope PASS` |
 
 The two new generic samples were also built and run with the normal .NET 8
 compiler, producing the same stdout. The generic identity example in the

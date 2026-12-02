@@ -30,6 +30,8 @@ public readonly struct Memory<T>
 
     public bool IsEmpty => _length == 0;
 
+    public Span<T> Span => new Span<T>(_array, _start, _length);
+
     public Memory<T> Slice(int start)
     {
         if (start < 0 || start > _length)
@@ -48,6 +50,14 @@ public readonly struct Memory<T>
         }
 
         return new Memory<T>(_array, _start + start, length);
+    }
+
+    internal void Fill(T value)
+    {
+        for (int i = 0; i < _length; i++)
+        {
+            _array[_start + i] = value;
+        }
     }
 
     public T[] ToArray()

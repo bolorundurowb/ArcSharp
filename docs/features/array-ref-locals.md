@@ -1,7 +1,7 @@
 # Array element ref locals
 
-A block-scoped `ref int` or `ref readonly int` local can alias an element of an
-`int[]`. The array and index are evaluated once, and the bounds check runs
+A block-scoped `ref` or `ref readonly` local can alias a value-type array
+element. The array and index are evaluated once, and the bounds check runs
 when the local is declared. The alias continues to address that element
 after the original array variable is reassigned or cleared.
 

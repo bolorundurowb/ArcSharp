@@ -461,7 +461,7 @@ The [compatibility target](docs/roadmap.md#compatibility-target) is the language
 - Exception filters, throw expressions, and any exception type outside
   `corelib/Exceptions.cs`
 - Self-containing structs, `using` on a struct resource, ref returns, and ref
-  locals outside the supported block-scoped `int[]` element form (`ARC3001`)
+  locals outside the supported block-scoped value-type array element form (`ARC3001`)
 - Record structs, generic records, records with a struct or array member,
   collection initialisers, and object initialisers on structs (`ARC3001`)
 - Boxing a primitive, an enum or a nullable primitive, and `??=` (`ARC3001`)

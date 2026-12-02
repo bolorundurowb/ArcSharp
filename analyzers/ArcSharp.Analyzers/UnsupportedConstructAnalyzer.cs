@@ -160,7 +160,7 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
 
         return context.SemanticModel.GetOperation(initializer.Expression, context.CancellationToken)
             is Microsoft.CodeAnalysis.Operations.IArrayElementReferenceOperation
-            { ArrayReference.Type: IArrayTypeSymbol { IsSZArray: true, ElementType.SpecialType: SpecialType.System_Int32 } };
+            { ArrayReference.Type: IArrayTypeSymbol { IsSZArray: true, ElementType.IsValueType: true } };
     }
 
     // `(a, b) = value;` deconstructs into existing variables. The tuple syntax is

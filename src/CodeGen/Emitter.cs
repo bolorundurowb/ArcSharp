@@ -855,6 +855,11 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         Lbl("func.exit");
         foreach (var loc in b.AllLocals)
         {
+            if (loc.IsArrayElementAlias)
+            {
+                continue;
+            }
+
             if (loc.Type.IsReferenceType)
             {
                 var v = Inst($"load i8*, i8** %loc{loc.Id}");
@@ -1741,7 +1746,10 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
             case BoundLiteral l: return EmitLiteral(l);
             case BoundTakeLocal taken: return EmitTakeLocal(taken);
             case BoundLocal { Symbol.IsArrayElementAlias: true } alias:
-                return EmitLoadSlot(ArrayAliasAddress(alias), alias.Type);
+            {
+                var address = ArrayAliasAddress(alias);
+                return alias.Type.Kind == TypeKind.Struct ? address : EmitLoadSlot(address, alias.Type);
+            }
             case BoundLocal lo:
                 // A struct local is its own storage: it evaluates to the
                 // address of its blob, never a loaded value.
@@ -3281,6 +3289,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         var src = EmitR(a.Value);
         var dst = a.Target switch
         {
+            BoundLocal { Symbol.IsArrayElementAlias: true } alias => ArrayAliasAddress(alias),
             BoundLocal lo => _localSlot[lo.Symbol.Id],
             BoundParam p => p.ByRef
                 ? Inst($"load {p.Type.LlvmType}*, {p.Type.LlvmType}** %arg{p.Symbol.Index}")
