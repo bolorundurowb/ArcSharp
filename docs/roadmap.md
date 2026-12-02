@@ -562,8 +562,10 @@ and `stackalloc`.
 
 **Steps.**
 
-1. Accept Roslyn's ref-safety rules as the escape rules for spans and ref
-   structs.
+1. Use Roslyn's ref-safety rules for spans and ref structs. The frontend
+   already forwards these diagnostics. The verification harness checks
+   local reference returns, ref struct fields on classes, and scoped ref
+   struct returns.
 2. Extend the owner pin from one call to the proved scope of the span or the
    ref local, so the heap object behind it stays alive for that whole scope.
 3. Add `Memory<T>` as an ordinary struct that holds a strong reference to its
