@@ -138,11 +138,29 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeNode(SyntaxNodeAnalysisContext context)
     {
         var message = Describe(context.Node);
-        if (message != null && !IsDeconstructionTarget(context.Node))
+        if (message != null && !IsDeconstructionTarget(context.Node) && !IsArrayElementAlias(context))
         {
             context.ReportDiagnostic(Diagnostic.Create(
                 Descriptors.UnsupportedConstruct, context.Node.GetLocation(), message));
         }
+    }
+
+    private static bool IsArrayElementAlias(SyntaxNodeAnalysisContext context)
+    {
+        var node = context.Node;
+        if (node is not (RefTypeSyntax or RefExpressionSyntax)
+            || node.FirstAncestorOrSelf<LocalDeclarationStatementSyntax>() is not { Parent: BlockSyntax } statement
+            || statement.Declaration.Variables.Count != 1
+            || statement.Declaration.Variables[0].Initializer?.Value is not RefExpressionSyntax initializer
+            || (node != initializer && node != (statement.Declaration.Type is ScopedTypeSyntax scoped
+                ? scoped.Type : statement.Declaration.Type)))
+        {
+            return false;
+        }
+
+        return context.SemanticModel.GetOperation(initializer.Expression, context.CancellationToken)
+            is Microsoft.CodeAnalysis.Operations.IArrayElementReferenceOperation
+            { ArrayReference.Type: IArrayTypeSymbol { IsSZArray: true, ElementType.SpecialType: SpecialType.System_Int32 } };
     }
 
     // `(a, b) = value;` deconstructs into existing variables. The tuple syntax is

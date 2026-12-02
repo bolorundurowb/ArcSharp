@@ -284,8 +284,45 @@ sealed partial class RoslynLowering
                 return;
             }
 
+            if (operation is IVariableDeclarationGroupOperation group
+                && operation.Syntax is LocalDeclarationStatementSyntax { Parent: BlockSyntax }
+                && ArrayElementAlias(group) is { } alias
+                && CurrentAsync == null && _currentMethod != _iterator?.Step)
+            {
+                if (LowerExpr(alias.Initializer!.Value) is not BoundIndex index)
+                {
+                    block.Statements.Add(UnsupportedStmt(operation));
+                    continue;
+                }
+
+                var local = Local(alias.Symbol);
+                local.IsArrayElementAlias = true;
+                var owner = new LocalSymbol { Name = "#ref_owner", Type = index.Receiver.Type, Id = _localId++ };
+                _methodLocals.Add(owner);
+                block.Statements.Add(new BoundLocalDecl { Symbol = local, Initializer = index, PinnedOwner = owner });
+
+                var tail = new BoundBlock();
+                AppendStatements(tail, operations, i + 1);
+                block.Statements.Add(ReleaseScopedLocal(owner, tail));
+                return;
+            }
+
             block.Statements.Add(LowerStmt(operation));
         }
+    }
+
+    private static IVariableDeclaratorOperation? ArrayElementAlias(IVariableDeclarationGroupOperation group)
+    {
+        if (group.Declarations is [{ Declarators: [var alias] }]
+            && alias.Symbol.RefKind is Microsoft.CodeAnalysis.RefKind.Ref
+                or Microsoft.CodeAnalysis.RefKind.RefReadOnly
+            && alias.Initializer?.Value is IArrayElementReferenceOperation
+                { ArrayReference.Type: IArrayTypeSymbol { IsSZArray: true, ElementType.SpecialType: SpecialType.System_Int32 } })
+        {
+            return alias;
+        }
+
+        return null;
     }
 
     private BoundStmt LowerStmt(IOperation operation)
@@ -430,6 +467,12 @@ sealed partial class RoslynLowering
 
     private BoundLocalDecl LowerDeclarator(IVariableDeclaratorOperation declarator)
     {
+        if (declarator.Symbol.RefKind != Microsoft.CodeAnalysis.RefKind.None)
+        {
+            Report(declarator.Syntax, "only block-scoped ref locals directly aliasing int[] elements are supported",
+                DiagnosticCatalog.UnsupportedConstructId);
+        }
+
         var initialiser = declarator.Initializer == null ? null : LowerExpr(declarator.Initializer.Value);
         if (_captureCells.TryGetValue(declarator.Symbol, out var cell))
         {
@@ -594,7 +637,7 @@ sealed partial class RoslynLowering
                 Right = new BoundLength { Receiver = Read(array), Type = _int }
             },
             Body = iteration.Type.IsReferenceType || iteration.Type.Kind == BoundKind.Struct
-                ? ReleaseForEachLocal(iteration, body)
+                ? ReleaseScopedLocal(iteration, body)
                 : body,
             Update = new BoundAssign
             {
@@ -609,7 +652,7 @@ sealed partial class RoslynLowering
         {
             Statements = [
                 new BoundLocalDecl { Symbol = array, Initializer = receiver },
-                ReleaseForEachLocal(array, new BoundBlock { Statements = [lowered] })
+                ReleaseScopedLocal(array, new BoundBlock { Statements = [lowered] })
             ]
         };
     }
@@ -668,7 +711,7 @@ sealed partial class RoslynLowering
             ConditionIsTop = true,
             Condition = BindMemberCall(ReadEnumerator(), moveNext, []),
             Body = iteration.Type.IsReferenceType || iteration.Type.Kind == BoundKind.Struct
-                ? ReleaseForEachLocal(iteration, body) : body
+                ? ReleaseScopedLocal(iteration, body) : body
         };
         var scope = new BoundBlock { Statements = [lowered] };
         if (info.DisposeMethod != null && _disposable.Methods.FirstOrDefault() is { } dispose)
@@ -696,12 +739,12 @@ sealed partial class RoslynLowering
         {
             Statements = [
                 new BoundLocalDecl { Symbol = enumerator, Initializer = BindMemberCall(receiver, getEnumerator, []) },
-                ReleaseForEachLocal(enumerator, scope)
+                ReleaseScopedLocal(enumerator, scope)
             ]
         };
     }
 
-    private BoundTry ReleaseForEachLocal(LocalSymbol local, BoundBlock body) => new()
+    private BoundTry ReleaseScopedLocal(LocalSymbol local, BoundBlock body) => new()
     {
         Body = body,
         Finally = new BoundBlock
@@ -1804,6 +1847,11 @@ sealed partial class RoslynLowering
 
     private BoundExpr LowerAssignment(ISimpleAssignmentOperation assignment)
     {
+        if (assignment.IsRef)
+        {
+            return UnsupportedExpr(assignment);
+        }
+
         if (assignment.Target is IPropertyReferenceOperation property)
         {
             return AssignProperty(property, LowerExpr(assignment.Value), assignment.Syntax);

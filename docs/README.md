@@ -81,6 +81,7 @@ before you rely on it for anything beyond experiments.
 - [Iterators](features/iterators.md)
 - [LINQ and anonymous types](features/linq.md)
 - [Async methods and tasks](features/async.md)
+- [Array element ref locals](features/array-ref-locals.md)
 - [Comparing ArcSharp with the .NET garbage collector](features/gc-comparison.md)
 
 ## Logo

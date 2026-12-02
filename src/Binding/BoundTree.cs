@@ -385,6 +385,7 @@ public sealed class BoundLocalDecl : BoundStmt
 {
     public required LocalSymbol Symbol;
     public BoundExpr? Initializer;
+    public LocalSymbol? PinnedOwner;
 }
 
 public sealed class BoundExprStmt : BoundStmt
