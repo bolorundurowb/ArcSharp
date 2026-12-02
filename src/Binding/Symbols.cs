@@ -177,6 +177,7 @@ public sealed class LocalSymbol
     public required string Name;
     public required TypeSymbol Type;
     public int Id; // unique within a method
+    public bool IsArrayElementAlias;
 }
 
 public sealed class PropertySymbol

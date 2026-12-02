@@ -766,6 +766,12 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         {
             var slot = $"%loc{loc.Id}";
             _localSlot[loc.Id] = slot;
+            if (loc.IsArrayElementAlias)
+            {
+                _entry.Add($"  {slot} = alloca {loc.Type.LlvmType}*");
+                continue;
+            }
+
             _entry.Add($"  {slot} = alloca {loc.Type.LlvmType}");
             if (loc.Type.Kind == TypeKind.Struct && loc.Type.InstanceFields.Count > 0)
             {
@@ -956,6 +962,24 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
 
     private void EmitLocalDecl(BoundLocalDecl d)
     {
+        if (d.PinnedOwner is { } owner && d.Initializer is BoundIndex index)
+        {
+            var pins = BeginPins();
+            var tempMark = _stmtTemps.Count;
+            var structMark = _stmtStructTemps.Count;
+            var address = EmitManagedAddress(index, pins);
+            Do($"store {d.Symbol.Type.LlvmType}* {address}, {d.Symbol.Type.LlvmType}** {_localSlot[d.Symbol.Id]}");
+
+            // The address is valid only while the original array is alive.
+            // Transfer the checked address's pin into the lexical cleanup.
+            Do($"call void @arc_assign_take(i8** {_localSlot[owner.Id]}, i8* {pins[0]})");
+            pins.Clear();
+            EndPins(pins);
+            ReleaseTemps(tempMark);
+            ReleaseStructTemps(structMark);
+            return;
+        }
+
         if (d.Symbol.Type.Kind == TypeKind.Struct)
         {
             EmitStructLocalDecl(d);
@@ -1716,6 +1740,8 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         {
             case BoundLiteral l: return EmitLiteral(l);
             case BoundTakeLocal taken: return EmitTakeLocal(taken);
+            case BoundLocal { Symbol.IsArrayElementAlias: true } alias:
+                return EmitLoadSlot(ArrayAliasAddress(alias), alias.Type);
             case BoundLocal lo:
                 // A struct local is its own storage: it evaluates to the
                 // address of its blob, never a loaded value.
@@ -1890,12 +1916,15 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
     // Address a ref/out/in slot. When the slot lives inside a heap object, that
     // object is pinned for the rest of the call: stack locals, static fields,
     // and by-ref parameters borrowed from the caller already outlive it.
+    private string ArrayAliasAddress(BoundLocal alias) =>
+        Inst($"load {alias.Type.LlvmType}*, {alias.Type.LlvmType}** {_localSlot[alias.Symbol.Id]}");
+
     private string EmitManagedAddress(BoundExpr lval, List<string> pins)
     {
         switch (lval)
         {
             case BoundLocal lo:
-                return _localSlot[lo.Symbol.Id];
+                return lo.Symbol.IsArrayElementAlias ? ArrayAliasAddress(lo) : _localSlot[lo.Symbol.Id];
             case BoundParam p:
                 if (p.ByRef)
                 {
@@ -3173,6 +3202,9 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
 
         switch (a.Target)
         {
+            case BoundLocal { Symbol.IsArrayElementAlias: true } alias:
+                Do($"store {alias.Type.LlvmType} {value}, {alias.Type.LlvmType}* {ArrayAliasAddress(alias)}");
+                return value;
             case BoundLocal lo:
                 if (lo.Type.IsReferenceType)
                 {

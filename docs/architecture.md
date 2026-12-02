@@ -473,9 +473,10 @@ Two lists. The first is inherent in the memory model. The second is inside the
 - **`async`/`await`.** As with iterator lowering, a generated ARC object records a resume state and saves locals in fields. The scheduler owns waiting and runnable continuations on one thread. A task holds a result or a pending exception. An async cleanup shares one resumption path across normal exit, return, loop branches and exception unwinding. See [Async methods and tasks](features/async.md).
 
 - **Interior references.** Calls pin the heap owner of a managed reference for
-  the duration of the call. Ref locals, ref returns, and heap-backed spans
-  remain rejected: their lifetime is longer than one call, and stack
-  confinement does not keep a heap object alive.
+  the duration of the call. A block-scoped `int[]` element alias instead
+  transfers that pin to a hidden strong local and uses the existing protected
+  region machinery to release it at scope exit. Ref returns and heap-backed
+  spans are still pending.
 
 ### In the compatibility target, not built yet
 The [compatibility target](roadmap.md#compatibility-target) is the bound. These items are inside it and absent from the compiler today.

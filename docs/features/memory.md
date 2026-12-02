@@ -14,5 +14,6 @@ slices keep the array alive and that clearing the last copy releases it.
 It also checks the contents of a slice and that an invalid range throws
 `ArgumentOutOfRangeException`.
 
-The draft still needs `Memory<T>.Span` and the exact element-type check
-for covariant arrays.
+The array ownership implementation covers arrays whose element type matches
+`T`. `Memory<T>.Span` and exact element-type validation for covariant arrays
+are follow-up work.

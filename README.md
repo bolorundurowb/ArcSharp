@@ -97,6 +97,8 @@ reclaimed.
   [LINQ and anonymous types](docs/features/linq.md).
 - Single-threaded `async` and `await` with `Task`, `Task<T>` and `ValueTask`,
   including `await using`. See [Async methods and tasks](docs/features/async.md).
+- Block-scoped [array element ref locals](docs/features/array-ref-locals.md)
+  keep their backing `int[]` alive for the scope.
 - Bitwise operators, shifts, prefix and postfix updates, compound assignments,
   and checked numeric arithmetic.
 - `using` statements with deterministic `Dispose()` at scope exit, including
