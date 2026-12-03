@@ -472,18 +472,23 @@ Two lists. The first is inherent in the memory model. The second is inside the
 - **LINQ and anonymous types.** LINQ to objects is C# source in `corelib/Linq`, compiled with every program, and each operator is an iterator. A query expression is lowered from Roslyn's own translation into method calls. An anonymous type becomes a generated class whose `Equals`, `GetHashCode` and `ToString` are written as bound trees, as for records. Every iterator is an ordinary ARC object, so a source is released when its enumeration ends. See [LINQ and anonymous types](features/linq.md).
 - **`async`/`await`.** As with iterator lowering, a generated ARC object records a resume state and saves locals in fields. The scheduler owns waiting and runnable continuations on one thread. A task holds a result or a pending exception. An async cleanup shares one resumption path across normal exit, return, loop branches and exception unwinding. See [Async methods and tasks](features/async.md).
 
-- **Interior references.** Calls pin the heap owner of a managed reference for
-  the duration of the call. A block-scoped `int[]` element alias instead
-  transfers that pin to a hidden strong local and uses the existing protected
-  region machinery to release it at scope exit. Ref returns and heap-backed
-  spans are still pending.
+- **Interior references.** A managed address carries its optional heap owner.
+  A call borrows the address and owner from its caller. A ref return hands
+  back an address and an owned pin. A ref field stores the address and owner
+  in two 8-byte slots. Its owner participates in the ordinary struct copy,
+  drop and leak traversal rules. A managed local owns its pin through
+  protected scope cleanup. Roslyn checks the lifetime of addresses into
+  stack storage.
 
 ### In the compatibility target, not built yet
 The [compatibility target](roadmap.md#compatibility-target) is the bound. These items are inside it and absent from the compiler today.
 
 - **Remaining generic gaps.** Types nested in generic types, generic interface methods on structs, and generic `static abstract` methods are `ARC3001`. Virtual, abstract and interface generic methods dispatch through one selector for each closed instantiation, and static abstract members resolve to the concrete type at compile time. Closed types stay specialised. See [generic dispatch](features/generic-dispatch.md).
 - **Reflection, `dynamic`, and `unsafe`.** Limited, as that table says. Reflection is emitted metadata. `dynamic` binds only to members this compiler can lower. A pointer must not outlive the proved lifetime of the object it addresses.
-- **`Span<T>`.** Specified in the target table. It is not accepted yet.
+- **Span storage.** Array-backed spans hold the array through an inline
+  strong field. A `stackalloc` span uses a native stack buffer with the same
+  addressing layout. Its descriptor makes retain and release no-ops. The
+  runtime checks exact element identity when a writable view is created.
 - **Struct forms still rejected.** Using a struct resource and self-containing structs are `ARC3001`. They belong to the full struct row.
 - **Record gaps.** Record structs, generic records, and records with a struct or array member are `ARC3001`. Record classes, `with`, deconstruction and object initialisers on classes are built. See [records](features/records.md).
 - **Nullable and `decimal` gaps.** Boxing a nullable primitive and `??=` are `ARC3001`. `decimal` has no parsing, rounding methods or format strings. See [nullable values](features/nullable-values.md) and [decimal](features/decimal.md).

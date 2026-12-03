@@ -11,7 +11,8 @@
  *   offset 16 : TypeInfo* type         type descriptor
  *   offset 24 : first field / array length / string length / WeakReference slot
  *   offset 32 : UTF-16 string units, or the element TypeInfo* of an array
- *   offset 40 : array elements (one or more 8-byte slots per element)
+ *   offset 40 : exact element type identity
+ *   offset 48 : array elements (one or more 8-byte slots per element)
  */
 /* getenv is the portable way to read runtime options. The MSVC headers mark it
    deprecated in favour of _dupenv_s, which is not portable. */
@@ -68,6 +69,8 @@ struct TypeInfo {
 };
 
 int arc_is_instance(void* obj, TypeInfo* target);
+
+static TypeInfo arc_stack_array_ti = { "<stack[]>" };
 
 /* ---- accounting (for verification / leak detection) ------------------ */
 /* long long, not long: C long is 32 bits on Windows (LLP64). */
@@ -299,6 +302,7 @@ void* arc_alloc(TypeInfo* type, const char* site) {
 void arc_retain(void* p) {
     if (p) {
         ObjHeader* h = (ObjHeader*)p;
+        if (h->type == &arc_stack_array_ti) return;
         check_header("retain", h, 1);
         h->strong++;
         g_retain++;
@@ -1091,6 +1095,7 @@ static void arc_destroy(ObjHeader* h) {
 void arc_release(void* p) {
     if (!p) return;
     ObjHeader* h = (ObjHeader*)p;
+    if (h->type == &arc_stack_array_ti) return;
     check_header("release", h, 1);
     g_release++;
     if (--h->strong == 0) arc_destroy(h);
@@ -1265,9 +1270,10 @@ int arc_delegate_equal(void* a, void* b) {
 }
 
 /* ---- arrays ---------------------------------------------------------- */
+enum { ARC_ARRAY_IDENTITY_OFFSET = 40, ARC_ARRAY_ELEMENTS_OFFSET = 48 };
 static void arc_array_ref_deinit(void* p) {
     intptr_t len = *(intptr_t*)((char*)p + 24);
-    void** elems = (void**)((char*)p + 40);
+    void** elems = (void**)((char*)p + ARC_ARRAY_ELEMENTS_OFFSET);
     for (intptr_t i = 0; i < len; i++)
         if (elems[i]) arc_release(elems[i]);
 }
@@ -1283,7 +1289,7 @@ static void arc_array_struct_deinit(void* p) {
     TypeInfo* elem = arc_array_elem_type(p);
     intptr_t stride = arc_struct_stride(elem);
     intptr_t length = *(intptr_t*)((char*)p + 24);
-    char* elements = (char*)p + 40;
+    char* elements = (char*)p + ARC_ARRAY_ELEMENTS_OFFSET;
     for (intptr_t i = 0; i < length; i++) {
         elem->deinit(elements + i * stride);
     }
@@ -1299,23 +1305,24 @@ enum { ARC_ARRAY_VALUE, ARC_ARRAY_REFERENCE, ARC_ARRAY_STRUCT };
    The compiled code checks arc_exception afterwards. A length whose byte size
    does not fit in intptr_t would wrap to a small block, so it ends the program
    like any other failed allocation. */
-void* arc_array_new(intptr_t length, int elementKind, TypeInfo* elemType, const char* site) {
+void* arc_array_new(intptr_t length, int elementKind, TypeInfo* elemType, const void* identity, const char* site) {
     intptr_t stride = elementKind == ARC_ARRAY_STRUCT ? arc_struct_stride(elemType) : 8;
     ObjHeader* h;
     if (length < 0) {
         arc_raise(ARC_EXC_OVERFLOW, "Arithmetic operation resulted in an overflow.");
         return 0;
     }
-    if (length > (INTPTR_MAX - 40) / stride) {
+    if (length > (INTPTR_MAX - ARC_ARRAY_ELEMENTS_OFFSET) / stride) {
         fprintf(stderr, "OutOfMemoryException: array is too large\n");
         exit(70);
     }
-    h = (ObjHeader*)arc_zalloc((size_t)(40 + stride * length), "an array");
+    h = (ObjHeader*)arc_zalloc((size_t)(ARC_ARRAY_ELEMENTS_OFFSET + stride * length), "an array");
     h->strong = 1; h->weak = 1;
     h->type = elementKind == ARC_ARRAY_STRUCT ? &arc_array_struct_ti
         : elementKind == ARC_ARRAY_REFERENCE ? &arc_array_ref_ti : &arc_array_val_ti;
     *(intptr_t*)((char*)h + 24) = length;
     *(TypeInfo**)((char*)h + 32) = elemType;
+    *(const void**)((char*)h + ARC_ARRAY_IDENTITY_OFFSET) = identity;
     g_alloc++;
     track(h, site);
     return h;
@@ -1327,7 +1334,8 @@ void* arc_array_slice_new(void* source, intptr_t length, const char* site) {
     TypeInfo* arrayType = ((ObjHeader*)source)->type;
     int kind = arrayType == &arc_array_struct_ti ? ARC_ARRAY_STRUCT
         : arrayType == &arc_array_ref_ti ? ARC_ARRAY_REFERENCE : ARC_ARRAY_VALUE;
-    return arc_array_new(length, kind, arc_array_elem_type(source), site);
+    const void* identity = *(const void**)((char*)source + ARC_ARRAY_IDENTITY_OFFSET);
+    return arc_array_new(length, kind, arc_array_elem_type(source), identity, site);
 }
 
 /* Raises NullReferenceException or IndexOutOfRangeException and returns 0 when
@@ -1342,6 +1350,34 @@ static int arc_in_bounds(void* arr, intptr_t i) {
         return 0;
     }
     return 1;
+}
+
+intptr_t arc_stack_array_size(intptr_t length, intptr_t stride) {
+    if (length < 0) {
+        arc_raise(ARC_EXC_OVERFLOW, "Arithmetic operation resulted in an overflow.");
+        return 0;
+    }
+    if (length > (INTPTR_MAX - ARC_ARRAY_ELEMENTS_OFFSET) / stride) {
+        fprintf(stderr, "OutOfMemoryException: stack array is too large\n");
+        exit(70);
+    }
+    return ARC_ARRAY_ELEMENTS_OFFSET + length * stride;
+}
+
+void arc_stack_array_init(void* storage, intptr_t size, intptr_t length, const void* identity) {
+    ObjHeader* h = (ObjHeader*)storage;
+    memset(storage, 0, (size_t)size);
+    h->strong = 1;
+    h->weak = 1;
+    h->type = &arc_stack_array_ti;
+    *(intptr_t*)((char*)h + 24) = length;
+    *(const void**)((char*)h + ARC_ARRAY_IDENTITY_OFFSET) = identity;
+}
+
+void arc_array_require_exact_type(void* arr, const void* identity) {
+    if (arr && *(const void**)((char*)arr + ARC_ARRAY_IDENTITY_OFFSET) != identity) {
+        arc_raise(ARC_EXC_ARRAY_TYPE_MISMATCH, "Array element type does not match the view element type.");
+    }
 }
 
 void arc_bounds_check(void* arr, intptr_t i) {
@@ -1984,7 +2020,7 @@ static void leak_each(ObjHeader* h, void (*fn)(void*, void*), void* ctx) {
     if (!t) return;
     if (t == &arc_array_ref_ti) {
         intptr_t len = *(intptr_t*)((char*)h + 24);
-        void** elems = (void**)((char*)h + 40);
+        void** elems = (void**)((char*)h + ARC_ARRAY_ELEMENTS_OFFSET);
         intptr_t i;
         for (i = 0; i < len; i++) {
             if (elems[i]) fn(elems[i], ctx);
@@ -1995,7 +2031,7 @@ static void leak_each(ObjHeader* h, void (*fn)(void*, void*), void* ctx) {
         TypeInfo* elem = arc_array_elem_type(h);
         intptr_t stride = arc_struct_stride(elem);
         intptr_t length = arc_array_length(h);
-        char* elements = (char*)h + 40;
+        char* elements = (char*)h + ARC_ARRAY_ELEMENTS_OFFSET;
         for (intptr_t i = 0; i < length; i++) {
             leak_slots(elements + i * stride, elem->slots, elem->slotCount, fn, ctx);
         }

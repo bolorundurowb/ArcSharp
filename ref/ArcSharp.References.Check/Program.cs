@@ -69,6 +69,44 @@ static SurfaceCase[] Cases() =>
             }
         }
         """),
+    new("spans and ref fields", """
+        using System;
+
+        ref struct View
+        {
+            public ref int Value;
+
+            public View(ref int value)
+            {
+                Value = ref value;
+            }
+        }
+
+        class P
+        {
+            static ref int Forward(ref int value) => ref value;
+
+            static int Read()
+            {
+                Span<int> span = stackalloc int[] { 1, 2 };
+                ref int item = ref Forward(ref span[0]);
+                var view = new View(ref item);
+                ReadOnlySpan<int> read = span;
+                view.Value = 3;
+                return read[0];
+            }
+        }
+        """),
+    new("returning a stack-backed span", """
+        class P
+        {
+            static System.Span<int> Escape()
+            {
+                System.Span<int> span = stackalloc int[1];
+                return span;
+            }
+        }
+        """, "CS8352"),
     new("core library delegates", """
         class P
         {

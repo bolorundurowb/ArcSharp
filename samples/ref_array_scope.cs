@@ -1,3 +1,8 @@
+struct Entry
+{
+    public string Name;
+}
+
 class Program
 {
     static int _indexCalls;
@@ -77,7 +82,14 @@ class Program
         {
         }
 
-        if (ReturnFromScope() == 6)
+        var entries = new Entry[1];
+        ref Entry entry = ref entries[0];
+        Entry replacement = default;
+        replacement.Name = "kept";
+        entry = replacement;
+        entries = null;
+
+        if (entry.Name == "kept" && ReturnFromScope() == 6)
         {
             Console.WriteLine("array ref local PASS");
         }

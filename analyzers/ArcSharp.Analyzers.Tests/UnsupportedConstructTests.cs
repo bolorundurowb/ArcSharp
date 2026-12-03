@@ -29,7 +29,6 @@ public sealed class UnsupportedConstructTests
         { "lambda with a by-ref parameter", "delegate void R(ref int x); class C { static void Main() { R r = (ref int x) => { }; } }" },
         { "record struct", "record struct R(int X); class C { }" },
         { "generic record", "record R<T>(T X); class C { }" },
-        { "ref-returning local function", "class C { static int x; static void Main() { ref int F() => ref x; F(); } }" },
         { "expression body", "interface I { int One => 1; }" },
         { "generic static abstract method", "interface I { static abstract T Make<T>(); }" },
         { "generic interface method on a struct", "interface I { T M<T>(T value); } struct S : I { public T M<T>(T value) { return value; } }" },
@@ -39,8 +38,6 @@ public sealed class UnsupportedConstructTests
         { "top-level statements", "System.Console.WriteLine(\"x\");" },
         { "tuple", "class C { static void Main() { (int a, int b) t = (1, 2); } }" },
         { "base access", "class B { public int X; } class C : B { public int Get() { return base.X; } }" },
-        { "ref local", "class C { static void Main() { int n = 1; ref int a = ref n; } }" },
-        { "ref return", "class C { static ref int Get(ref int x) { return ref x; } }" },
         { "decimal constructor with parts", "class C { static void Main() { decimal d = new decimal(1, 2, 3, false, 0); } }" },
         { "nullable primitive boxing", "class C { static void Main() { int? n = 1; object o = n; } }" },
         { "GC.ReRegisterForFinalize", "class C { static void Main() { System.GC.ReRegisterForFinalize(new C()); } }" },
@@ -63,6 +60,12 @@ public sealed class UnsupportedConstructTests
 
     public static TheoryData<string, string> SupportedSources => new()
     {
+        { "reference-typed ref local", "class C { static void Main() { C n = null; ref C a = ref n; } }" },
+        { "ref return", "class C { static ref int Get(ref int x) { return ref x; } }" },
+        { "stackalloc span", "class C { static int Read() { System.Span<int> values = stackalloc int[1]; return values[0]; } }" },
+        { "ref conditional return", "class C { static ref T Pick<T>(bool x, ref T a, ref T b) => ref (x ? ref a : ref b); }" },
+        { "ref-returning local function", "class C { static int x; static void Main() { ref int F() => ref x; F(); } }" },
+        { "stack ref local", "class C { static void Main() { int n = 1; ref int a = ref n; } }" },
         { "array element ref local", "class C { static int Read(int[] values) { ref int item = ref values[0]; return item; } }" },
         { "async task method", "using System.Threading.Tasks; class C { static async Task Run(Task task) { await task; await Task.Yield(); } }" },
         { "async task with result", "using System.Threading.Tasks; class C { static async Task<int> Run(Task<int> task) { return await task; } }" },

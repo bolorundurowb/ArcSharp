@@ -82,12 +82,19 @@ public sealed class BoundNewObject : BoundExpr
     public List<BoundExpr> Arguments = [];
 }
 
+public sealed class BoundArrayExactTypeCheck : BoundExpr
+{
+    public required BoundExpr Array;
+    public required TypeSymbol ElementType;
+}
+
 public sealed class BoundNewArray : BoundExpr
 {
     public string Site = "";
     public required TypeSymbol ElementType;
     public required BoundExpr Size;
     public List<BoundExpr> Initializers = [];
+    public bool IsStackAllocated;
 }
 
 public sealed class BoundNamedArgument : BoundExpr
@@ -216,6 +223,7 @@ public sealed class BoundIncrement : BoundExpr
 
 public sealed class BoundAssign : BoundExpr
 {
+    public bool RebindsReference;
     public required BoundExpr Target; // BoundLocal/BoundParam/BoundFieldAccess/BoundIndex
     public required BoundExpr Value;
 }
@@ -232,6 +240,7 @@ public sealed class BoundConversion : BoundExpr
 
 public sealed class BoundChoice : BoundExpr
 {
+    public bool IsRef;
     public required BoundExpr Condition;
     public required BoundExpr WhenTrue;
     public required BoundExpr WhenFalse;
@@ -385,7 +394,6 @@ public sealed class BoundLocalDecl : BoundStmt
 {
     public required LocalSymbol Symbol;
     public BoundExpr? Initializer;
-    public LocalSymbol? PinnedOwner;
 }
 
 public sealed class BoundExprStmt : BoundStmt

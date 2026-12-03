@@ -145,6 +145,11 @@ results are in [Verification](verification.md).
   handles very deep graphs, and rejected resurrection. See
   [Deterministic finalisers](features/finalisers.md).
 - The M6 ordinary C# surface. Statements, operators, member forms, enums, struct storage and calls, patterns, generics with virtual and static abstract members, record classes, object initialisers, nullable values with boxing and updates, and `decimal`. See [Records](features/records.md), [Object initialisers](features/object-initialisers.md), [Generic dispatch](features/generic-dispatch.md), [Nullable values](features/nullable-values.md) and [Decimal](features/decimal.md).
+- M10 spans and managed references. Stack-backed spans use native stack
+  storage, and heap-backed addresses carry their owner through calls,
+  returns and ref fields. See [Spans and stack allocation](features/array-spans.md),
+  [Managed references](features/array-ref-locals.md), and the
+  [M10 benchmark medians](features/gc-comparison.md#m10-medians-3-december-2026).
 - M9 async methods and tasks. ARC-managed state machines suspend and resume on
   one thread, carry exceptions across `await`, and await resource disposal on
   scope exit. See [Async methods and tasks](features/async.md).
@@ -557,6 +562,9 @@ optimisations.
 
 ## M10 — Spans and ref structs
 
+**Implemented.** See [Spans and stack allocation](features/array-spans.md) and
+the [M10 benchmark medians](features/gc-comparison.md#m10-medians-3-december-2026).
+
 **Goal.** `Span<T>`, `ReadOnlySpan<T>`, `ref` structs, ref locals, ref returns,
 and `stackalloc`.
 
@@ -568,8 +576,8 @@ and `stackalloc`.
    struct returns.
 2. Extend the owner pin from one call to the proved scope of the span or the
    ref local, so the heap object behind it stays alive for that whole scope.
-   Block-scoped references to `int[]` elements use this model. Span support
-   is pending.
+   Ref arguments, ref returns, span indexers and ref fields preserve the
+   owner of the address. Stack-backed spans rely on Roslyn's escape checks.
 3. Add `Memory<T>` as an ordinary struct that holds a strong reference to its
    owner.
 

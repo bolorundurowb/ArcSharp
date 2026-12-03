@@ -29,13 +29,12 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
-## Results (110 samples, Windows x64, 29 November 2026)
+## Results (115 samples, Windows x64, 3 December 2026)
 
-`tools\verify.ps1` reported **207 passed, 0 failed** with the .NET 11.0.100 SDK:
-110 sample programs, 5 leak-report checks (`ARC_LEAKS=1`), 72 must-fail
-diagnostics, 3 run-time abort checks, 3 command-line checks, 10 cycle checks,
-2 `ARC3200` checks, one run of the analyser unit tests (119 xUnit tests), and one
-reference-surface check. `live=0` means every object was reclaimed.
+`tools\verify.ps1` reported **217 passed, 0 failed** with the .NET 11.0.100 SDK.
+The harness covers 115 sample programs, 5 leak-report checks (`ARC_LEAKS=1`),
+77 must-fail diagnostics, run-time abort and command-line checks, cycle and
+`ARC3200` diagnostics, analyser tests, and the reference surface. `live=0` means every object was reclaimed.
 `byref` allocates nothing because it uses only value types, and `numerics` allocates only the strings of one concatenation check.
 `cycle_strong`, `cycle_struct`, `finaliser_cycle`, `lambda_cycle` and `event_cycle` are the leaks the harness
 asserts on purpose.
@@ -152,8 +151,11 @@ asserts on purpose.
 | `async_exceptions` | Faults before and after suspension, rethrow after an awaited catch, an awaited `finally`, and release of an unfinished expression's temporary before `catch` | alloc=56 dead=56 freed=56 **live=0** | `async exceptions PASS` |
 | `async_using` | Nested asynchronous resources, suspension during disposal, early returns, loop exits and disposal failure during unwinding | alloc=76 dead=76 freed=76 **live=0** | `async using PASS` |
 | `async_shutdown` | Dropping waiting and ready continuations at process exit releases their saved locals | alloc=13 dead=13 freed=13 **live=0** | `async shutdown PASS` |
-| `memory_owner` | Slices and copies own the backing array, invalid slice throws and clearing the last copy releases the array | alloc=6 dead=6 freed=6 **live=0** (local macOS run) | `memory ownership PASS` |
-| `ref_array_scope` | Array owner pin through lexical scope, return and exception; rejected index releases the temporary pin | alloc=11 dead=11 freed=11 **live=0** (local macOS run) | `array ref local PASS` |
+| `memory_owner` | Slices and copies own the backing array, invalid slice throws and clearing the last copy releases the array | alloc=6 dead=6 freed=6 **live=0** | `memory ownership PASS` |
+| `ref_array_scope` | Array owner pin for primitive and struct elements; cleanup on scope exit, return, exception and failed bounds check | alloc=14 dead=14 freed=14 **live=0** | `array ref local PASS` |
+| `array_span_scope` | Returning a view from `Memory<T>.Span`, sharing array writes, slicing, and dropping owners at block exit | alloc=4 dead=4 freed=4 **live=0** | `array span scope PASS` |
+| `managed_references` | Ref returns, generic ref conditionals, ref fields, alias reassignment, span indexers, and stack allocation | alloc=3 dead=3 freed=3 **live=0** | `managed references PASS` |
+| `span_covariance` | Mutable views and aliases reject covariant arrays and readonly views can read them | alloc=10 dead=10 freed=10 **live=0** | `array covariance PASS` |
 
 The two new generic samples were also built and run with the normal .NET 8
 compiler, producing the same stdout. The generic identity example in the
@@ -294,11 +296,12 @@ The harness checks the expected diagnostic code for each program in
 `ref_return_local` reports `CS8168` for returning a reference to a local,
 `ref_struct_heap_field` reports `CS8345` for a ref struct field on a class,
 and `ref_struct_scoped_return` reports `CS8352` for returning a scoped
-ref struct parameter. Five cases cover LINQ: `linq_cast` and
+ref struct parameter. `ref_escape` rejects a returned stack-backed span,
+while `ref_struct_ref_field` reports `CS8374` when a ref field would
+outlive the local it references. Five cases cover LINQ: `linq_cast` and
 `linq_thenby_unordered` report `CS1061`, `linq_order_key` reports that the key
 type must declare `CompareTo`, `linq_float_distinct` rejects a `double` element,
-and `anonymous_generic` reports `ARC3001`. The expected codes include `ARC3001` for unsupported constructs, including collection element types with no equality or hash (`collection_float_element`, `collection_object_key`, and two struct elements that lack a method, `collection_struct_no_equals` and `collection_struct_no_hash`), ref
-locals, ref returns, shift operators, exception filters, throw expressions and
+and `anonymous_generic` reports `ARC3001`. The expected codes include `ARC3001` for unsupported constructs, including collection element types with no equality or hash (`collection_float_element`, `collection_object_key`, and two struct elements that lack a method, `collection_struct_no_equals` and `collection_struct_no_hash`), shift operators, exception filters, throw expressions and
 `GC.ReRegisterForFinalize`, `CS0029` for throwing a value that is not an
 exception, `CS1009`
 for an invalid Unicode escape, `ARC2011` for an invalid `using` resource,

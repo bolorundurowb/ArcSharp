@@ -48,6 +48,10 @@ public sealed class LifetimeAnalysis
                 .Where(group => group.Count() == 1).Select(group => group.Key).ToHashSet();
             var unstable = nodes.OfType<BoundByRefArg>().Select(arg => arg.Lvalue).ToHashSet();
             unstable.UnionWith(nodes.OfType<BoundWeakRefTryGet>().Select(get => get.OutTarget));
+            unstable.UnionWith(nodes.OfType<BoundLocalDecl>()
+                .Where(decl => decl.Symbol.ManagedOwner != null && decl.Initializer != null).Select(decl => decl.Initializer!));
+            unstable.UnionWith(nodes.OfType<BoundAssign>().Where(assignment => assignment.RebindsReference)
+                .Select(assignment => assignment.Value));
             var exposedLocals = unstable.OfType<BoundLocal>().Select(local => local.Symbol).ToHashSet();
             exposedLocals.UnionWith(nodes.OfType<BoundUsing>().Select(scope => scope.Resource));
             var exposedParams = unstable.OfType<BoundParam>().Select(param => param.Symbol).ToHashSet();
@@ -62,7 +66,7 @@ public sealed class LifetimeAnalysis
             {
                 var stable = value.Type.IsReferenceType && value switch
                 {
-                    BoundLocal local => !exposedLocals.Contains(local.Symbol),
+                    BoundLocal local => local.Symbol.ManagedOwner == null && !exposedLocals.Contains(local.Symbol),
                     BoundParam param => param.Symbol.RefKind == RefKind.None && !exposedParams.Contains(param.Symbol),
                     BoundConversion conversion => stableReads.Contains(conversion.Operand),
                     _ => false
@@ -315,6 +319,7 @@ public sealed class LifetimeAnalysis
         BoundLength length => [length.Receiver],
         BoundStringOp text => [text.Receiver, .. text.Arguments],
         BoundConsoleCall call => [call.Argument],
+        BoundArrayExactTypeCheck check => [check.Array],
         BoundGcCall call => [call.Argument],
         BoundLiteral or BoundLocal or BoundTakeLocal or BoundParam or BoundThis or BoundFunctionAddress => [],
         _ => throw new InvalidOperationException($"Missing lifetime traversal for {node.GetType().Name}")

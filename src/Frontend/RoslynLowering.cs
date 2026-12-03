@@ -559,7 +559,7 @@ sealed partial class RoslynLowering
     }
 
     private static bool StructFieldsPending(TypeSymbol type, List<FieldSymbol> fields) =>
-        fields.Exists(field => field.Type.Kind == BoundKind.Struct
+        fields.Exists(field => !field.IsManagedReference && field.Type.Kind == BoundKind.Struct
             && !field.Type.LayoutDone
             && !ReferenceEquals(field.Type, type));
 
@@ -633,7 +633,9 @@ sealed partial class RoslynLowering
             Name = field.Name,
             Type = mapped,
             Owner = owner,
-            IsStatic = field.IsStatic
+            IsStatic = field.IsStatic,
+            IsManagedReference = field.RefKind != Microsoft.CodeAnalysis.RefKind.None,
+            IsReadOnlyManagedReference = field.RefKind == Microsoft.CodeAnalysis.RefKind.RefReadOnly
         };
         _fields[new MemberKey(field.OriginalDefinition, owner)] = created;
         if (field.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax { Initializer: { } syntax })
@@ -657,7 +659,8 @@ sealed partial class RoslynLowering
 
     private void CreateProperty(TypeSymbol owner, IPropertySymbol property, List<FieldSymbol> fields, List<MethodSymbol> methods)
     {
-        if (property.ReturnsByRef || property.ReturnsByRefReadonly)
+        if ((property.ReturnsByRef || property.ReturnsByRefReadonly)
+            && (property.GetMethod == null || !CanReturnManagedReference(property.GetMethod)))
         {
             ReportOnce(property, "ref-returning properties and indexers are not supported");
             return;
@@ -828,6 +831,8 @@ sealed partial class RoslynLowering
             IsOverride = owner.Kind != BoundKind.Struct && method.IsOverride,
             IsAbstract = method.IsAbstract,
             IsConstructor = method.MethodKind == MethodKind.Constructor,
+            ReturnsManagedReference = CanReturnManagedReference(method),
+            ReturnsReadOnlyReference = method.ReturnsByRefReadonly,
             DeclarationLine = Line(method)
         };
         var index = 0;
@@ -918,6 +923,8 @@ sealed partial class RoslynLowering
                 Name = "$interface_" + selector,
                 Owner = box,
                 ReturnType = implementation.ReturnType,
+                ReturnsManagedReference = implementation.ReturnsManagedReference,
+                ReturnsReadOnlyReference = implementation.ReturnsReadOnlyReference,
                 Parameters = implementation.Parameters
             };
             var arguments = new List<BoundExpr>();
@@ -1051,7 +1058,7 @@ sealed partial class RoslynLowering
 
         foreach (var field in fields)
         {
-            if (field.Type.Kind == BoundKind.Struct && !field.Type.LayoutDone)
+            if (!field.IsManagedReference && field.Type.Kind == BoundKind.Struct && !field.Type.LayoutDone)
             {
                 Report(type.DeclarationLine, 0, $"struct '{type.Name}' contains itself", DiagnosticCatalog.UnsupportedConstructId);
             }
@@ -1068,7 +1075,7 @@ sealed partial class RoslynLowering
 
             field.Index = type.InstanceFields.Count;
             field.ByteOffset = offset;
-            offset += field.Type.SlotSize;
+            offset += field.IsManagedReference ? 16 : field.Type.SlotSize;
             type.InstanceFields.Add(field);
         }
 
@@ -1393,6 +1400,8 @@ sealed partial class RoslynLowering
             ReturnType = MapType(definition.ReturnType, location),
             IsStatic = definition.IsStatic,
             IsAbstract = definition.IsAbstract,
+            ReturnsManagedReference = CanReturnManagedReference(definition),
+            ReturnsReadOnlyReference = definition.ReturnsByRefReadonly,
             DeclarationLine = Line(definition),
             TypeArguments = arguments
         };
@@ -1647,7 +1656,7 @@ sealed partial class RoslynLowering
     {
         Microsoft.CodeAnalysis.RefKind.Ref => RefKind.Ref,
         Microsoft.CodeAnalysis.RefKind.Out => RefKind.Out,
-        Microsoft.CodeAnalysis.RefKind.In => RefKind.In,
+        Microsoft.CodeAnalysis.RefKind.In or Microsoft.CodeAnalysis.RefKind.RefReadOnlyParameter => RefKind.In,
         _ => RefKind.None
     };
 

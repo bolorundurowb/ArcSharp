@@ -136,7 +136,9 @@ honoured, and a namespace is part of a type's identity. A global
 `using System` is added so `Console` resolves without one.
 
 The verification baseline, the lifetime pass, deterministic finalisers, and
-exceptions have landed, and so has M6, the ordinary C# surface. M7, M8 and M9 have landed. The next milestone is M10 in the [Roadmap](docs/roadmap.md). A defect in
+exceptions have landed, and so has M6, the ordinary C# surface. The roadmap
+records M7 through M10 as implemented. The next milestone is M11 in the
+[Roadmap](docs/roadmap.md). A defect in
 the emitter or the runtime may still be fixed. A defect in binding is fixed in
 the Roslyn lowering.
 
@@ -247,7 +249,7 @@ the symbols, and the runtime.
 | Header (all heap objects) | `strong` at 0, `weak` at 8, `TypeInfo*` at 16. The weak word holds the weak count in its low 32 bits, the "finalisation suppressed" flag at bit 32, and the "finaliser running" flag at bit 33. Only the runtime touches those bits |
 | Class instance | Field `i` at `24 + 8 * i` (`FieldSymbol.ByteOffset`) |
 | Struct value | Field at `ByteOffset` (`8 * i` when no earlier field is a struct; a nested struct spans several slots); size is `HeapSize` bytes (whole 8-byte slots) |
-| Array | Length at 24, element `TypeInfo*` at 32, elements at 40 in 8-byte slots |
+| Array | Length at 24, element `TypeInfo*` at 32, exact element-type identity at 40, elements at 48 |
 | String | UTF-16 code-unit count at 24, length-delimited UTF-16 code units at 32 |
 | `WeakReference<T>` | One weak slot at 24 |
 | Delegate | One handler node: target at 24, function address at 32, next node at 40. A multicast delegate is an immutable list of nodes |
@@ -460,14 +462,14 @@ The [compatibility target](docs/roadmap.md#compatibility-target) is the language
   types nested in generic types (`ARC3001`)
 - Exception filters, throw expressions, and any exception type outside
   `corelib/Exceptions.cs`
-- Self-containing structs, `using` on a struct resource, ref returns, and ref
-  locals outside the supported block-scoped `int[]` element form (`ARC3001`)
+- Self-containing inline structs, `using` on a struct resource, and ref
+  locals outside ordinary block declarations (`ARC3001`)
 - Record structs, generic records, records with a struct or array member,
   collection initialisers, and object initialisers on structs (`ARC3001`)
 - Boxing a primitive, an enum or a nullable primitive, and `??=` (`ARC3001`)
 - Non-virtual field-like events on classes and delegates over method groups and lambdas work. Custom accessors, virtual, abstract, override and extern events, and events on interfaces or structs report `ARC3001`.
 - A delegate cannot bind to a library method or a struct instance method (`ARC3001`), and a lambda cannot take a `ref` or `out` parameter (`ARC3001`)
-- Anonymous methods, async lambdas, async and ref-returning local functions,
+- Anonymous methods, async lambdas, async local functions,
   async iterators, `async void`, and async or iterator methods in structs.
   See [Async methods and tasks](docs/features/async.md) for the supported awaitables and expression positions.
 - Null safety: a trailing `?` is accepted and ignored

@@ -14,6 +14,6 @@ slices keep the array alive and that clearing the last copy releases it.
 It also checks the contents of a slice and that an invalid range throws
 `ArgumentOutOfRangeException`.
 
-The array ownership implementation covers arrays whose element type matches
-`T`. `Memory<T>.Span` and exact element-type validation for covariant arrays
-are follow-up work.
+`Memory<T>.Span` creates a [span over the same array and range](array-spans.md).
+Writable memory requires an exact array element-type match. Constructing
+`Memory<T>` from a covariant array throws `ArrayTypeMismatchException`.
