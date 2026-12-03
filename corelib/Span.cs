@@ -14,6 +14,14 @@ public readonly ref struct Span<T>
         _memory = new Memory<T>(array, start, length);
     }
 
+#if ARCSHARP_REFERENCE
+    // Roslyn's IL emitter looks for this signature when compiling stackalloc.
+    public unsafe Span(void* pointer, int length)
+    {
+        _memory = default;
+    }
+#endif
+
     private Span(Memory<T> memory)
     {
         _memory = memory;
@@ -51,6 +59,13 @@ public readonly ref struct ReadOnlySpan<T>
     {
         _view = new Memory<T>(array, start, length, false);
     }
+
+#if ARCSHARP_REFERENCE
+    public unsafe ReadOnlySpan(void* pointer, int length)
+    {
+        _view = default;
+    }
+#endif
 
     internal ReadOnlySpan(Memory<T> view)
     {

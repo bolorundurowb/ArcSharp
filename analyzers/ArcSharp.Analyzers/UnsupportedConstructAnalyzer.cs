@@ -159,7 +159,8 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
 
         if (node is RefTypeSyntax)
         {
-            return node.Parent is MethodDeclarationSyntax or PropertyDeclarationSyntax or IndexerDeclarationSyntax
+            return node.Parent is MethodDeclarationSyntax or LocalFunctionStatementSyntax
+                or PropertyDeclarationSyntax or IndexerDeclarationSyntax
                 || node.Parent is VariableDeclarationSyntax { Parent: FieldDeclarationSyntax }
                 || node.FirstAncestorOrSelf<LocalDeclarationStatementSyntax>() is
                     { Parent: BlockSyntax, Declaration.Variables.Count: 1 } statement
@@ -167,11 +168,18 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
                     && IsManagedAddress(model.GetOperation(initializer.Expression, cancellation));
         }
 
-        return node is RefExpressionSyntax expression
-            && expression.Parent is not LocalFunctionStatementSyntax
-            && !expression.Ancestors().OfType<LocalFunctionStatementSyntax>()
-                .Any(function => function.ReturnType is RefTypeSyntax)
-            && IsManagedAddress(model.GetOperation(expression.Expression, cancellation));
+        if (node is not RefExpressionSyntax expression)
+        {
+            return false;
+        }
+
+        var target = expression.Expression;
+        while (target is ParenthesizedExpressionSyntax parenthesised)
+        {
+            target = parenthesised.Expression;
+        }
+
+        return IsManagedAddress(model.GetOperation(target, cancellation));
     }
 
     private static bool IsManagedAddress(IOperation? operation) => operation switch
@@ -354,8 +362,6 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
         SyntaxKind.RecordStructDeclaration => "record structs are not supported: declare a record class",
         SyntaxKind.LocalFunctionStatement when node is LocalFunctionStatementSyntax local
             && ModifierMessage(local.Modifiers) is { } message => message,
-        SyntaxKind.LocalFunctionStatement when node is LocalFunctionStatementSyntax function
-            && function.ReturnType is RefTypeSyntax => "ref-returning local functions are not supported",
         SyntaxKind.ArrowExpressionClause when node.Parent is not
             (MethodDeclarationSyntax or ConstructorDeclarationSyntax or OperatorDeclarationSyntax
                 or ConversionOperatorDeclarationSyntax or PropertyDeclarationSyntax or IndexerDeclarationSyntax

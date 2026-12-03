@@ -154,6 +154,7 @@ public sealed class FieldSymbol
     public bool IsStatic;
     public bool IsWeak;
     public bool IsManagedReference;
+    public bool IsReadOnlyManagedReference;
     public int Index; // slot index among instance fields (0-based)
 
     // The generated auto-property backing name contains '<' and '>', which are

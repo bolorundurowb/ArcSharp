@@ -62,9 +62,11 @@ class Program
             return;
         }
 
+        static ref int Forward(ref int item) => ref item;
+
         Span<int> span = stackalloc int[] { 10, 20 };
         span[1] += Shared();
-        ref int element = ref span[1];
+        ref int element = ref Forward(ref span[1]);
         element++;
         element = ref local;
         element += 2;

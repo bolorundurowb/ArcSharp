@@ -653,13 +653,13 @@ items that target marks as full and items it marks as limited.
 - Exception filters (`catch ... when`), throw expressions, and the exception
   types that are not listed under [Exceptions](#exceptions).
 - Custom, virtual, abstract, override, extern, interface and struct events, and delegates bound to library methods or to struct instance methods. Record structs, generic records, and records with a struct or array member are also rejected.
-- Async lambdas, async local functions, async iterators, async methods in structs and `async void`. Lambdas with `ref` parameters or results, anonymous methods, ref-returning local functions and iterators in structs or local functions are also rejected.
+- Async lambdas, async local functions, async iterators, async methods in structs and `async void`. Lambdas with `ref` parameters or results, anonymous methods and iterators in structs or local functions are also rejected.
 - `Cast`, `OfType`, the LINQ overloads that take an `IEqualityComparer<T>`, `IQueryable` and PLINQ. See [LINQ and anonymous types](features/linq.md#limits).
 - Threads and anything else that shares objects between threads. Reference
   counts are not atomic.
 - Reflection, `dynamic`, attributes, `unsafe` code, and pointers.
 - The struct restrictions listed under [Structs](#structs).
-- Ref-returning local functions and by-reference `foreach`.
+- By-reference `foreach`.
 - `stackalloc` converted to a pointer. See [Spans and stack allocation](features/array-spans.md) for the span forms.
 
 Unsupported constructs are reported as `ARC3001` by the compiler, with a

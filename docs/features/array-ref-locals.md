@@ -20,4 +20,4 @@ The `managed_references` and `ref_array_scope` samples check heap and stack
 aliases, scope cleanup, ref field copies, ref returns, and ref reassignment.
 The negative samples check escapes through a return or a ref field.
 
-Ref-returning local functions and by-reference `foreach` remain unsupported.
+By-reference `foreach` remains unsupported.

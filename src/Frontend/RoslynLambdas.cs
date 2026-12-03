@@ -50,7 +50,7 @@ sealed partial class RoslynLowering
         }
 
         var location = operation.Syntax.GetLocation();
-        if (symbol.IsAsync || symbol.ReturnsByRef || symbol.ReturnsByRefReadonly)
+        if (symbol.IsAsync || symbol.IsExtern)
         {
             UnsupportedExpr(operation);
             return null;
@@ -106,6 +106,8 @@ sealed partial class RoslynLowering
             Owner = owner,
             IsStatic = constructor == null,
             ReturnType = MapType(operation.Symbol.ReturnType, location),
+            ReturnsManagedReference = CanReturnManagedReference(operation.Symbol),
+            ReturnsReadOnlyReference = operation.Symbol.ReturnsByRefReadonly,
             Parameters = CallableParameters(operation.Symbol, location),
             DeclarationLine = owner.DeclarationLine
         };

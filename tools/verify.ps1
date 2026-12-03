@@ -370,7 +370,7 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Invoke-Sample ref_array_scope "alloc=14 dead=14 freed=14 live=0" "array ref local PASS" @("ref_array_scope")
     Invoke-Sample array_span_scope "alloc=4 dead=4 freed=4 live=0" "array span scope PASS" @("array_span_scope")
     Invoke-Sample managed_references "alloc=3 dead=3 freed=3 live=0" "managed references PASS" @("managed_references")
-    Invoke-Sample span_covariance "alloc=8 dead=8 freed=8 live=0" "array covariance PASS" @("span_covariance")
+    Invoke-Sample span_covariance "alloc=10 dead=10 freed=10 live=0" "array covariance PASS" @("span_covariance")
 
     Write-Host "--- leak detector (ARC_LEAKS=1) ---"
     Invoke-LeakCheck leaks 6 "leaks reported" @("leaks") @(

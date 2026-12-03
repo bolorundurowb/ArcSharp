@@ -157,9 +157,8 @@ sealed partial class RoslynLowering
                     Reject(node, "anonymous methods are not supported");
                     break;
                 case SyntaxKind.LocalFunctionStatement when node is LocalFunctionStatementSyntax function
-                    && (function.ReturnType is RefTypeSyntax || function.Modifiers.Any(SyntaxKind.AsyncKeyword)
-                        || function.Modifiers.Any(SyntaxKind.ExternKeyword)):
-                    Reject(node, "async, extern and ref-returning local functions are not supported");
+                    && (function.Modifiers.Any(SyntaxKind.AsyncKeyword) || function.Modifiers.Any(SyntaxKind.ExternKeyword)):
+                    Reject(node, "async and extern local functions are not supported");
                     break;
                 case SyntaxKind.ArrowExpressionClause when node.Parent is not
                     (MethodDeclarationSyntax or ConstructorDeclarationSyntax or OperatorDeclarationSyntax

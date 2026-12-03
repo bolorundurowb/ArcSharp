@@ -338,7 +338,7 @@ sealed partial class RoslynLowering
 
     private static bool CanReturnManagedReference(IMethodSymbol method) =>
         (method.ReturnsByRef || method.ReturnsByRefReadonly)
-        && !method.IsExtern && method.MethodKind is MethodKind.Ordinary or MethodKind.PropertyGet;
+        && !method.IsExtern && method.MethodKind is MethodKind.Ordinary or MethodKind.PropertyGet or MethodKind.LocalFunction;
 
     private static IVariableDeclaratorOperation? ManagedAlias(IVariableDeclarationGroupOperation group)
     {

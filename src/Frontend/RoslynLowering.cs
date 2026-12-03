@@ -634,7 +634,8 @@ sealed partial class RoslynLowering
             Type = mapped,
             Owner = owner,
             IsStatic = field.IsStatic,
-            IsManagedReference = field.RefKind != Microsoft.CodeAnalysis.RefKind.None
+            IsManagedReference = field.RefKind != Microsoft.CodeAnalysis.RefKind.None,
+            IsReadOnlyManagedReference = field.RefKind == Microsoft.CodeAnalysis.RefKind.RefReadOnly
         };
         _fields[new MemberKey(field.OriginalDefinition, owner)] = created;
         if (field.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax { Initializer: { } syntax })

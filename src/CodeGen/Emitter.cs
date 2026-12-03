@@ -3377,7 +3377,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         if (a.RebindsReference && a.Target is BoundLocal { Symbol.ManagedOwner: { } localOwner } local)
         {
             var pins = BeginPins();
-            var address = EmitManagedAddress(a.Value, pins);
+            var address = EmitManagedAddress(a.Value, pins, allowCovariant: local.Symbol.IsReadOnlyAlias);
             var owner = pins.Count == 0 ? "null" : pins[0];
             Do($"store {a.Type.LlvmType}* {address}, {a.Type.LlvmType}** {_localSlot[local.Symbol.Id]}");
             Do($"call void @arc_store_strong(i8** {_localSlot[localOwner.Id]}, i8* {owner})");
@@ -3389,7 +3389,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         {
             var slot = RefFieldSlot(field);
             var pins = BeginPins();
-            var address = EmitManagedAddress(a.Value, pins);
+            var address = EmitManagedAddress(a.Value, pins, allowCovariant: field.Field.IsReadOnlyManagedReference);
             var owner = pins.Count == 0 ? "null" : pins[0];
             var rawAddress = Inst($"bitcast {a.Type.LlvmType}* {address} to i8*");
             var addressSlot = Inst($"getelementptr %ManagedRef, %ManagedRef* {slot}, i32 0, i32 0");
@@ -4074,59 +4074,13 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
 
     private void StoreRefLValue(BoundExpr lval, string value)
     {
-        switch (lval)
-        {
-            case BoundLocal { Symbol.ManagedOwner: not null } alias:
-                Do($"call void @arc_assign_take(i8** {AliasAddress(alias)}, i8* {value})");
-                break;
-            case BoundLocal lo:
-                Do($"call void @arc_assign_take(i8** {_localSlot[lo.Symbol.Id]}, i8* {value})");
-                break;
-            case BoundParam p:
-                Do($"call void @arc_assign_take(i8** %arg{p.Symbol.Index}, i8* {value})");
-                break;
-            case BoundFieldAccess fa:
-            {
-                // The value is owned and untracked while the target is evaluated.
-                var inFlight = _stmtTemps.Count;
-                _stmtTemps.Add(value);
-                string addr;
-                if (fa.Field.IsStatic)
-                {
-                    addr = StaticFieldAddress(fa.Field);
-                }
-                else
-                {
-                    var receiver = fa.Receiver!;
-                    var recv = EmitR(receiver);
-                    if (receiver.Type.IsReferenceType)
-                    {
-                        _stmtTemps.Add(recv);
-                    }
-
-                    EmitNullCheck(receiver, recv);
-                    addr = FieldAddr(recv, receiver.Type, fa.Field);
-                }
-
-                var pp = Inst($"bitcast {fa.Field.Type.LlvmType}* {addr} to i8**");
-                UntrackInFlight(inFlight);
-                Do($"call void @arc_assign_take(i8** {pp}, i8* {value})");
-                break;
-            }
-            case BoundIndex ix:
-            {
-                var inFlight = _stmtTemps.Count;
-                _stmtTemps.Add(value);
-                var arr = EmitR(ix.Receiver);
-                _stmtTemps.Add(arr);
-                var idx = EmitArrayIndex(ix.Index);
-                var addr = ElemAddr(arr, idx, ix.Type);
-                var pp = Inst($"bitcast {ix.Type.LlvmType}* {addr} to i8**");
-                UntrackInFlight(inFlight);
-                Do($"call void @arc_assign_take(i8** {pp}, i8* {value})");
-                break;
-            }
-        }
+        var inFlight = _stmtTemps.Count;
+        _stmtTemps.Add(value);
+        var pins = BeginPins();
+        var address = EmitManagedAddress(lval, pins);
+        UntrackInFlight(inFlight);
+        Do($"call void @arc_assign_take(i8** {address}, i8* {value})");
+        EndPins(pins);
     }
 
     // The runtime takes a C int. Passing the i1 itself leaves the rest of the
