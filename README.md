@@ -64,6 +64,8 @@ reclaimed.
 
 ## What works
 
+- [Limited reflection](docs/features/reflection.md) provides `typeof`,
+  `GetType()`, and metadata for type names, base types, fields, and methods.
 - Classes with single inheritance, transitive base interfaces, and
   `virtual`/`override` dispatch.
 - Generic classes, structs, interfaces, and methods through monomorphisation,
@@ -154,10 +156,10 @@ workload recorded 9,200,856 retains and 10,601,216 releases per run.
 ## Status
 
 ArcSharp is a proof of concept. The full pipeline (C# to LLVM IR to a native
-executable, with ARC accounting) works, and 104 sample programs pass the test
-harness on Windows x64. The harness also runs five leak-report checks, 71
-must-fail diagnostics, two run-time abort checks, three command-line checks,
-cycle and `ARC3200` checks, and 99 analyser unit tests. The
+executable, with ARC accounting) works, and 116 sample programs pass the test
+harness on Windows x64. The harness also runs five leak-report checks, 79
+must-fail diagnostics, three run-time abort checks, three command-line checks,
+cycle and `ARC3200` checks, and 125 analyser unit tests. The
 compiler can also emit IR for Linux x64, but that path is not tested. See
 [Verification](docs/verification.md) for the latest results.
 

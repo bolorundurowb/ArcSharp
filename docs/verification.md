@@ -29,11 +29,11 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
-## Results (115 samples, Windows x64, 3 December 2026)
+## Results (116 samples, Windows x64, 3 December 2026)
 
-`tools\verify.ps1` reported **217 passed, 0 failed** with the .NET 11.0.100 SDK.
-The harness covers 115 sample programs, 5 leak-report checks (`ARC_LEAKS=1`),
-77 must-fail diagnostics, run-time abort and command-line checks, cycle and
+`tools\verify.ps1` reported **220 passed, 0 failed** with the .NET 11.0.100 SDK.
+The harness covers 116 sample programs, 5 leak-report checks (`ARC_LEAKS=1`),
+79 must-fail diagnostics, run-time abort and command-line checks, cycle and
 `ARC3200` diagnostics, analyser tests, and the reference surface. `live=0` means every object was reclaimed.
 `byref` allocates nothing because it uses only value types, and `numerics` allocates only the strings of one concatenation check.
 `cycle_strong`, `cycle_struct`, `finaliser_cycle`, `lambda_cycle` and `event_cycle` are the leaks the harness
@@ -156,6 +156,7 @@ asserts on purpose.
 | `array_span_scope` | Returning a view from `Memory<T>.Span`, sharing array writes, slicing, and dropping owners at block exit | alloc=4 dead=4 freed=4 **live=0** | `array span scope PASS` |
 | `managed_references` | Ref returns, generic ref conditionals, ref fields, alias reassignment, span indexers, and stack allocation | alloc=3 dead=3 freed=3 **live=0** | `managed references PASS` |
 | `span_covariance` | Mutable views and aliases reject covariant arrays and readonly views can read them | alloc=10 dead=10 freed=10 **live=0** | `array covariance PASS` |
+| `reflection` | Runtime type identity, base types, emitted field and method metadata, generic specialisation, covariance, boxing and null handling | alloc=88 dead=88 freed=88 **live=0** | `reflection PASS` |
 
 The two new generic samples were also built and run with the normal .NET 8
 compiler, producing the same stdout. The generic identity example in the
@@ -292,7 +293,8 @@ when the error count is non-zero. Warnings, including definite-assignment
 passed, so the samples above still pass.
 
 The harness checks the expected diagnostic code for each program in
-`samples/negative/`. Three cases check Roslyn's ref-safety rules:
+`samples/negative/`. The reflection cases reject open generic definitions
+(`ARC3001`) and name-based type lookup (`CS1501`). Three cases check Roslyn's ref-safety rules:
 `ref_return_local` reports `CS8168` for returning a reference to a local,
 `ref_struct_heap_field` reports `CS8345` for a ref struct field on a class,
 and `ref_struct_scoped_return` reports `CS8352` for returning a scoped

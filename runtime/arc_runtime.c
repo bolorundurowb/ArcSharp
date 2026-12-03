@@ -24,6 +24,7 @@
 #include <string.h>
 
 typedef struct TypeInfo TypeInfo;
+typedef struct ArcReflection ArcReflection;
 
 typedef struct ObjHeader {
     intptr_t  strong;
@@ -63,9 +64,9 @@ struct TypeInfo {
     ArcSlot*    slots;
     intptr_t    slotCount;
     /* Runs the user finalisers of this class and its bases, derived first.
-       Null when the class and its bases declare none. It is the last field so
-       the runtime's own descriptors, which list seven, leave it null. */
+       Null when the class and its bases declare none. */
     void      (*finalizer)(void*);
+    ArcReflection* reflection;
 };
 
 int arc_is_instance(void* obj, TypeInfo* target);
@@ -101,6 +102,7 @@ static int g_stats = -1;
 static void*** g_roots = 0;
 static intptr_t g_root_count = 0;
 static void arc_report_leaks(void);
+void arc_reflect_clear(void);
 
 static void check_fail(const char* operation, const char* reason) {
     fprintf(stderr, "[arc-check] %s: %s\n", operation, reason);
@@ -427,6 +429,7 @@ void arc_unhandled(void) {
     fputs("Unhandled exception. ", stderr);
     arc_print_exception(ex);
     arc_release(ex);
+    arc_reflect_clear();
     arc_report();
     exit(70);
 }
@@ -1910,20 +1913,122 @@ invalid:
 
 /* ---- WeakReference<T> ----------------------------------------------- */
 /* A small ARC object whose single 8-byte slot (offset 24) holds a weak ref. */
-static void arc_weakref_deinit(void* p) {
+void arc_weakref_deinit(void* p) {
     void** slot = (void**)((char*)p + 24);
     arc_store_weak(slot, 0);           /* weak-release the target */
 }
 static TypeInfo arc_weakref_ti = { "WeakReference", 32, arc_weakref_deinit, 0, 0, 0, 0 };
 
-void* arc_weakref_new(void* target, const char* site) {
+void* arc_weakref_new(void* target, const char* site, TypeInfo* type) {
     ObjHeader* h = (ObjHeader*)arc_zalloc(32, "a weak reference");
-    h->strong = 1; h->weak = 1; h->type = &arc_weakref_ti;
+    h->strong = 1; h->weak = 1; h->type = type ? type : &arc_weakref_ti;
     void** slot = (void**)((char*)h + 24);
     arc_store_weak(slot, target);      /* weak-retain target */
     g_alloc++;
     track(h, site);
     return h;
+}
+
+/* ---- reflection ------------------------------------------------------ */
+
+typedef struct ArcMember {
+    const char* name;
+    ArcReflection* declaringType;
+    ArcReflection* valueType;
+    int32_t isStatic;
+} ArcMember;
+
+struct ArcReflection {
+    const char* name;
+    ArcReflection* base;
+    const ArcMember* fields;
+    intptr_t fieldCount;
+    const ArcMember* methods;
+    intptr_t methodCount;
+    void* cachedType;
+    ArcReflection* nextCached;
+};
+
+static ArcReflection* arc_reflection_cache;
+
+void* arc_reflect_type(ArcReflection* descriptor, TypeInfo* type) {
+    if (!descriptor) return NULL;
+    if (!descriptor->cachedType) {
+        void* value = arc_alloc(type, "<reflection>");
+        *(ArcReflection**)((char*)value + 24) = descriptor;
+        descriptor->cachedType = value;
+        descriptor->nextCached = arc_reflection_cache;
+        arc_reflection_cache = descriptor;
+    }
+    arc_retain(descriptor->cachedType);
+    return descriptor->cachedType;
+}
+
+void arc_reflect_clear(void) {
+    while (arc_reflection_cache) {
+        ArcReflection* descriptor = arc_reflection_cache;
+        arc_reflection_cache = descriptor->nextCached;
+        descriptor->nextCached = NULL;
+        arc_assign_take(&descriptor->cachedType, NULL);
+    }
+}
+
+void* arc_reflect_get_type(void* value, ArcReflection* stringType, TypeInfo* type) {
+    TypeInfo* actual = ((ObjHeader*)value)->type;
+    ArcReflection* descriptor = actual->reflection;
+    if (actual == &arc_str_ti) {
+        descriptor = stringType;
+    } else if (actual == &arc_array_ref_ti || actual == &arc_array_val_ti || actual == &arc_array_struct_ti) {
+        descriptor = (ArcReflection*)*(const void**)((char*)value + ARC_ARRAY_IDENTITY_OFFSET);
+    }
+    return arc_reflect_type(descriptor, type);
+}
+
+static ArcReflection* arc_reflected_type(void* value) {
+    return *(ArcReflection**)((char*)value + 24);
+}
+
+static const ArcMember* arc_reflected_member(void* value) {
+    return *(const ArcMember**)((char*)value + 24);
+}
+
+static void* arc_reflected_name(const char* name) {
+    return arc_str_new(name, (intptr_t)strlen(name), "<reflection>");
+}
+
+void* arc_reflect_type_name(void* value) {
+    return arc_reflected_name(arc_reflected_type(value)->name);
+}
+
+void* arc_reflect_base(void* value, TypeInfo* type) {
+    return arc_reflect_type(arc_reflected_type(value)->base, type);
+}
+
+void* arc_reflect_members(void* value, TypeInfo* memberType, const void* identity, int methods) {
+    ArcReflection* descriptor = arc_reflected_type(value);
+    const ArcMember* members = methods ? descriptor->methods : descriptor->fields;
+    intptr_t count = methods ? descriptor->methodCount : descriptor->fieldCount;
+    void* array = arc_array_new(count, ARC_ARRAY_REFERENCE, memberType, identity, "<reflection>");
+    void** elements = (void**)((char*)array + ARC_ARRAY_ELEMENTS_OFFSET);
+    for (intptr_t i = 0; i < count; i++) {
+        void* member = arc_alloc(memberType, "<reflection>");
+        *(const ArcMember**)((char*)member + 24) = &members[i];
+        elements[i] = member;
+    }
+    return array;
+}
+
+void* arc_reflect_member_name(void* value) {
+    return arc_reflected_name(arc_reflected_member(value)->name);
+}
+
+void* arc_reflect_member_type(void* value, TypeInfo* type, int declaring) {
+    const ArcMember* member = arc_reflected_member(value);
+    return arc_reflect_type(declaring ? member->declaringType : member->valueType, type);
+}
+
+int arc_reflect_member_static(void* value) {
+    return arc_reflected_member(value)->isStatic;
 }
 void* arc_weakref_try_get(void* wr) {
     if (!wr) return 0;

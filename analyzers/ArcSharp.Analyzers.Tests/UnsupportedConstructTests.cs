@@ -34,6 +34,7 @@ public sealed class UnsupportedConstructTests
         { "generic interface method on a struct", "interface I { T M<T>(T value); } struct S : I { public T M<T>(T value) { return value; } }" },
         { "using var", "class C { static void Main() { using var d = new System.IO.MemoryStream(); } }" },
         { "multi-dimensional array", "class C { static void Main() { int[,] xs = new int[1, 1]; } }" },
+        { "open generic typeof", "class C<T> { } class P { static System.Type Read() => typeof(C<>); }" },
         { "sealed class", "sealed class C { }" },
         { "top-level statements", "System.Console.WriteLine(\"x\");" },
         { "tuple", "class C { static void Main() { (int a, int b) t = (1, 2); } }" },
@@ -60,6 +61,7 @@ public sealed class UnsupportedConstructTests
 
     public static TheoryData<string, string> SupportedSources => new()
     {
+        { "limited reflection", "class C { static string Read(object value) => value.GetType().Name + typeof(C).Name; }" },
         { "reference-typed ref local", "class C { static void Main() { C n = null; ref C a = ref n; } }" },
         { "ref return", "class C { static ref int Get(ref int x) { return ref x; } }" },
         { "stackalloc span", "class C { static int Read() { System.Span<int> values = stackalloc int[1]; return values[0]; } }" },

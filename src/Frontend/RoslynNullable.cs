@@ -21,7 +21,8 @@ sealed partial class RoslynLowering
 
         var type = new TypeSymbol
         {
-            Name = element.Name + ".$nullable", Kind = BoundKind.Struct, NullableElementType = element
+            Name = element.Name + ".$nullable", ReflectionName = "Nullable`1",
+            Kind = BoundKind.Struct, NullableElementType = element
         };
         var hasValue = new FieldSymbol { Name = "hasValue", Type = _bool, Owner = type };
         var value = new FieldSymbol { Name = "value", Type = element, Owner = type };
@@ -53,7 +54,7 @@ sealed partial class RoslynLowering
 
         void AddMember(string name, TypeSymbol result, BoundStmt body, List<ParamSymbol>? parameters = null)
         {
-            var method = new MethodSymbol { Name = name, Owner = type, ReturnType = result, Parameters = parameters ?? [] };
+            var method = new MethodSymbol { Name = name, Owner = type, ReturnType = result, Parameters = parameters ?? [], IsPublic = true };
             members.Add(method);
             _readyBodies.Add(new BoundMethodBody { Method = method, Body = new BoundBlock { Statements = [body] } });
         }

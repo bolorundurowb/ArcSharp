@@ -184,14 +184,14 @@ typedef struct TypeInfo {
     ArcSlot*    slots;            // strong edges; weak fields are omitted
     intptr_t    slotCount;
     void      (*finalizer)(void*); // nearest user finaliser chain, or NULL
+    ArcReflection* reflection;   // metadata descriptor, or NULL
 } TypeInfo;
 ```
 
-Value types (`int`, `bool`, `long`, structs) are **not** boxed and carry no
-header; they live in registers, on the stack, or inline inside a containing
-object. They never participate in ARC themselves, but a struct can contain
-reference fields, and those are retained and released by the struct helpers
-described in Section 6.
+Unboxed values live in registers, on the stack, or inline inside a containing
+object. Struct helpers retain and release any reference fields they contain.
+A boxed struct has an ARC header and points to its value type's reflection
+metadata.
 
 ### Dispatch
 - **Non-virtual / static calls** are emitted as direct `call`s to the mangled
@@ -484,7 +484,7 @@ Two lists. The first is inherent in the memory model. The second is inside the
 The [compatibility target](roadmap.md#compatibility-target) is the bound. These items are inside it and absent from the compiler today.
 
 - **Remaining generic gaps.** Types nested in generic types, generic interface methods on structs, and generic `static abstract` methods are `ARC3001`. Virtual, abstract and interface generic methods dispatch through one selector for each closed instantiation, and static abstract members resolve to the concrete type at compile time. Closed types stay specialised. See [generic dispatch](features/generic-dispatch.md).
-- **Reflection, `dynamic`, and `unsafe`.** Limited, as that table says. Reflection is emitted metadata. `dynamic` binds only to members this compiler can lower. A pointer must not outlive the proved lifetime of the object it addresses.
+- **`dynamic` and `unsafe`.** The compatibility target limits dynamic binding to members this compiler can lower and pointers to the proved lifetimes of their objects.
 - **Span storage.** Array-backed spans hold the array through an inline
   strong field. A `stackalloc` span uses a native stack buffer with the same
   addressing layout. Its descriptor makes retain and release no-ops. The
@@ -522,6 +522,7 @@ The [compatibility target](roadmap.md#compatibility-target) is the bound. These 
 | Iterator methods and getters (`yield return`, `yield break`)  | Implemented                           |
 | LINQ to objects (method and query syntax) and anonymous types | Implemented. See [LINQ and anonymous types](features/linq.md) |
 | `async` / `await` and `await using` | Single-threaded task and resource cleanup support. See [Async methods and tasks](features/async.md) |
+| Reflection | Emitted type, field and method metadata. See [Limited reflection](features/reflection.md). |
 | `float` / `double`                                     | Implemented                           |
 | `byte` / `sbyte` / `short` / `ushort` / `uint` / `ulong` | Implemented                         |
 | `ref` / `out` / `in` parameters                        | Implemented                           |
@@ -536,7 +537,7 @@ The [compatibility target](roadmap.md#compatibility-target) is the bound. These 
 | Roslyn and ArcSharp diagnostics with codes and severities | Implemented                        |
 | `ARC3001` unsupported-construct diagnostics            | Implemented (compiler and analyser)   |
 | `ARC3100` possible strong-cycle warning                 | Implemented (compiler and analyser)   |
-| Roslyn analyser + unit tests (`analyzers/`)            | Implemented (99 xUnit cases)          |
+| Roslyn analyser + unit tests (`analyzers/`)            | Implemented (125 xUnit cases)         |
 | Multi-file compilation (merged type declarations)      | Implemented                           |
 | Definite-assignment analysis (conservative, warns)     | Implemented                           |
 | Field initialisers                                     | Implemented for instance and static fields |

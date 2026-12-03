@@ -1,6 +1,5 @@
-// Roslyn cannot bind a record without these declarations. ArcSharp never
-// lowers them: it writes the equality, hashing and formatting members of a
-// record itself, and rejects any direct use of the types below.
+// Roslyn needs IEquatable<T> and Type to bind records. ArcSharp generates
+// record equality itself and exposes Type through the reflection intrinsics.
 namespace System
 {
     public interface IEquatable<T>
@@ -9,6 +8,19 @@ namespace System
     }
 
     public abstract class Type
+    {
+        internal Type() { }
+
+        public string Name => null;
+        public Type BaseType => null;
+        public Reflection.FieldInfo[] GetFields() => null;
+        public Reflection.MethodInfo[] GetMethods() => null;
+
+        // Required when Roslyn emits typeof against this reference assembly.
+        public static Type GetTypeFromHandle(RuntimeTypeHandle handle) => null;
+    }
+
+    public struct RuntimeTypeHandle
     {
     }
 }

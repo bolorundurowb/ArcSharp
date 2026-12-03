@@ -20,6 +20,8 @@ public sealed class TypeSymbol
 {
     public required string Name;
     public TypeKind Kind;
+    public string? ReflectionName;
+    public TypeSymbol? BoxedType;
 
     // class/struct
     public TypeSymbol? BaseType;
@@ -152,6 +154,7 @@ public sealed class FieldSymbol
     public required TypeSymbol Type;
     public required TypeSymbol Owner;
     public bool IsStatic;
+    public bool IsPublic;
     public bool IsWeak;
     public bool IsManagedReference;
     public bool IsReadOnlyManagedReference;
@@ -200,6 +203,7 @@ public sealed class MethodSymbol
 {
     public List<TypeSymbol> TypeArguments = [];
     public required string Name;
+    public string? ReflectionName;
     public required TypeSymbol Owner;
     public TypeSymbol ReturnType = null!;
     public List<ParamSymbol> Parameters = [];

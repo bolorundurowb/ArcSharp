@@ -5,7 +5,7 @@ using ArcSharp.Syntax;
 
 namespace ArcSharp.CodeGen;
 
-public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysis lifetime, bool boundsChecks = true)
+public sealed partial class Emitter(BoundProgram program, string triple, LifetimeAnalysis lifetime, bool boundsChecks = true)
 {
     private readonly BoundProgram _program = program;
     private readonly string _triple = triple;
@@ -101,9 +101,15 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         _mod.AppendLine();
         _mod.AppendLine("%ManagedRef = type { i8*, i8* }");
         _mod.AppendLine("%ArcSlot = type { i64, i32, i32, i8* }");
-        _mod.AppendLine("%TypeInfo = type { i8*, i64, void (i8*)*, i8**, i64, i8**, i64, i8*, %ArcSlot*, i64, void (i8*)* }");
+        _mod.AppendLine("%TypeInfo = type { i8*, i64, void (i8*)*, i8**, i64, i8**, i64, i8*, %ArcSlot*, i64, void (i8*)*, %ArcReflection* }");
+        _mod.AppendLine("%ArcReflection = type { i8*, %ArcReflection*, %ArcMember*, i64, %ArcMember*, i64, i8*, %ArcReflection* }");
+        _mod.AppendLine("%ArcMember = type { i8*, %ArcReflection*, %ArcReflection*, i32 }");
         _mod.AppendLine();
         EmitRuntimeDecls();
+        if (_program.Reflection != null)
+        {
+            EmitReflectionDeclarations();
+        }
         _mod.AppendLine();
 
         var fns = new StringBuilder();
@@ -139,6 +145,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         }
 
         EmitMain(fns);
+        EmitReflectionMetadata();
 
         foreach (var identity in _arrayElementIdentities.Values)
         {
@@ -164,7 +171,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
                      "declare void @arc_store_strong(i8**, i8*)",
                      "declare void @arc_store_weak(i8**, i8*)",
                      "declare i8* @arc_load_weak(i8**)",
-                     "declare i8* @arc_weakref_new(i8*, i8*)",
+                     "declare i8* @arc_weakref_new(i8*, i8*, %TypeInfo*)",
                      "declare i8* @arc_weakref_try_get(i8*)",
                      "declare void @arc_weakref_set(i8*, i8*)",
             "declare i8* @arc_array_new(i64, i32, %TypeInfo*, i8*, i8*)",
@@ -349,7 +356,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         var slots = EmitSlots(t, out var count);
         _mod.AppendLine(
             $"@{t.Name}__ti = constant %TypeInfo {{ " +
-            $"i8* {name}, i64 {t.HeapSize}, void (i8*)* bitcast (void ({t.LlvmType}*)* @{t.Name}__drop to void (i8*)*), i8** null, i64 0, i8** null, i64 0, i8* null, {slots}, i64 {count}, void (i8*)* null }}");
+            $"i8* {name}, i64 {t.HeapSize}, void (i8*)* bitcast (void ({t.LlvmType}*)* @{t.Name}__drop to void (i8*)*), i8** null, i64 0, i8** null, i64 0, i8* null, {slots}, i64 {count}, void (i8*)* null, %ArcReflection* {ReflectionDescriptor(t)} }}");
     }
 
     private void EmitStaticRoots()
@@ -483,7 +490,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         _mod.AppendLine(
             $"@{t.Name}__ti = constant %TypeInfo {{ " +
             $"i8* {name}, " +
-            $"i64 {size}, void (i8*)* @{t.Name}__deinit, {vtExpr}, i64 {k}, {itExpr}, i64 {s}, {baseExpr}, {slots}, i64 {slotCount}, {finaliserExpr} }}");
+            $"i64 {size}, void (i8*)* @{t.Name}__deinit, {vtExpr}, i64 {k}, {itExpr}, i64 {s}, {baseExpr}, {slots}, i64 {slotCount}, {finaliserExpr}, %ArcReflection* {ReflectionDescriptor(t)} }}");
 
         if (t.Finaliser != null)
         {
@@ -1851,6 +1858,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
             case BoundLength len: return EmitLength(len);
             case BoundStringOp text: return EmitStringOp(text);
             case BoundCall c: return EmitCall(c);
+            case BoundReflection reflection: return EmitReflection(reflection);
             case BoundArrayExactTypeCheck check:
             {
                 var array = EmitR(check.Array);
@@ -2787,6 +2795,11 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
 
     private string ArrayElementIdentity(TypeSymbol element)
     {
+        if (_program.Reflection != null)
+        {
+            return $"bitcast (%ArcReflection* {ReflectionArrayDescriptor(element)} to i8*)";
+        }
+
         if (!_arrayElementIdentities.TryGetValue(element, out var identity))
         {
             identity = $"@arc.array.element.{_arrayElementIdentities.Count}";
@@ -4032,7 +4045,7 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
             _stmtTemps.Add(target);
         }
 
-        return Inst($"call i8* @arc_weakref_new(i8* {target}, i8* {SiteOperand(n.Site)})");
+        return Inst($"call i8* @arc_weakref_new(i8* {target}, i8* {SiteOperand(n.Site)}, %TypeInfo* {ReflectionWeakTypeInfo(n.Type)})");
     }
 
     private string EmitWeakRefTryGet(BoundWeakRefTryGet n)
@@ -4236,6 +4249,10 @@ public sealed class Emitter(BoundProgram program, string triple, LifetimeAnalysi
         fns.AppendLine("  call void @arc_unhandled()");
         fns.AppendLine("  unreachable");
         fns.AppendLine("main.done:");
+        if (_program.Reflection != null)
+        {
+            fns.AppendLine("  call void @arc_reflect_clear()");
+        }
         if (entry.ReturnType.Kind == TypeKind.Void)
         {
             fns.AppendLine("  call void @arc_report()");

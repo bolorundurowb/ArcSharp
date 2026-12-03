@@ -84,6 +84,7 @@ before you rely on it for anything beyond experiments.
 - [Array-backed Memory<T>](features/memory.md)
 - [Managed references](features/array-ref-locals.md)
 - [Spans and stack allocation](features/array-spans.md)
+- [Limited reflection](features/reflection.md)
 - [Comparing ArcSharp with the .NET garbage collector](features/gc-comparison.md)
 
 ## Logo
