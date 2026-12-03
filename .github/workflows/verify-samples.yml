@@ -23,7 +23,3 @@ jobs:
             - name: Run verification harness
               shell: pwsh
               run: .\tools\verify.ps1
-
-            - name: Measure M10 GC comparison
-              shell: pwsh
-              run: .\tools\compare-gc.ps1 -Runs 5
