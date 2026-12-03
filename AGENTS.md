@@ -137,10 +137,9 @@ honoured, and a namespace is part of a type's identity. A global
 
 The verification baseline, the lifetime pass, deterministic finalisers, and
 exceptions have landed, and so has M6, the ordinary C# surface. The roadmap
-records M7 through M10 as implemented. The next milestone is M11 in the
-[Roadmap](docs/roadmap.md). A defect in
-the emitter or the runtime may still be fixed. A defect in binding is fixed in
-the Roslyn lowering.
+records M7 through M11 as implemented. The next milestone is M12 in the
+[Roadmap](docs/roadmap.md). A defect in the emitter or the runtime may still
+be fixed. A defect in binding is fixed in the Roslyn lowering.
 
 ### Adding or changing a language feature
 
@@ -478,6 +477,9 @@ The [compatibility target](docs/roadmap.md#compatibility-target) is the language
   type arguments and conversions to primitives, strings or interfaces report
   `ARC3001`. A member no program class has reports `ARC2017`, and a receiver of
   another class raises `RuntimeBinderException`.
+- Unsafe code outside [scoped pointers and `fixed`](docs/features/unsafe-pointers.md),
+  including pointer escapes, casts, fixed-size buffers and function pointers
+  (`ARC3001`)
 - Null safety: a trailing `?` is accepted and ignored
 - Reassigning a reference-typed parameter (rejected by the binder)
 - Any BCL beyond `Console.Write` and `WriteLine`, the strings and formatting APIs

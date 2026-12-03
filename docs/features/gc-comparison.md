@@ -345,6 +345,21 @@ Five runs on a four-processor Windows x64 GitHub Actions runner used .NET SDK
 | churn | ArcSharp | 143.5 ms | 35.5 MiB | 34.9 MiB |
 | churn | .NET | 93.1 ms | 62.5 MiB | 45.9 MiB |
 
+## M11 medians (3 December 2026)
+
+Five runs on a 20-logical-processor Windows x64 workstation used .NET SDK
+11.0.100 and clang 22.1.8. Checksums matched and every ArcSharp run reported
+`live=0`. These workloads measure the synchronous baseline.
+
+| Workload | Runtime | Wall time | Peak working set | Peak private commit |
+|---|---|---:|---:|---:|
+| baseline | ArcSharp | 15.5 ms | 3.9 MiB | 0.6 MiB |
+| baseline | .NET | 60.1 ms | 23.1 MiB | 6.3 MiB |
+| retained | ArcSharp | 56.0 ms | 25.1 MiB | 23.4 MiB |
+| retained | .NET | 61.0 ms | 35.4 MiB | 18.7 MiB |
+| churn | ArcSharp | 158.9 ms | 35.8 MiB | 34.7 MiB |
+| churn | .NET | 122.6 ms | 61.0 MiB | 44.2 MiB |
+
 ## What the original numbers support
 
 **The empty process is smaller.** The ArcSharp baseline commits 0.6 MiB and

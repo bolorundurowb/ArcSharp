@@ -29,11 +29,11 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
-## Results (117 samples, Windows x64, 3 December 2026)
+## Results (119 samples, Windows x64, 3 December 2026)
 
-`tools\verify.ps1` reported **242 passed, 0 failed** with the .NET 11.0.100 SDK.
-The harness covers 117 sample programs, 5 leak-report checks (`ARC_LEAKS=1`),
-100 must-fail diagnostics, run-time abort and command-line checks, cycle and
+`tools\verify.ps1` reported **255 passed, 0 failed** with the .NET 11.0.100 SDK.
+The harness covers 119 sample programs, 5 leak-report checks (`ARC_LEAKS=1`),
+111 must-fail diagnostics, run-time abort and command-line checks, cycle and
 `ARC3200` diagnostics, analyser tests, and the reference surface. `live=0` means every object was reclaimed.
 `byref` allocates nothing because it uses only value types, and `numerics` allocates only the strings of one concatenation check.
 `cycle_strong`, `cycle_struct`, `finaliser_cycle`, `lambda_cycle` and `event_cycle` are the leaks the harness
@@ -158,6 +158,8 @@ asserts on purpose.
 | `span_covariance` | Mutable views and aliases reject covariant arrays and readonly views can read them | alloc=10 dead=10 freed=10 **live=0** | `array covariance PASS` |
 | `reflection` | Runtime type identity, base types, emitted field and method metadata, generic specialisation, covariance, boxing and null handling | alloc=88 dead=88 freed=88 **live=0** | `reflection PASS` |
 | `dynamic` | Dynamic calls across unrelated classes, virtual dispatch through a base member, fields and properties, overloads and widening, dynamic arguments, class and struct conversions, type tests, accessibility, `RuntimeBinderException`, closures and `?.` | alloc=87 dead=87 freed=87 **live=0** | `dynamic PASS` |
+| `unsafe_pointers` | Stack addresses, fixed fields and elements, finalisation during exception unwinding, bounded pointer offsets and array ownership after reassignment | alloc=8 dead=8 freed=8 **live=0** | `unsafe pointers PASS` |
+| `unsafe_pointer_bounds` | A fixed address of an inline field checks its enclosing array index with `--no-bounds` | alloc=4 dead=4 freed=4 **live=0** | `pointer bounds PASS` |
 
 The two new generic samples were also built and run with the normal .NET 8
 compiler, producing the same stdout. The generic identity example in the
@@ -338,11 +340,16 @@ its exception, discards detached work and exits with code 70. Its accounting is
 `alloc=11 dead=11 freed=11 live=0`. `negative/async_struct` checks `ARC3001`
 for async methods in structs.
 
+The `pointer_*` cases require `ARC3001` for pointer escapes, casts, offsets
+from field addresses, pointer stack allocation, unassigned stack targets,
+string pinning, passing a dereference by reference, copying and capturing
+pointers, pointer fields and function pointers.
+
 ## Analyser unit tests
 
 `analyzers/ArcSharp.Analyzers.Tests` is an xUnit project that compiles snippets
-in memory with Microsoft.CodeAnalysis and runs the analyser. It has 119 cases.
-They cover unsupported constructs that must report `ARC3001`, supported
+in memory with Microsoft.CodeAnalysis and runs the analyser. The tests cover
+accepted and rejected pointer forms, unsupported constructs that report `ARC3001`, and supported
 programs that must stay clean (including query expressions and anonymous
 types), cycle checks for `ARC3100` (mutual and self references, arrays,
 statics, struct bridges, and weak references that break the cycle), and checks

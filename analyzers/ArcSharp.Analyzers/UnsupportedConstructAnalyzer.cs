@@ -38,6 +38,8 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
         context.RegisterOperationAction(AnalyzeBoxingConversion, OperationKind.Conversion);
         context.RegisterOperationAction(AnalyzeTypeOf, OperationKind.TypeOf);
         context.RegisterSyntaxNodeAction(AnalyzeLocalDeclaration, SyntaxKind.LocalDeclarationStatement);
+        context.RegisterSyntaxNodeAction(AnalyzePointer, SyntaxKind.PointerType, SyntaxKind.VariableDeclarator,
+            SyntaxKind.IdentifierName, SyntaxKind.AddressOfExpression);
         context.RegisterSyntaxNodeAction(AnalyzeProperty, SyntaxKind.PropertyDeclaration, SyntaxKind.IndexerDeclaration);
         context.RegisterSyntaxNodeAction(AnalyzeArrayType, SyntaxKind.ArrayType);
         context.RegisterSyntaxNodeAction(AnalyzeObjectCreation, SyntaxKind.ObjectCreationExpression);
@@ -58,8 +60,6 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
         SyntaxKind.ThrowExpression,
         SyntaxKind.CatchFilterClause,
         SyntaxKind.LockStatement,
-        SyntaxKind.UnsafeStatement,
-        SyntaxKind.FixedStatement,
         SyntaxKind.StackAllocArrayCreationExpression,
         SyntaxKind.ImplicitStackAllocArrayCreationExpression,
         SyntaxKind.AnonymousMethodExpression,
@@ -69,7 +69,6 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
         SyntaxKind.ImplicitObjectCreationExpression,
         SyntaxKind.RefExpression,
         SyntaxKind.RefType,
-        SyntaxKind.PointerType,
         SyntaxKind.FunctionPointerType,
         SyntaxKind.TupleExpression,
         SyntaxKind.TupleType,
@@ -142,6 +141,28 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
         {
             context.ReportDiagnostic(Diagnostic.Create(Descriptors.UnsupportedConstruct, declaration.GetLocation(),
                 "only non-virtual field-like events on classes are supported"));
+        }
+    }
+
+    private static void AnalyzePointer(SyntaxNodeAnalysisContext context)
+    {
+        var model = context.SemanticModel;
+        var unsupported = context.Node switch
+        {
+            PointerTypeSyntax type => type.Parent is not VariableDeclarationSyntax { Parent: LocalDeclarationStatementSyntax or FixedStatementSyntax },
+            VariableDeclaratorSyntax variable => model.GetDeclaredSymbol(variable) is ILocalSymbol { Type: IPointerTypeSymbol }
+                && PointerShape.Source(variable, model) == null,
+            IdentifierNameSyntax identifier => model.GetSymbolInfo(identifier).Symbol is ILocalSymbol { Type: IPointerTypeSymbol } local
+                && !PointerShape.IsSupportedUse(identifier, local, model),
+            PrefixUnaryExpressionSyntax address => address.Parent is not EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax variable }
+                || PointerShape.Source(variable, model) == null,
+            _ => false
+        };
+
+        if (unsupported)
+        {
+            context.ReportDiagnostic(Diagnostic.Create(Descriptors.UnsupportedConstruct, context.Node.GetLocation(),
+                "this pointer use requires an unsupported address or escapes its proved scope"));
         }
     }
 
@@ -348,8 +369,6 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
         SyntaxKind.ThrowExpression => "throw expressions are not supported: use a 'throw' statement",
         SyntaxKind.CatchFilterClause => "exception filters are not supported",
         SyntaxKind.LockStatement => "'lock' is not supported: there are no threads",
-        SyntaxKind.UnsafeStatement => "'unsafe' is not supported",
-        SyntaxKind.FixedStatement => "'fixed' is not supported",
         SyntaxKind.StackAllocArrayCreationExpression or SyntaxKind.ImplicitStackAllocArrayCreationExpression =>
             "'stackalloc' is not supported",
         SyntaxKind.AnonymousMethodExpression => "anonymous methods are not supported",
@@ -363,7 +382,6 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
             "this ref expression requires an unsupported managed address",
         SyntaxKind.RefType =>
             "this ref expression requires an unsupported managed address",
-        SyntaxKind.PointerType => "pointers are not supported",
         SyntaxKind.FunctionPointerType => "function pointers are not supported",
         SyntaxKind.TupleExpression or SyntaxKind.TupleType => "tuples are not supported",
         SyntaxKind.GlobalStatement => "top-level statements are not supported: declare a class with 'static void Main()'",

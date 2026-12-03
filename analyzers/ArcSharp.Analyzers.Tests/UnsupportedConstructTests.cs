@@ -253,6 +253,21 @@ public sealed class UnsupportedConstructTests
     }
 
     [Theory]
+    [InlineData("int value = 1; int* p = &value; *p += 1;", false)]
+    [InlineData("int[] values = new int[2]; fixed (int* p = values) { *(p + 1) = 2; }", false)]
+    [InlineData("int value = 1; int* p = &value; _ = (long)p;", true)]
+    [InlineData("int value = 1; int* p = &value; _ = p[1];", true)]
+    [InlineData("int value; int* p = &value; _ = *p;", true)]
+    [InlineData("int* p = stackalloc int[1];", true)]
+    [InlineData("fixed (char* p = \"hello\") { _ = *p; }", true)]
+    public async Task ReportsArc3001OnlyForUnsupportedPointerUses(string body, bool unsupported)
+    {
+        var source = $"class C {{ static void M() {{ unsafe {{ {body} }} }} }}";
+        var diagnostics = await AnalyzerTestHost.AnalyzeAsync(new UnsupportedConstructAnalyzer(), source);
+        Ensure.Must(diagnostics.Any(d => d.Id == DiagnosticCatalog.UnsupportedConstructId)).Be(unsupported);
+    }
+
+    [Theory]
     [MemberData(nameof(UnsupportedSources))]
     public async Task Reports_arc3001_for_unsupported_construct(string name, string source)
     {

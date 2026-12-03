@@ -80,7 +80,7 @@ and threads are not targets.
 | `WeakReference<T>` | Full | Supported, including as a field, a local, and a generic argument. | [Shipped](#where-we-are) | The native weak reference. It does not keep the target alive. |
 | Reflection | Limited | [Implemented](features/reflection.md). | [M11](#m11--limited-surfaces) | Metadata for type names, bases, fields, and methods. |
 | `dynamic` | Limited | [Implemented](features/dynamic.md). | [M11](#m11--limited-surfaces) | Accepted only when the call binds to a member this compiler can already lower. The CLR runtime binder is not a target. |
-| `unsafe` / pointers | Limited | Rejected. | [M11](#m11--limited-surfaces) | A pointer into an ARC object must not outlive the lifetime the compiler has proved for that object. Pointer arithmetic does not bypass a retain, a release, or a finaliser. |
+| `unsafe` / pointers | Limited | [Implemented](features/unsafe-pointers.md). | [M11](#m11--limited-surfaces) | A pointer into an ARC object must not outlive the lifetime the compiler has proved for that object. Pointer arithmetic does not bypass a retain, a release, or a finaliser. |
 
 ---
 
@@ -156,6 +156,9 @@ results are in [Verification](verification.md).
   compile time to the members of the program's classes. A receiver that no
   class matches raises `RuntimeBinderException`, and every other use is
   rejected.
+- M11 step 3, [scoped pointers and `fixed`](features/unsafe-pointers.md),
+  pins heap owners for the duration of a `fixed` body and bounds array pointer offsets.
+  See the [M11 benchmark medians](features/gc-comparison.md#m11-medians-3-december-2026).
 - M9 async methods and tasks. ARC-managed state machines suspend and resume on
   one thread, carry exceptions across `await`, and await resource disposal on
   scope exit. See [Async methods and tasks](features/async.md).
@@ -603,9 +606,9 @@ return. Must-fail samples show each escape Roslyn or the lifetime pass rejects.
 2. **Complete.** [Limited `dynamic`](features/dynamic.md) is accepted when the
    call binds to a member of a program class that this compiler can already
    lower. Every other use is rejected.
-3. `unsafe` code, pointers, and `fixed`. A pointer into an ARC object is pinned
-   by a retain for the pointer's proved scope. Pointer arithmetic cannot skip a
-   retain, a release, or a finaliser.
+3. **Complete.** [Scoped pointers and `fixed`](features/unsafe-pointers.md)
+   support stack addresses, pinned field and array addresses, and bounded
+   offsets into pinned arrays.
 
 **Done when.** Each surface has samples, and every unsupported use has a
 must-fail sample.

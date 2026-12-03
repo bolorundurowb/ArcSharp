@@ -489,14 +489,21 @@ is released afterwards. A local, a by-value parameter, a static field, and a
 `ref` parameter borrowed from the caller need no extra retain, because that
 storage already outlives the call.
 
-A managed reference that would outlive the call is rejected. Ref locals and
-ref returns are [`ARC3001`](diagnostics.md#arc3001). An `in`
-parameter is read-only, including the fields of an inline struct. Assigning
-that storage, passing it as `ref` or `out`, or calling an instance method on
-an `in` struct is also `ARC2015`. A reference loaded from that struct is a
-different object and may still be written. Heap-backed spans, and any other
-escaping interior reference, stay rejected until a proof can cover a lifetime
-longer than one call. Stack confinement alone does not keep heap storage alive.
+Ref locals, ref returns and ref fields carry the heap owner for the lifetime
+Roslyn allows. Heap-backed spans also carry a strong owner. See
+[Managed references](features/array-ref-locals.md) and
+[Spans and stack allocation](features/array-spans.md).
+An `in` parameter is read-only, including the fields of an inline struct.
+Assigning that storage, passing it as `ref` or `out`, or calling an instance
+method on an `in` struct reports `ARC2015`.
+
+## Scoped pointers
+
+A `fixed` statement holds a strong reference to any heap owner it pins.
+When control leaves the fixed body, cleanup releases the pin. This can
+trigger a finaliser on normal exit, return, loop exit or exception unwinding.
+A pointer offset into a fixed array is checked against the captured array
+before each access. See [Scoped pointers and `fixed`](features/unsafe-pointers.md).
 
 ## Planned safety work
 

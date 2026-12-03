@@ -68,11 +68,13 @@ try {
             [string]   $Accounting,
             [string]   $Want,
             [string[]] $Sources,
-            [int]      $ExpectedExitCode = 0
+            [int]      $ExpectedExitCode = 0,
+            [switch]   $NoBounds
         )
         $srcs = @($Sources | ForEach-Object { Join-Path $root "samples/$_.cs" })
         $outBase = Join-Path $build "out/$Name"
         $a = @() + $srcs + @("-o", $outBase, "--target", "windows", "--clang", $Clang, "--runtime", $runtime, "--run")
+        if ($NoBounds) { $a += "--no-bounds" }
         $run = Invoke-Captured -Arguments (@($dll) + $a) -Environment @{ ARC_CHECK = "1" }
         $out = $run.Out
         $err = $run.Err
@@ -373,6 +375,8 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Invoke-Sample span_covariance "alloc=10 dead=10 freed=10 live=0" "array covariance PASS" @("span_covariance")
     Invoke-Sample reflection "alloc=88 dead=88 freed=88 live=0" "reflection PASS" @("reflection")
     Invoke-Sample dynamic "alloc=87 dead=87 freed=87 live=0" "dynamic PASS" @("dynamic")
+    Invoke-Sample unsafe_pointers "alloc=8 dead=8 freed=8 live=0" "unsafe pointers PASS" @("unsafe_pointers")
+    Invoke-Sample unsafe_pointer_bounds "alloc=4 dead=4 freed=4 live=0" "pointer bounds PASS" @("unsafe_pointer_bounds") -NoBounds
 
     Write-Host "--- leak detector (ARC_LEAKS=1) ---"
     Invoke-LeakCheck leaks 6 "leaks reported" @("leaks") @(
@@ -404,6 +408,17 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     ) @("type=Link .*root=unreachable", "type=Ring .*root=static")
 
     Write-Host "--- unsupported constructs must be rejected (ARC3001 / CS / ARC2011 / ARC2012 / ARC2013 / ARC2015 / ARC2016) ---"
+    Invoke-MustFail pointer_escape "ARC3001" @("pointer_escape")
+    Invoke-MustFail pointer_cast "ARC3001" @("pointer_cast")
+    Invoke-MustFail pointer_field_offset "ARC3001" @("pointer_field_offset")
+    Invoke-MustFail pointer_stackalloc "ARC3001" @("pointer_stackalloc")
+    Invoke-MustFail pointer_unassigned "ARC3001" @("pointer_unassigned")
+    Invoke-MustFail pointer_string "ARC3001" @("pointer_string")
+    Invoke-MustFail pointer_byref "ARC3001" @("pointer_byref")
+    Invoke-MustFail pointer_copy "ARC3001" @("pointer_copy")
+    Invoke-MustFail pointer_capture "ARC3001" @("pointer_capture")
+    Invoke-MustFail pointer_storage "ARC3001" @("pointer_storage")
+    Invoke-MustFail pointer_function "ARC3001" @("pointer_function")
     Invoke-MustFail do_while_condition "CS0029" @("do_while_condition")
     Invoke-MustFail break           "CS0139" @("break")
     Invoke-MustFail exception_filter "ARC3001" @("exception_filter")

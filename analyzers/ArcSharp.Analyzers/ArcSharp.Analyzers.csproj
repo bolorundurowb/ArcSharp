@@ -18,6 +18,7 @@
   <ItemGroup>
     <ProjectReference Include="../ArcSharp.Diagnostics/ArcSharp.Diagnostics.csproj" />
     <Compile Include="../../src/Frontend/AsyncAwaitShape.cs" Link="AsyncAwaitShape.cs" />
+    <Compile Include="../../src/Frontend/PointerShape.cs" Link="PointerShape.cs" />
   </ItemGroup>
 
   <ItemGroup>
