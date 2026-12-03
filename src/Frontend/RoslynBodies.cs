@@ -885,6 +885,7 @@ sealed partial class RoslynLowering
             LowerStackAllocation(operation),
         IAwaitOperation awaited => LowerAwait(awaited),
         ILiteralOperation literal => LowerLiteral(literal),
+        ITypeOfOperation typeOf => LowerTypeOf(typeOf),
         ILocalReferenceOperation { Local.HasConstantValue: true } local =>
             LowerConstant(local.Local.ConstantValue, local.Type, local.Syntax),
         ILocalReferenceOperation local => LocalRef(local.Local),
@@ -1161,6 +1162,11 @@ sealed partial class RoslynLowering
     private BoundExpr LowerProperty(IPropertyReferenceOperation operation)
     {
         var property = operation.Property;
+        if (LowerReflectionProperty(operation) is { } reflection)
+        {
+            return reflection;
+        }
+
         if (property.IsStatic && property.Name == "NewLine" && property.ContainingType.ToDisplayString() == "System.Environment")
         {
             return StringOperation(StringOp.NewLine, _string, null, []);
@@ -1210,6 +1216,11 @@ sealed partial class RoslynLowering
     private BoundExpr LowerInvocation(IInvocationOperation call)
     {
         var target = call.TargetMethod;
+        if (LowerReflectionCall(call) is { } reflection)
+        {
+            return reflection;
+        }
+
         if (target.Name == "RequireExactArrayType" && call.Syntax.SyntaxTree.FilePath == "corelib/Memory.cs"
             && target.DeclaringSyntaxReferences.FirstOrDefault()?.SyntaxTree.FilePath == "corelib/Memory.cs")
         {
@@ -1552,6 +1563,7 @@ sealed partial class RoslynLowering
         }
 
         MethodSymbol? ctor = null;
+        _usesObjectAllocation |= type == _object;
         if (creation.Constructor != null
             && (!creation.Constructor.IsImplicitlyDeclared || type.Kind == BoundKind.Class)
             && creation.Constructor.ContainingType.SpecialType != SpecialType.System_Object)

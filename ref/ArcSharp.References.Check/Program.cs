@@ -58,6 +58,21 @@ return 0;
 
 static SurfaceCase[] Cases() =>
 [
+    new("limited reflection", """
+        using System;
+        using System.Reflection;
+
+        class P
+        {
+            static string Read(object value)
+            {
+                Type type = value.GetType();
+                FieldInfo field = type.GetFields()[0];
+                MethodInfo method = typeof(P).GetMethods()[0];
+                return type.BaseType.Name + field.FieldType.Name + method.ReturnType.Name;
+            }
+        }
+        """),
     new("core library exceptions", """
         class P
         {

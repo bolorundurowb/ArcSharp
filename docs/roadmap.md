@@ -78,7 +78,7 @@ and threads are not targets.
 | `IDisposable` / `using` | Full | `using` runs `Dispose()` on normal completion, on `return`, and while an exception unwinds, then releases the resource. | [Shipped](#where-we-are) | Disposal stays an explicit call. A finaliser does not call `Dispose()`. |
 | `Span<T>` / `ref` struct | Full | A `ref` that would outlive the call is rejected. | [M10](#m10--spans-and-ref-structs) | Roslyn's escape rules stay. Stack storage does not, by itself, keep a heap object alive. |
 | `WeakReference<T>` | Full | Supported, including as a field, a local, and a generic argument. | [Shipped](#where-we-are) | The native weak reference. It does not keep the target alive. |
-| Reflection | Limited | Not implemented. | [M11](#m11--limited-surfaces) | Metadata the compiler has already emitted: type names, bases, fields, and methods. Not a runtime that loads or invokes arbitrary framework code. |
+| Reflection | Limited | [Implemented](features/reflection.md). | [M11](#m11--limited-surfaces) | Metadata for type names, bases, fields, and methods. |
 | `dynamic` | Limited | Rejected. | [M11](#m11--limited-surfaces) | Accepted only when the call binds to a member this compiler can already lower. The CLR runtime binder is not a target. |
 | `unsafe` / pointers | Limited | Rejected. | [M11](#m11--limited-surfaces) | A pointer into an ARC object must not outlive the lifetime the compiler has proved for that object. Pointer arithmetic does not bypass a retain, a release, or a finaliser. |
 
@@ -150,6 +150,8 @@ results are in [Verification](verification.md).
   returns and ref fields. See [Spans and stack allocation](features/array-spans.md),
   [Managed references](features/array-ref-locals.md), and the
   [M10 benchmark medians](features/gc-comparison.md#m10-medians-3-december-2026).
+- M11 step 1, [limited reflection](features/reflection.md), exposes type
+  identity, base types and public field and method metadata.
 - M9 async methods and tasks. ARC-managed state machines suspend and resume on
   one thread, carry exceptions across `await`, and await resource disposal on
   scope exit. See [Async methods and tasks](features/async.md).
@@ -592,8 +594,8 @@ return. Must-fail samples show each escape Roslyn or the lifetime pass rejects.
 
 **Steps.**
 
-1. Reflection: `typeof`, `GetType()`, and a `Type` with its name, base, fields,
-   and methods, from metadata the compiler already emits.
+1. **Complete.** [Limited reflection](features/reflection.md) supports
+   `typeof`, `GetType()`, and type, field and method metadata.
 2. `dynamic`, accepted only when the call binds to a member this compiler can
    already lower. Every other use is rejected.
 3. `unsafe` code, pointers, and `fixed`. A pointer into an ARC object is pinned

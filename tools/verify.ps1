@@ -371,6 +371,7 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Invoke-Sample array_span_scope "alloc=4 dead=4 freed=4 live=0" "array span scope PASS" @("array_span_scope")
     Invoke-Sample managed_references "alloc=3 dead=3 freed=3 live=0" "managed references PASS" @("managed_references")
     Invoke-Sample span_covariance "alloc=10 dead=10 freed=10 live=0" "array covariance PASS" @("span_covariance")
+    Invoke-Sample reflection "alloc=88 dead=88 freed=88 live=0" "reflection PASS" @("reflection")
 
     Write-Host "--- leak detector (ARC_LEAKS=1) ---"
     Invoke-LeakCheck leaks 6 "leaks reported" @("leaks") @(
@@ -466,6 +467,8 @@ Invoke-MustFail lambda_ref_parameter "ARC3001" @("lambda_ref_parameter")
     Invoke-MustFail ref_struct_heap_field "CS8345" @("ref_struct_heap_field")
     Invoke-MustFail ref_struct_scoped_return "CS8352" @("ref_struct_scoped_return")
     Invoke-MustFail span_scoped_return "CS8352" @("span_scoped_return")
+    Invoke-MustFail reflection_open_generic "ARC3001" @("reflection_open_generic")
+    Invoke-MustFail reflection_lookup "CS1501" @("reflection_lookup")
     Invoke-MustFail ref_struct_ref_field "CS8374" @("ref_struct_ref_field")
     Invoke-MustFail ref_owner       "ARC2015" @("ref_owner")
     Invoke-MustFail finaliser_resurrect "ARC2016" @("finaliser_resurrect")

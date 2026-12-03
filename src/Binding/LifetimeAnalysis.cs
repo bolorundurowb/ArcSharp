@@ -320,6 +320,7 @@ public sealed class LifetimeAnalysis
         BoundStringOp text => [text.Receiver, .. text.Arguments],
         BoundConsoleCall call => [call.Argument],
         BoundArrayExactTypeCheck check => [check.Array],
+        BoundReflection reflection => [reflection.Receiver],
         BoundGcCall call => [call.Argument],
         BoundLiteral or BoundLocal or BoundTakeLocal or BoundParam or BoundThis or BoundFunctionAddress => [],
         _ => throw new InvalidOperationException($"Missing lifetime traversal for {node.GetType().Name}")

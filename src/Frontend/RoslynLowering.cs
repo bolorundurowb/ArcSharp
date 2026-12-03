@@ -73,10 +73,10 @@ sealed partial class RoslynLowering
         _uint = Prim("uint");
         _ulong = Prim("ulong");
         _void = new TypeSymbol { Name = "void", Kind = BoundKind.Void };
-        _string = new TypeSymbol { Name = "string", Kind = BoundKind.String };
+        _string = new TypeSymbol { Name = "string", ReflectionName = "String", Kind = BoundKind.String };
         _null = new TypeSymbol { Name = "<null>", Kind = BoundKind.Class };
         _error = new TypeSymbol { Name = "<error>", Kind = BoundKind.Error };
-        _object = new TypeSymbol { Name = "object", Kind = BoundKind.Class, HeapSize = 24, LayoutDone = true };
+        _object = new TypeSymbol { Name = "object", ReflectionName = "Object", Kind = BoundKind.Class, HeapSize = 24, LayoutDone = true };
         _disposable = new TypeSymbol { Name = "IDisposable", Kind = BoundKind.Interface };
         var dispose = compilation.GetTypeByMetadataName("System.IDisposable")
             ?.GetMembers("Dispose").OfType<IMethodSymbol>().FirstOrDefault();
@@ -87,7 +87,8 @@ sealed partial class RoslynLowering
                 Name = "Dispose",
                 Owner = _disposable,
                 ReturnType = _void,
-                IsAbstract = true
+                IsAbstract = true,
+                IsPublic = true
             };
             _disposable.Methods.Add(method);
             _methods[new MemberKey(dispose, _disposable)] = method;
@@ -164,6 +165,20 @@ sealed partial class RoslynLowering
         program.Types.AddRange(_structBoxes.Values.Select(field => field.Owner));
         program.Types.AddRange(_nullableTypes.Values);
         program.Types.AddRange(_lambdaTypes);
+        if (_usesReflection)
+        {
+            _fieldInfo.BaseType = _memberInfo;
+            _methodInfo.BaseType = _memberInfo;
+            _reflectionBases["Enum"].BaseType = _reflectionBases["ValueType"];
+            _reflectionBases["MulticastDelegate"].BaseType = _reflectionBases["Delegate"];
+            program.Reflection = new ReflectionTypes(_reflectionType, _fieldInfo, _methodInfo, _string, _object, _reflectionBases);
+            program.Types.AddRange([_reflectionType, _memberInfo, _fieldInfo, _methodInfo]);
+        }
+
+        if (_usesReflection || _usesObjectAllocation)
+        {
+            program.Types.Add(_object);
+        }
         if (_decimal != null)
         {
             program.Types.Add(_decimal);
@@ -259,6 +274,7 @@ sealed partial class RoslynLowering
         var primitive = Primitive(named);
         if (primitive != null)
         {
+            primitive.ReflectionName = named.MetadataName;
             return primitive;
         }
 
@@ -269,7 +285,9 @@ sealed partial class RoslynLowering
 
         if (named.SpecialType == SpecialType.System_Decimal)
         {
-            return GetDecimalType();
+            var decimalType = GetDecimalType();
+            decimalType.ReflectionName = named.MetadataName;
+            return decimalType;
         }
 
         if (named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
@@ -284,7 +302,7 @@ sealed partial class RoslynLowering
             var key = "WeakReference<" + argument.Name + ">";
             if (!_weakRefs.TryGetValue(key, out var weak))
             {
-                weak = new TypeSymbol { Name = key, Kind = BoundKind.WeakRef, ElementType = argument };
+                weak = new TypeSymbol { Name = key, Kind = BoundKind.WeakRef, ElementType = argument, ReflectionName = named.MetadataName };
                 _weakRefs[key] = weak;
             }
 
@@ -299,6 +317,12 @@ sealed partial class RoslynLowering
         if (named.SpecialType == SpecialType.System_Object)
         {
             return _object;
+        }
+
+        if (ReflectionLibraryType(named) is { } reflectionType)
+        {
+            _usesReflection = true;
+            return reflectionType;
         }
 
         // Roslyn recognises these interfaces by their core assembly identity.
@@ -422,6 +446,7 @@ sealed partial class RoslynLowering
         {
             // Roslyn gives an anonymous type an empty name.
             Name = symbol.IsAnonymousType ? "$anonymous$" + _anonymousCount++ : QualifiedTypeName(symbol),
+            ReflectionName = symbol.MetadataName,
             Kind = kind,
             IsAbstract = symbol.IsAbstract,
             DeclarationLine = line,
@@ -634,6 +659,7 @@ sealed partial class RoslynLowering
             Type = mapped,
             Owner = owner,
             IsStatic = field.IsStatic,
+            IsPublic = field.DeclaredAccessibility == Accessibility.Public,
             IsManagedReference = field.RefKind != Microsoft.CodeAnalysis.RefKind.None,
             IsReadOnlyManagedReference = field.RefKind == Microsoft.CodeAnalysis.RefKind.RefReadOnly
         };
@@ -823,6 +849,7 @@ sealed partial class RoslynLowering
                 MethodKind.Conversion => method.Name + "$" + returnType.Name,
                 _ => method.Name
             },
+            ReflectionName = method.MetadataName,
             Owner = owner,
             ReturnType = returnType,
             IsPublic = method.DeclaredAccessibility == Accessibility.Public,
@@ -882,6 +909,7 @@ sealed partial class RoslynLowering
         var box = new TypeSymbol
         {
             Name = valueType.Name + ".$box",
+            BoxedType = valueType,
             Kind = BoundKind.Class,
             HeapSize = 24 + valueType.HeapSize,
             LayoutDone = true,
@@ -1396,8 +1424,10 @@ sealed partial class RoslynLowering
             // A closed generic method must not share an LLVM name with a
             // non-generic overload of the same parameter types.
             Name = SpecialisedName(definition.ToDisplayString(), arguments),
+            ReflectionName = definition.MetadataName,
             Owner = owner,
             ReturnType = MapType(definition.ReturnType, location),
+            IsPublic = definition.DeclaredAccessibility == Accessibility.Public,
             IsStatic = definition.IsStatic,
             IsAbstract = definition.IsAbstract,
             ReturnsManagedReference = CanReturnManagedReference(definition),

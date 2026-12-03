@@ -18,6 +18,8 @@ namespace System
         {
         }
 
+        public Type GetType() => null;
+
         // Roslyn lowers string concatenation of a non-string through this
         // method. A direct call is not a supported library feature.
         public virtual string ToString()

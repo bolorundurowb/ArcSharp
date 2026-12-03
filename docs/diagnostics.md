@@ -135,6 +135,11 @@ drift apart. The analyser is optional: the compiler reports every rule itself.
 **Error. Construct is not supported by ArcSharp.** ArcSharp recognised a
 C# construct it cannot lower. The message names the construct.
 
+The compiler and analyser report
+`typeof on an open generic type is not supported` for expressions such as
+`typeof(List<>)`. A closed type such as `typeof(List<int>)` has emitted
+metadata. See [Limited reflection](features/reflection.md).
+
 The rule covers generic interface methods on structs, generic `static abstract` methods, exception filters
 (`catch ... when`), throw expressions, `lock`, `foreach`, `switch`, `break`, `continue`, `do`/`while`, `goto`,
 async lambdas, anonymous methods, unsupported event declarations, `async`/`await`, an iterator in a struct, `yield` in a local function, pattern matching,

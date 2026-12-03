@@ -254,9 +254,9 @@ the symbols, and the runtime.
 | `WeakReference<T>` | One weak slot at 24 |
 | Delegate | One handler node: target at 24, function address at 32, next node at 40. A multicast delegate is an immutable list of nodes |
 
-`TypeInfo` has eleven fields: name, instance size, deinit, vtable, vtable
-length, itable, itable length, base, strong-slot metadata, slot count, and
-finaliser chain (a function pointer, or null).
+`TypeInfo` has twelve fields: name, instance size, deinit, vtable, vtable
+length, itable, itable length, base, strong-slot metadata, slot count,
+finaliser chain (a function pointer, or null), and optional reflection metadata.
 The slot record (`ArcSlot`) is a strong reference or an inline struct. It is
 declared in two places that must match: the `%TypeInfo` and `%ArcSlot` types
 emitted at the top of every module in `Emitter.Emit`, and `struct TypeInfo`
@@ -480,7 +480,8 @@ The [compatibility target](docs/roadmap.md#compatibility-target) is the language
   `corelib/Linq`,
   the tasks and asynchronous disposal APIs in `corelib/Tasks.cs` and
   `corelib/AsyncDisposable.cs`, `decimal` arithmetic and conversions (no parsing, rounding methods or format
-  strings), the exception types in `corelib`, and the `GC` calls
+  strings), [limited reflection](docs/features/reflection.md), the exception
+  types in `corelib`, and the `GC` calls
   `SuppressFinalize`, `Collect` and `WaitForPendingFinalizers`
 - Threads, which the non-atomic refcounts do not support
 

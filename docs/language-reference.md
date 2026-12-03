@@ -618,7 +618,7 @@ Comments use `//` and `/* ... */`.
 ## Built-in library
 
 ArcSharp provides a small library for console output, strings, weak references,
-collections, LINQ, tasks and exceptions.
+collections, LINQ, tasks, reflection and exceptions.
 
 | Member | Notes |
 |---|---|
@@ -636,6 +636,7 @@ collections, LINQ, tasks and exceptions.
 | `List<T>`, `Dictionary<TKey, TValue>`, `HashSet<T>`, `Queue<T>`, `Stack<T>` | Count, indexers, generic enumeration and the other members listed in [Collections](features/collections.md) |
 | `Task.CompletedTask`, `Task.FromResult(value)`, `Task.Yield()` | Completed tasks and cooperative suspension |
 | `Task`, `Task<T>`, `ValueTask`, `IAsyncDisposable` | See [Async methods and tasks](features/async.md) |
+| `typeof(T)`, `object.GetType()`, `Type.Name`, `Type.BaseType`, `Type.GetFields()`, `Type.GetMethods()` | Inspect metadata for supported types and their emitted public members. See [Limited reflection](features/reflection.md). |
 
 The reference assembly provides these types under their standard `System`
 names. General-purpose file and network APIs are outside the currently
@@ -657,7 +658,7 @@ items that target marks as full and items it marks as limited.
 - `Cast`, `OfType`, the LINQ overloads that take an `IEqualityComparer<T>`, `IQueryable` and PLINQ. See [LINQ and anonymous types](features/linq.md#limits).
 - Threads and anything else that shares objects between threads. Reference
   counts are not atomic.
-- Reflection, `dynamic`, attributes, `unsafe` code, and pointers.
+- Reflection APIs outside [the supported metadata surface](features/reflection.md), `dynamic`, attributes, `unsafe` code, and pointers.
 - The struct restrictions listed under [Structs](#structs).
 - By-reference `foreach`.
 - `stackalloc` converted to a pointer. See [Spans and stack allocation](features/array-spans.md) for the span forms.
@@ -665,8 +666,8 @@ items that target marks as full and items it marks as limited.
 Unsupported constructs are reported as `ARC3001` by the compiler, with a
 message that names the construct. The same rule is available in an ordinary
 `dotnet build` through the Roslyn analyser in `analyzers/ArcSharp.Analyzers`.
-A construct that is still reported as an ordinary parse or name error is a
-bug; see [Diagnostics](diagnostics.md).
+Roslyn reports a C# binding diagnostic for APIs absent from the reference
+assembly. See [Diagnostics](diagnostics.md).
 
 ## Differences from .NET
 

@@ -88,6 +88,19 @@ public sealed class BoundArrayExactTypeCheck : BoundExpr
     public required TypeSymbol ElementType;
 }
 
+public enum ReflectionOp
+{
+    TypeOf, GetType, TypeName, BaseType, Fields, Methods,
+    MemberName, DeclaringType, MemberType, IsStatic
+}
+
+public sealed class BoundReflection : BoundExpr
+{
+    public required ReflectionOp Operation;
+    public BoundExpr? Receiver;
+    public TypeSymbol? ReflectedType;
+}
+
 public sealed class BoundNewArray : BoundExpr
 {
     public string Site = "";
@@ -519,6 +532,7 @@ public sealed class BoundMethodBody
 
 public sealed class BoundProgram
 {
+    public ReflectionTypes? Reflection;
     public List<TypeSymbol> Types = [];
     public List<BoundMethodBody> MethodBodies = [];
     public int InterfaceSelectorCount;
@@ -526,3 +540,6 @@ public sealed class BoundProgram
     public MethodSymbol? ClearAsyncScheduler;
     public List<Diagnostic> Diagnostics = [];
 }
+
+public sealed record ReflectionTypes(TypeSymbol Type, TypeSymbol Field, TypeSymbol Method,
+    TypeSymbol String, TypeSymbol Object, IReadOnlyDictionary<string, TypeSymbol> FrameworkBases);

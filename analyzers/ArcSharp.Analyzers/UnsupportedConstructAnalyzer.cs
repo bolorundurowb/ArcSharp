@@ -36,6 +36,7 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
             SyntaxKind.CasePatternSwitchLabel, SyntaxKind.SwitchExpressionArm);
         context.RegisterOperationAction(AnalyzeIncrement, OperationKind.Increment, OperationKind.Decrement);
         context.RegisterOperationAction(AnalyzeBoxingConversion, OperationKind.Conversion);
+        context.RegisterOperationAction(AnalyzeTypeOf, OperationKind.TypeOf);
         context.RegisterSyntaxNodeAction(AnalyzeLocalDeclaration, SyntaxKind.LocalDeclarationStatement);
         context.RegisterSyntaxNodeAction(AnalyzeProperty, SyntaxKind.PropertyDeclaration, SyntaxKind.IndexerDeclaration);
         context.RegisterSyntaxNodeAction(AnalyzeArrayType, SyntaxKind.ArrayType);
@@ -120,6 +121,15 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
         {
             context.ReportDiagnostic(Diagnostic.Create(Descriptors.UnsupportedConstruct, context.Node.GetLocation(),
                 "an iterator in a struct is not supported"));
+        }
+    }
+
+    private static void AnalyzeTypeOf(OperationAnalysisContext context)
+    {
+        if (context.Operation is ITypeOfOperation { TypeOperand: INamedTypeSymbol { IsUnboundGenericType: true } })
+        {
+            context.ReportDiagnostic(Diagnostic.Create(Descriptors.UnsupportedConstruct, context.Operation.Syntax.GetLocation(),
+                "typeof on an open generic type is not supported"));
         }
     }
 

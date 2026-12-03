@@ -549,6 +549,7 @@ public static class DefiniteAssignment
 
                     break;
                 case BoundArrayExactTypeCheck check: VisitExpr(check.Array, assigned); break;
+                case BoundReflection { Receiver: { } receiver }: VisitExpr(receiver, assigned); break;
                 case BoundConsoleCall cc: if (cc.Argument != null) { VisitExpr(cc.Argument, assigned); } break;
                 case BoundGcCall gc: if (gc.Argument != null) { VisitExpr(gc.Argument, assigned); } break;
                 case BoundWeakRefNew wn: VisitExpr(wn.Target, assigned); break;
