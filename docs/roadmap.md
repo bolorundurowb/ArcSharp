@@ -79,7 +79,7 @@ and threads are not targets.
 | `Span<T>` / `ref` struct | Full | A `ref` that would outlive the call is rejected. | [M10](#m10--spans-and-ref-structs) | Roslyn's escape rules stay. Stack storage does not, by itself, keep a heap object alive. |
 | `WeakReference<T>` | Full | Supported, including as a field, a local, and a generic argument. | [Shipped](#where-we-are) | The native weak reference. It does not keep the target alive. |
 | Reflection | Limited | [Implemented](features/reflection.md). | [M11](#m11--limited-surfaces) | Metadata for type names, bases, fields, and methods. |
-| `dynamic` | Limited | Rejected. | [M11](#m11--limited-surfaces) | Accepted only when the call binds to a member this compiler can already lower. The CLR runtime binder is not a target. |
+| `dynamic` | Limited | [Implemented](features/dynamic.md). | [M11](#m11--limited-surfaces) | Accepted only when the call binds to a member this compiler can already lower. The CLR runtime binder is not a target. |
 | `unsafe` / pointers | Limited | Rejected. | [M11](#m11--limited-surfaces) | A pointer into an ARC object must not outlive the lifetime the compiler has proved for that object. Pointer arithmetic does not bypass a retain, a release, or a finaliser. |
 
 ---
@@ -152,6 +152,10 @@ results are in [Verification](verification.md).
   [M10 benchmark medians](features/gc-comparison.md#m10-medians-3-december-2026).
 - M11 step 1, [limited reflection](features/reflection.md), exposes type
   identity, base types and public field and method metadata.
+- M11 step 2, [limited `dynamic`](features/dynamic.md), binds a dynamic call at
+  compile time to the members of the program's classes. A receiver that no
+  class matches raises `RuntimeBinderException`, and every other use is
+  rejected.
 - M9 async methods and tasks. ARC-managed state machines suspend and resume on
   one thread, carry exceptions across `await`, and await resource disposal on
   scope exit. See [Async methods and tasks](features/async.md).
@@ -596,8 +600,9 @@ return. Must-fail samples show each escape Roslyn or the lifetime pass rejects.
 
 1. **Complete.** [Limited reflection](features/reflection.md) supports
    `typeof`, `GetType()`, and type, field and method metadata.
-2. `dynamic`, accepted only when the call binds to a member this compiler can
-   already lower. Every other use is rejected.
+2. **Complete.** [Limited `dynamic`](features/dynamic.md) is accepted when the
+   call binds to a member of a program class that this compiler can already
+   lower. Every other use is rejected.
 3. `unsafe` code, pointers, and `fixed`. A pointer into an ARC object is pinned
    by a retain for the pointer's proved scope. Pointer arithmetic cannot skip a
    retain, a release, or a finaliser.

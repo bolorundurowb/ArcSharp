@@ -313,7 +313,7 @@ warnings fail it only with `-Werror`.
 | Range | Stage | Codes in use |
 |---|---|---|
 | `CS` | Roslyn | C# syntax, binding and type checking |
-| `ARC2xxx` | ArcSharp compiler | `ARC2001` binding or lowering failure, `ARC2002` unresolved lowered member or parameter, `ARC2011` invalid `using` resource, `ARC2012` abstract class instantiation, `ARC2013` generic specialisation, `ARC2015` managed-reference lifetime, `ARC2016` finaliser stores `this`, `ARC2050` no entry point, `ARC2100` definite assignment (warning) |
+| `ARC2xxx` | ArcSharp compiler | `ARC2001` binding or lowering failure, `ARC2002` unresolved lowered member or parameter, `ARC2011` invalid `using` resource, `ARC2012` abstract class instantiation, `ARC2013` generic specialisation, `ARC2015` managed-reference lifetime, `ARC2016` finaliser stores `this`, `ARC2017` dynamic access no program class can satisfy, `ARC2050` no entry point, `ARC2100` definite assignment (warning) |
 | `ARC3xxx` | Shared catalogue | `ARC3001` unsupported construct (error), `ARC3100` possible strong cycle (warning), `ARC3200` a `GC` call that does nothing (info). `ARC3300` is reserved in the catalogue for a planned rule; do not allocate `ARC3xxx` for other errors. |
 
 Never renumber or reuse an existing code. The former lexer and parser ranges
@@ -472,6 +472,12 @@ The [compatibility target](docs/roadmap.md#compatibility-target) is the language
 - Anonymous methods, async lambdas, async local functions,
   async iterators, `async void`, and async or iterator methods in structs.
   See [Async methods and tasks](docs/features/async.md) for the supported awaitables and expression positions.
+- `dynamic` binds at compile time to members of the program's own classes
+  (see [Limited `dynamic`](docs/features/dynamic.md)). Operators, indexers,
+  constructors, delegate invocation, `await`, named or `ref` arguments, explicit
+  type arguments and conversions to primitives, strings or interfaces report
+  `ARC3001`. A member no program class has reports `ARC2017`, and a receiver of
+  another class raises `RuntimeBinderException`.
 - Null safety: a trailing `?` is accepted and ignored
 - Reassigning a reference-typed parameter (rejected by the binder)
 - Any BCL beyond `Console.Write` and `WriteLine`, the strings and formatting APIs

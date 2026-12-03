@@ -108,6 +108,21 @@ when the finaliser returns: the output is
 was finalising`, followed by the `[arc]` line, and the exit code is 70. See
 [Deterministic finalisers](features/finalisers.md#resurrection).
 
+### ARC2017
+
+**Error. A dynamic access cannot be bound.** The compiler binds a dynamic member
+access, at compile time, to the members of the classes the program declares.
+This code means that no class can satisfy the access. See
+[Limited `dynamic`](features/dynamic.md).
+
+| Message | What to do |
+|---|---|
+| `no class declared in this program has an accessible member 'm' that takes these arguments` | Check the member name and the argument types. The member must be an instance method, field or property that is accessible from the calling class. A library method and a member of `object`, such as `ToString()`, cannot be reached. |
+| `the call to 'm' has several candidate methods, and a dynamic argument cannot choose between them at compile time` | Convert the argument to a typed local first, so that the call is an ordinary call. |
+| `the call to 'm' is ambiguous in class 'C'` | Two overloads of one class fit the arguments equally well. Cast an argument so that one overload matches exactly. |
+| `the result of 'm' cannot convert to 'T'` | The result has no conversion to the type the program asks for. An `int` cannot become an `object` because boxing a primitive is not supported. |
+| `'m' returns no value, so its result cannot be used` | Call a `void` member as a statement. |
+
 ### ARC2050
 
 **Error. No entry point.** No class declares `static void Main()` or
@@ -139,6 +154,14 @@ The compiler and analyser report
 `typeof on an open generic type is not supported` for expressions such as
 `typeof(List<>)`. A closed type such as `typeof(List<int>)` has emitted
 metadata. See [Limited reflection](features/reflection.md).
+
+A `dynamic` value is supported only where the compiler can bind the access to a
+program class. The rule rejects an operator, a compound assignment or `await` on
+a dynamic operand, indexing, object creation with a dynamic argument, invoking a
+dynamic value, `foreach` over it, using the value of a dynamic assignment,
+named, `ref`, `out` and `in` arguments, explicit type arguments, boxing a
+primitive into `dynamic`, and a conversion to anything except `object`, a class
+or a struct. See [Limited `dynamic`](features/dynamic.md#what-is-rejected).
 
 The rule covers generic interface methods on structs, generic `static abstract` methods, exception filters
 (`catch ... when`), throw expressions, `lock`, `foreach`, `switch`, `break`, `continue`, `do`/`while`, `goto`,

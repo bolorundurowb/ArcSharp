@@ -399,7 +399,7 @@ sealed partial class RoslynLowering
             new BoundExprStmt { Expression = LowerDeconstruction(deconstruction) },
         IExpressionStatementOperation { Operation: IConditionalAccessOperation access } =>
             LowerConditionalAccessStatement(access),
-        IExpressionStatementOperation statement => new BoundExprStmt { Expression = LowerExpr(statement.Operation) },
+        IExpressionStatementOperation statement => new BoundExprStmt { Expression = LowerEffect(statement.Operation) },
         IConditionalOperation ifOperation => new BoundIf
         {
             Condition = LowerExpr(ifOperation.Condition),
@@ -610,6 +610,12 @@ sealed partial class RoslynLowering
 
     private BoundStmt LowerForEach(IForEachLoopOperation loop)
     {
+        if (loop.Collection is IConversionOperation { Operand.Type: IDynamicTypeSymbol } or { Type: IDynamicTypeSymbol })
+        {
+            Report(loop.Syntax, "foreach over a dynamic value is not supported; convert it to a typed local first", DiagnosticCatalog.UnsupportedConstructId);
+            return new BoundBlock();
+        }
+
         if (loop.Syntax is not ForEachStatementSyntax syntax
             || loop.IsAsynchronous
             || loop.LoopControlVariable is not IVariableDeclaratorOperation { Symbol.RefKind: Microsoft.CodeAnalysis.RefKind.None } variable)
@@ -883,6 +889,15 @@ sealed partial class RoslynLowering
     {
         { Syntax: StackAllocArrayCreationExpressionSyntax or ImplicitStackAllocArrayCreationExpressionSyntax } =>
             LowerStackAllocation(operation),
+        IDynamicInvocationOperation or IDynamicMemberReferenceOperation => LowerDynamic(operation),
+        IDynamicIndexerAccessOperation => RejectDynamic(operation, "indexing a dynamic value is not supported"),
+        IDynamicObjectCreationOperation =>
+            RejectDynamic(operation, "creating an object with a dynamic argument is not supported"),
+        ISimpleAssignmentOperation { Target: IDynamicMemberReferenceOperation } =>
+            RejectDynamic(operation, "the value of a dynamic assignment is not supported; use the assignment as a statement"),
+        IBinaryOperation or IUnaryOperation or ICompoundAssignmentOperation or IIncrementOrDecrementOperation
+            or IAwaitOperation when UsesDynamicOperand(operation) =>
+            RejectDynamic(operation, "an operator, compound assignment or await on a dynamic operand is not supported; use a typed local"),
         IAwaitOperation awaited => LowerAwait(awaited),
         ILiteralOperation literal => LowerLiteral(literal),
         ITypeOfOperation typeOf => LowerTypeOf(typeOf),
@@ -1855,6 +1870,21 @@ sealed partial class RoslynLowering
 
     private BoundExpr LowerConversion(IConversionOperation conversion)
     {
+        if (!conversion.IsTryCast)
+        {
+            // The conversion supplies the type that a dynamic member's result
+            // must reach, so the access is lowered with it.
+            if (conversion.Operand is IDynamicInvocationOperation or IDynamicMemberReferenceOperation)
+            {
+                return LowerDynamic(conversion.Operand, conversion);
+            }
+
+            if (conversion.Operand.Type is IDynamicTypeSymbol && !conversion.Conversion.IsIdentity)
+            {
+                return LowerFromDynamic(conversion);
+            }
+        }
+
         if (conversion.OperatorMethod is { } method)
         {
             var lifted = (IsNullableSymbol(conversion.Type) && !IsNullableSymbol(method.ReturnType))

@@ -254,7 +254,14 @@ sealed partial class RoslynLowering
             return arrayType;
         }
 
-        if (type is IPointerTypeSymbol or IFunctionPointerTypeSymbol or IDynamicTypeSymbol)
+        // A dynamic value is held as an object. RoslynDynamic.cs binds each
+        // member access on it against the classes of the program.
+        if (type is IDynamicTypeSymbol)
+        {
+            return _object;
+        }
+
+        if (type is IPointerTypeSymbol or IFunctionPointerTypeSymbol)
         {
             Report(location, $"type '{type.ToDisplayString()}' is not supported", DiagnosticCatalog.UnsupportedConstructId);
             return _error;

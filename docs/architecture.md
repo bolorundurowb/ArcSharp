@@ -484,7 +484,7 @@ Two lists. The first is inherent in the memory model. The second is inside the
 The [compatibility target](roadmap.md#compatibility-target) is the bound. These items are inside it and absent from the compiler today.
 
 - **Remaining generic gaps.** Types nested in generic types, generic interface methods on structs, and generic `static abstract` methods are `ARC3001`. Virtual, abstract and interface generic methods dispatch through one selector for each closed instantiation, and static abstract members resolve to the concrete type at compile time. Closed types stay specialised. See [generic dispatch](features/generic-dispatch.md).
-- **`dynamic` and `unsafe`.** The compatibility target limits dynamic binding to members this compiler can lower and pointers to the proved lifetimes of their objects.
+- **`unsafe`.** The compatibility target limits pointers to the proved lifetimes of their objects. `dynamic` is built. See [limited `dynamic`](features/dynamic.md).
 - **Span storage.** Array-backed spans hold the array through an inline
   strong field. A `stackalloc` span uses a native stack buffer with the same
   addressing layout. Its descriptor makes retain and release no-ops. The
@@ -523,6 +523,7 @@ The [compatibility target](roadmap.md#compatibility-target) is the bound. These 
 | LINQ to objects (method and query syntax) and anonymous types | Implemented. See [LINQ and anonymous types](features/linq.md) |
 | `async` / `await` and `await using` | Single-threaded task and resource cleanup support. See [Async methods and tasks](features/async.md) |
 | Reflection | Emitted type, field and method metadata. See [Limited reflection](features/reflection.md). |
+| `dynamic` | Bound at compile time to the program's classes as a chain of type tests, with `RuntimeBinderException` as the last arm. See [Limited `dynamic`](features/dynamic.md). |
 | `float` / `double`                                     | Implemented                           |
 | `byte` / `sbyte` / `short` / `ushort` / `uint` / `ulong` | Implemented                         |
 | `ref` / `out` / `in` parameters                        | Implemented                           |

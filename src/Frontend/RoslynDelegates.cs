@@ -402,7 +402,7 @@ sealed partial class RoslynLowering
         _accessReceivers.Push(Read);
         BoundStmt present = access.WhenNotNull is IConditionalAccessOperation nested
             ? LowerConditionalAccessStatement(nested)
-            : new BoundExprStmt { Expression = LowerExpr(access.WhenNotNull) };
+            : new BoundExprStmt { Expression = LowerEffect(access.WhenNotNull) };
         _accessReceivers.Pop();
         return new BoundBlock
         {
