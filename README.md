@@ -69,6 +69,8 @@ reclaimed.
 - [Limited `dynamic`](docs/features/dynamic.md) binds calls, field and property
   accesses and conversions at compile time to the classes the program declares.
   Every other use is rejected.
+- [Scoped pointers](docs/features/unsafe-pointers.md) support numeric stack values
+  and `fixed` access to numeric fields and arrays, with ARC pinning and bounded offsets.
 - Classes with single inheritance, transitive base interfaces, and
   `virtual`/`override` dispatch.
 - Generic classes, structs, interfaces, and methods through monomorphisation,

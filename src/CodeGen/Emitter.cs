@@ -2047,7 +2047,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 if (receiver.Type.IsReferenceType)
                 {
                     basePtr = EmitR(receiver);
-                    _stmtTemps.Add(basePtr);
+                    TrackReferenceTemp(receiver, basePtr);
                     EmitNullCheck(receiver, basePtr);
                     PinOwner(pins, basePtr);
                 }
@@ -2065,10 +2065,10 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             case BoundIndex ix:
             {
                 var arr = EmitR(ix.Receiver);
-                _stmtTemps.Add(arr);
+                TrackReferenceTemp(ix.Receiver, arr);
                 PinOwner(pins, arr);
                 var idx = EmitArrayIndex(ix.Index);
-                var address = ElemAddr(arr, idx, ix.Type);
+                var address = ElemAddr(arr, idx, ix.Type, forceBounds: ix.RequiresBoundsCheck);
                 if (ix.Type.IsReferenceType && !allowCovariant)
                 {
                     Do($"call void @arc_array_require_exact_type(i8* {arr}, i8* {ArrayElementIdentity(ix.Type)})");
@@ -2922,9 +2922,9 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         return Inst($"{(index.Type.IsUnsignedInteger ? "zext" : "sext")} {index.Type.LlvmType} {value} to i64");
     }
 
-    private string ElemAddr(string arr, string i64, TypeSymbol elem, bool checkBounds = true)
+    private string ElemAddr(string arr, string i64, TypeSymbol elem, bool checkBounds = true, bool forceBounds = false)
     {
-        if (checkBounds && _boundsChecks)
+        if (forceBounds || (checkBounds && _boundsChecks))
         {
             Do($"call void @arc_bounds_check(i8* {arr}, i64 {i64})");
             EmitPendingCheck();
@@ -2941,7 +2941,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var arr = EmitR(ix.Receiver);
         TrackReferenceTemp(ix.Receiver, arr);
         var idx = EmitArrayIndex(ix.Index);
-        var addr = ElemAddr(arr, idx, ix.Type);
+        var addr = ElemAddr(arr, idx, ix.Type, forceBounds: ix.RequiresBoundsCheck);
         if (ix.Type.Kind == TypeKind.Struct)
         {
             return addr;
@@ -3523,7 +3523,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 }
                 else
                 {
-                    var addr = ElemAddr(arr, idx, ix.Type);
+                    var addr = ElemAddr(arr, idx, ix.Type, forceBounds: ix.RequiresBoundsCheck);
                     Do($"store {ix.Type.LlvmType} {value}, {ix.Type.LlvmType}* {addr}");
                 }
 

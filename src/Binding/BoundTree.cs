@@ -129,6 +129,7 @@ public sealed class BoundIndex : BoundExpr
 {
     public required BoundExpr Receiver;
     public required BoundExpr Index;
+    public bool RequiresBoundsCheck;
 }
 
 public sealed class BoundWeakRefNew : BoundExpr

@@ -32,6 +32,7 @@ public static class RoslynFrontend
 
         var options = new CSharpCompilationOptions(
             OutputKind.ConsoleApplication,
+            allowUnsafe: true,
             nullableContextOptions: NullableContextOptions.Disable,
             specificDiagnosticOptions: new Dictionary<string, ReportDiagnostic>
             {

@@ -86,6 +86,7 @@ before you rely on it for anything beyond experiments.
 - [Spans and stack allocation](features/array-spans.md)
 - [Limited reflection](features/reflection.md)
 - [Limited `dynamic`](features/dynamic.md)
+- [Scoped pointers and `fixed`](features/unsafe-pointers.md)
 - [Comparing ArcSharp with the .NET garbage collector](features/gc-comparison.md)
 
 ## Logo

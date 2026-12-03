@@ -26,6 +26,7 @@ sealed partial class RoslynLowering
         _currentMethod = method;
         _methodLocals = [];
         _locals.Clear();
+        _scopedPointers.Clear();
         _captureCells.Clear();
         _localFunctions.Clear();
         _localFunctionCount = 0;
@@ -393,6 +394,7 @@ sealed partial class RoslynLowering
 
     private BoundStmt LowerStatement(IOperation operation) => operation switch
     {
+        { Syntax: FixedStatementSyntax statement } => LowerFixed(operation, statement),
         IBlockOperation block => LowerBlock(block),
         IVariableDeclarationGroupOperation group => LowerDeclarations(group),
         IExpressionStatementOperation { Operation: IDeconstructionAssignmentOperation deconstruction } =>
@@ -489,7 +491,11 @@ sealed partial class RoslynLowering
             {
                 if (!declarator.Symbol.IsConst)
                 {
-                    if (CurrentAsync is { } context)
+                    if (declarator.Symbol.Type is IPointerTypeSymbol)
+                    {
+                        block.Statements.Add(LowerStackPointer(declarator));
+                    }
+                    else if (CurrentAsync is { } context)
                     {
                         block.Statements.Add(LowerAsyncStatement(context, declarator, () => LowerDeclarator(declarator)));
                     }
@@ -887,6 +893,11 @@ sealed partial class RoslynLowering
 
     private BoundExpr LowerExpr(IOperation operation) => operation switch
     {
+        { Type: IPointerTypeSymbol or IFunctionPointerTypeSymbol } => UnsupportedExpr(operation),
+        { IsImplicit: false, Syntax: PrefixUnaryExpressionSyntax dereference }
+            when dereference.IsKind(SyntaxKind.PointerIndirectionExpression) => LowerPointerAccess(operation, dereference.Operand),
+        { IsImplicit: false, Syntax: ElementAccessExpressionSyntax element }
+            when operation.Kind == OperationKind.None && IsPointerAccess(element) => LowerPointerElement(operation, element),
         { Syntax: StackAllocArrayCreationExpressionSyntax or ImplicitStackAllocArrayCreationExpressionSyntax } =>
             LowerStackAllocation(operation),
         IDynamicInvocationOperation or IDynamicMemberReferenceOperation => LowerDynamic(operation),
@@ -2038,7 +2049,9 @@ sealed partial class RoslynLowering
 
     private BoundExpr? LowerUpdateTarget(IOperation operation)
     {
-        if (operation is ILocalReferenceOperation or IParameterReferenceOperation
+        if (operation.Syntax.IsKind(SyntaxKind.PointerIndirectionExpression)
+            || (operation.Syntax is ElementAccessExpressionSyntax && operation.Kind == OperationKind.None)
+            || operation is ILocalReferenceOperation or IParameterReferenceOperation
             or IFieldReferenceOperation or IEventReferenceOperation or IArrayElementReferenceOperation
             or IPropertyReferenceOperation { Property.ReturnsByRef: true }
             or IInvocationOperation { TargetMethod.ReturnsByRef: true })

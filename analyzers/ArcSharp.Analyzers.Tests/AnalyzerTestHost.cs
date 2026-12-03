@@ -20,7 +20,7 @@ internal static class AnalyzerTestHost
             "ArcSharpAnalyzerTests",
             new[] { tree },
             References,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true));
 
         return await compilation
             .WithAnalyzers(ImmutableArray.Create(analyzer))

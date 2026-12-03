@@ -372,9 +372,10 @@ error.
 | `checked`, `unchecked` | Set overflow behaviour for the enclosed operations. |
 | `try`, `catch`, `finally` | See [Exceptions](#exceptions). |
 | `throw` | `throw expr;` and the rethrow `throw;`. See [Exceptions](#exceptions). |
+| `unsafe`, `fixed` | Scoped access to numeric storage via stack addresses or pinned fields and arrays. See [Scoped pointers and `fixed`](features/unsafe-pointers.md). |
 
 Not supported: tuple, extension-method and indexer patterns, list patterns on types other than arrays, `goto`,
-`lock`, `unsafe`, and `fixed`.
+and `lock`.
 
 ### Exceptions
 
@@ -659,7 +660,7 @@ items that target marks as full and items it marks as limited.
 - `Cast`, `OfType`, the LINQ overloads that take an `IEqualityComparer<T>`, `IQueryable` and PLINQ. See [LINQ and anonymous types](features/linq.md#limits).
 - Threads and anything else that shares objects between threads. Reference
   counts are not atomic.
-- Reflection APIs outside [the supported metadata surface](features/reflection.md), attributes, `unsafe` code, and pointers.
+- Reflection APIs outside [the supported metadata surface](features/reflection.md), attributes, and unsafe operations outside [scoped pointer access](features/unsafe-pointers.md).
 - `dynamic` outside [the bound surface](features/dynamic.md#what-is-supported): operators, compound assignment, `await`, indexers, constructors, delegate invocation, named or `ref` arguments, explicit type arguments, `foreach`, and conversions to primitives, strings or interfaces.
 - The struct restrictions listed under [Structs](#structs).
 - By-reference `foreach`.
