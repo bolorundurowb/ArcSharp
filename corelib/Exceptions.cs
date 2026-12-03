@@ -220,3 +220,17 @@ namespace System.Runtime.CompilerServices
         }
     }
 }
+
+namespace Microsoft.CSharp.RuntimeBinder
+{
+    public class RuntimeBinderException : System.Exception
+    {
+        public RuntimeBinderException() : base("A dynamic operation could not be bound at run time.")
+        {
+        }
+
+        public RuntimeBinderException(string message) : base(message)
+        {
+        }
+    }
+}
