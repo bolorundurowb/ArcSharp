@@ -637,6 +637,7 @@ collections, LINQ, tasks, reflection and exceptions.
 | `Task.CompletedTask`, `Task.FromResult(value)`, `Task.Yield()` | Completed tasks and cooperative suspension |
 | `Task`, `Task<T>`, `ValueTask`, `IAsyncDisposable` | See [Async methods and tasks](features/async.md) |
 | `typeof(T)`, `object.GetType()`, `Type.Name`, `Type.BaseType`, `Type.GetFields()`, `Type.GetMethods()` | Inspect metadata for supported types and their emitted public members. See [Limited reflection](features/reflection.md). |
+| `dynamic` | Calls, field and property reads and writes, and conversions that bind at compile time to a class the program declares. A member that no class can satisfy is `ARC2017`, and a receiver of another class raises `RuntimeBinderException`. See [Limited `dynamic`](features/dynamic.md). |
 
 The reference assembly provides these types under their standard `System`
 names. General-purpose file and network APIs are outside the currently
@@ -658,7 +659,8 @@ items that target marks as full and items it marks as limited.
 - `Cast`, `OfType`, the LINQ overloads that take an `IEqualityComparer<T>`, `IQueryable` and PLINQ. See [LINQ and anonymous types](features/linq.md#limits).
 - Threads and anything else that shares objects between threads. Reference
   counts are not atomic.
-- Reflection APIs outside [the supported metadata surface](features/reflection.md), `dynamic`, attributes, `unsafe` code, and pointers.
+- Reflection APIs outside [the supported metadata surface](features/reflection.md), attributes, `unsafe` code, and pointers.
+- `dynamic` outside [the bound surface](features/dynamic.md#what-is-supported): operators, compound assignment, `await`, indexers, constructors, delegate invocation, named or `ref` arguments, explicit type arguments, `foreach`, and conversions to primitives, strings or interfaces.
 - The struct restrictions listed under [Structs](#structs).
 - By-reference `foreach`.
 - `stackalloc` converted to a pointer. See [Spans and stack allocation](features/array-spans.md) for the span forms.
