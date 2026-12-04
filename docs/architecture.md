@@ -4,8 +4,8 @@ ArcSharp is a proof-of-concept compiler for a subset of C# 12. The compiler
 that exists today replaces the .NET garbage collector with **ARC (Automatic
 Reference Counting)**: every heap object has a count, and it is destroyed when
 that count reaches zero. It emits textual **LLVM IR**, links against a small
-**C runtime**, and produces a native executable. The verified target is
-**Windows x64** (`x86_64-pc-windows-msvc`). The compiler itself is written in
+**C runtime**, and produces a native executable. The platform matrix covers
+Windows x64, Linux x64, Linux ARM64 and macOS ARM64. The compiler itself is written in
 C# (.NET 11, LangVersion 12).
 
 > Status: proof of concept. The compiler uses Roslyn and proves selected
@@ -94,8 +94,8 @@ This is the only path in the current verification. See
 [LLVM C API object writer](features/llvm-c-api.md). The emitter still produces
 text, so the module is parsed from text until the builder work is done. Without
 `--clang`, the driver runs `llc` to produce an object file. On Windows it then
-stops and prints the link command; with `--target host` it links the object and
-the runtime with `gcc`.
+stops and prints the link command. For Linux and macOS, it links the object
+and runtime with the compiler selected by `--cc`.
 
 Roslyn parses and binds, and the lowering builds the same bound tree the
 emitter consumes. The lifetime pass analyses that tree before emission. The
@@ -361,8 +361,11 @@ This section records only how the subset is lowered.
   itself reference-counted) and, after the accounting line, prints each
   surviving object with its type, counts, source site, and whether a static
   root reaches it. Unreachable survivors are searched for strong cycles. The
-  report does not release or reclaim anything. Allocation stacks are not
-  available until debug info exists.
+  report includes up to 16 ArcSharp method frames captured at allocation
+  time. The frames are linked through stack storage and are left through
+  `func.exit` on both return and exception unwind. The report does not
+  release or reclaim anything. See [Debug information and allocation
+  stacks](features/debug-information.md).
 - **Structs** lower to an opaque `[HeapSize / 8 x i64]` value. A field lives at
   slot `ByteOffset / 8`, and a nested struct spans as many slots as its own layout, so the
   fields after it move along. Every struct gets
@@ -554,7 +557,8 @@ The [compatibility target](roadmap.md#compatibility-target) is the bound. These 
 | Delegates over method groups and lambdas, multicast, `?.Invoke` | Implemented. See [Delegates](features/delegates.md). See [Events](features/events.md) for field-like events on classes |
 | Nullable values | Implemented, including lifted updates, user-defined lifted operators and nullable struct boxing |
 | `decimal` | Implemented as a synthesised struct with `arc_dec_*` runtime support. See [Decimal](features/decimal.md) |
-| Leak report (`ARC_LEAKS=1`) | Implemented: survivor list, static roots, unreachable cycles |
+| Leak report (`ARC_LEAKS=1`) | Implemented: survivor list, allocation stacks, static roots, unreachable cycles |
+| Native debug information | C# line tables and Windows PDB files |
 | Retain and release statistics (`ARC_STATS=1`) | Implemented: opt-in `[arc-stats]` line. The `[arc]` line is unchanged |
 | Deterministic finalisers (`~T()`, `GC.SuppressFinalize`, worklist release) | Implemented. `ARC2016` rejects a visible resurrection, and the runtime aborts a hidden one |
 | `ARC3200` info for `GC.Collect` and `GC.WaitForPendingFinalizers` | Implemented (compiler and analyser) |
@@ -570,48 +574,20 @@ samples.
 
 ---
 
-## 9. Targeting Windows x64 & portability
+## 9. Native targets and portability
 
-The emitter writes `target triple = "x86_64-pc-windows-msvc"` and the matching
-`target datalayout` when invoked with `--target windows`, which is the default.
-With `--clang`, `clang` compiles that module together with
-`runtime/arc_runtime.c` and links the result with the Microsoft linker. This is
-the only path the [verification harness](verification.md) exercises.
+The emitter puts the selected target triple in every module. The LLVM C API
+object writer initialises the x86 or AArch64 backend and sets the data layout
+from the target machine. The driver passes the same triple to `clang` when
+compiling and linking the C runtime. The [verification harness](verification.md)
+runs this path on each platform in the CI matrix.
 
-`--target host` writes `x86_64-pc-linux-gnu` instead, and the driver then runs
-`llc` and `gcc`. Both targets are x86-64 and the runtime is portable C, so the
-module differs only in its triple and data layout. The Linux path has no
-automated testing and is not part of the current verification; treat it as
-untested.
-
-The runtime must respect the data model of each target. Windows x64 is LLP64,
-so C `long` is 32 bits there; the runtime uses `intptr_t` and `long long` for
-every 64-bit value, and formats with `%lld`.
-
-### Is LLVM IR platform-agnostic?
-
-Partly, and it is worth being precise about it. Lowering through LLVM means
-ArcSharp does *not* emit machine code itself, so the back end is portable in
-principle. But the IR it emits is **not** target-independent:
-
-- Every module carries a fixed `target triple` and data layout. A data layout
-  encodes endianness, pointer size, and alignment, so IR built for one layout is
-  not guaranteed correct on another.
-- ArcSharp's object model assumes a **uniform 8-byte slot** — 64-bit pointers,
-  8-byte field/element stride, 24-byte header. That bakes a 64-bit, 8-byte-aligned
-  assumption into field offsets and array indexing.
-- ABIs differ per target (System V AMD64 vs Microsoft x64 differ in calling
-  convention and aggregate passing); the C runtime must also be compiled per
-  platform.
-
-What this buys today: the emitted IR is portable across targets that share an
-architecture and ABI family, so one module shape covers x86-64 Windows and
-x86-64 Linux. The latest recorded run is Windows x64 ([Verification](verification.md)).
-What it does **not** provide is 32-bit, ARM, or big-endian targets. Those would
-need the triple and data layout parameterised, ABI lowering per target, and the
-hard-coded 8-byte slot removed. They are outside the compatibility target and
-are listed under [Not scheduled](roadmap.md#not-scheduled). The Linux x64 path
-is scheduled for verification in [M12](roadmap.md#m12--production-backend).
+All four targets are little-endian with 64-bit pointers and share the same
+8-byte slot layout and 24-byte object header. LLVM handles each target's
+calling convention and object format. The C boundary uses pointer-width
+integers, which keeps offsets and counts consistent with Windows LLP64 and
+the LP64 platforms. The target set is listed in the
+[command-line reference](cli-reference.md#options).
 
 ---
 

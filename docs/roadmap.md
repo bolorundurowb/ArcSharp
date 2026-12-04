@@ -111,8 +111,8 @@ and threads are not targets.
 ## Where we are
 
 Each of these was run on Windows x64 with `tools\verify.ps1`. GitHub Actions
-runs the same harness for pull requests targeting `master`. The latest local
-results are in [Verification](verification.md).
+runs the same harness for pull requests targeting `master` on Windows x64,
+Linux x64, Linux ARM64 and macOS ARM64. The latest local results are in [Verification](verification.md).
 
 - The pipeline from C# to LLVM IR to a native executable, with ARC accounting
   on every run.
@@ -625,17 +625,21 @@ contract.
 1. Build modules through the LLVM C API (LLVMSharp) instead of text, and emit
    object files directly. **In progress.** The `--clang` path writes the object through the LLVM C API, and `clang` links it. The emitter still writes text, and the `llc` path is unchanged. See [LLVM C API object writer](features/llvm-c-api.md).
 2. Emit debug information, including PDB files on Windows, and allocation
-   stacks in the leak report.
+   stacks in the leak report. **Implemented.** See [Debug information and
+   allocation stacks](features/debug-information.md).
 3. Run the LLVM optimisation pipeline. `arc_retain` and `arc_release` stay
    opaque side effects, so LLVM cannot move or delete a release the lifetime
    pass kept. That release is what runs a finaliser.
 4. Make the accounting counters and `arc_report()` part of debug and
    verification builds only.
-5. Verify the Linux x64 target that the compiler can already emit.
+5. Run native verification on Windows x64, Linux x64, Linux ARM64 and macOS ARM64.
+   **In progress.** The compiler targets and CI matrix are configured. Record
+   passing runs on all four targets in [Verification](verification.md). See
+   [Native platform targets](features/native-targets.md).
 
 **Done when.** The harness passes with optimisation switched on. A debugger
-steps through a sample on Windows. The Linux x64 run is recorded in
-Verification.
+steps through a sample on Windows. Verification records passing native runs
+across the four-platform matrix.
 
 ---
 
@@ -847,7 +851,7 @@ they are not reopened by accident.
 | A global weak table and a non-zeroing `unowned` reference | Not decided. `WeakReference<T>` meets the target as it is. |
 | The rest of the .NET base class library | Outside the target. |
 | Compiled .NET assemblies as libraries, side-by-side library versions, and a Git-based package fetcher | Outside the target. A library is source compiled with the program. See [M14](#m14--shared-source-libraries). |
-| 32-bit, ARM, and big-endian targets | Outside the target. They need the 8-byte slot assumption removed. |
+| 32-bit and big-endian targets | Outside the target. They need the 8-byte slot assumption removed. |
 
 ---
 

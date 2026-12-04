@@ -11,23 +11,26 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 | Option | Default | Meaning |
 |---|---|---|
 | `<input.cs> ...` | Required | One or more source files. Their types are merged into one program. |
-| `-o <base>` | The first input's name, in the current directory | Output path **without** an extension. The compiler adds `.ll`, `.exe`, `.obj`, or `.o`. |
-| `--clang <path>` | Not set | Build the executable in one step. The compiler writes the object file through the LLVM C API, then `clang` links it with the C runtime. This is the recommended path on Windows. |
+| `-o <base>` | The first input's name, in the current directory | Output path **without** an extension. The compiler adds `.ll`, `.exe`, `.pdb`, `.obj`, or `.o` as appropriate. |
+| `--clang <path>` | Not set | Build the executable in one step. The compiler writes the object file through the LLVM C API, then `clang` links it with the C runtime. Pass a `clang` that can link for the selected target. |
 | `--run` | Off | Run the executable after building it. Has no effect on Windows unless `--clang` is also given. |
 | `--runtime <path>` | `runtime/arc_runtime.c` | The C runtime source to compile into the program. The default is relative to the current directory, so pass it explicitly when you run the compiler from elsewhere. |
 | `--target windows` | Yes | Emit IR for `x86_64-pc-windows-msvc`. |
-| `--target host` | | Emit IR for `x86_64-pc-linux-gnu`, whatever the machine you run on. This path is not part of the current verification. |
+| `--target linux-x64` | | Emit IR for `x86_64-pc-linux-gnu`. |
+| `--target linux-arm64` | | Emit IR for `aarch64-unknown-linux-gnu`. |
+| `--target macos-arm64` | | Emit IR for `arm64-apple-macosx11.0.0`. |
+| `--target host` | | Legacy alias for `linux-x64`. |
 | `--emit-llvm` | Off | Stop after writing the `.ll` file. |
 | `--dump-ownership` | Off | Print reference ownership classifications and moves to stderr. |
 | `--no-bounds` | Off | Leave out array bounds checks. An out-of-range index then reads or writes arbitrary memory. |
 | `-Werror`, `--warn-as-error` | Off | Treat warnings as errors. |
 | `--llc <name>` | `llc` | The LLVM static compiler to use when `--clang` is not given. |
-| `--cc <name>` | `gcc` | The C compiler and linker for `--target host` when `--clang` is not given. |
+| `--cc <name>` | `gcc` | The C compiler and linker for Linux and macOS when `--clang` is not given. |
 | `-h`, `--help` | | Print a one-line usage summary. |
 
 Every option that takes a value needs that value. If it is missing, the
 compiler reports `error: option <name> requires a value` and exits with code
-`2`. This covers `-o`, `--target`, `--runtime`, `--llc`, `--cc`, and `--clang`.
+`2`. An unknown target also exits with code `2`. This covers `-o`, `--target`, `--runtime`, `--llc`, `--cc`, and `--clang`.
 
 If `clang`, `llc`, the `--cc` compiler, or the program started by `--run`
 cannot be started, the compiler reports `error: could not run '<tool>': ...`
@@ -39,9 +42,14 @@ and exits with code `2`. Without `--clang`, it needs `llc` on `PATH`;
 | Command | Files written |
 |---|---|
 | `--emit-llvm` | `<base>.ll` |
-| `--clang <path>` | `<base>.ll`, then `<base>.obj` (Windows) or `<base>.o` (host), then `<base>.exe` (Windows) or `<base>` (host) |
+| `--clang <path>` | `<base>.ll`, then `<base>.obj`, `<base>.exe` and `<base>.pdb` on Windows, or `<base>.o` and `<base>` on Linux and macOS |
 | Neither, with `--target windows` | `<base>.ll` and `<base>.obj`, then a message that shows how to link the object |
-| Neither, with `--target host` | `<base>.ll`, `<base>.o`, and the executable `<base>` |
+| Neither, targeting Linux or macOS | `<base>.ll`, `<base>.o`, and the executable `<base>` |
+
+With `--clang`, the compiler passes the target triple to `clang`. Native runs
+use the platform's C toolchain and libraries. Building for another platform
+requires its linker, headers and libraries. On the `llc` path, select a `--cc`
+that targets the same platform as the object file.
 
 ## Output streams
 
@@ -51,8 +59,9 @@ writes its own output to standard output, and the runtime writes its
 accounting line, `[arc] alloc=... live=...`, to standard error.
 
 Set the environment variable `ARC_LEAKS` to `1` before running a program to
-print a survivor line for each object still alive when `Main` returns. The
-accounting line is unchanged. See [Finding leaks](memory-model.md#finding-leaks).
+print each object still alive when `Main` returns, with its allocation site
+and any ArcSharp method frames captured at allocation time.
+See [Finding leaks](memory-model.md#finding-leaks).
 
 Set `ARC_STATS` to `1` to print `[arc-stats] retain=R release=S` on the next
 line. That count is the strong retain and release traffic for the run. It is
