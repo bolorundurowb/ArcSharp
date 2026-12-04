@@ -5,7 +5,9 @@ from C# source. It takes about ten minutes, most of which is installing tools.
 
 ## Before you begin
 
-ArcSharp targets Windows x64, Linux x64, Linux ARM64 and macOS ARM64.
+ArcSharp targets Windows x64, Linux x64, Linux ARM64 and macOS ARM64. Only the
+first three are verified; see
+[Why macOS ARM64 is not verified](features/native-targets.md#why-macos-arm64-is-not-verified).
 Install the native .NET 11 SDK and `clang` for your platform. On Linux, install
 `clang` and the C development toolchain from your distribution. On macOS, install
 the Xcode Command Line Tools with `xcode-select --install`. Use PowerShell 7
@@ -53,7 +55,8 @@ not load that assembly yet.
 ## Build and run on Linux or macOS
 
 For Linux x64, run the following from the repository root. Use
-`linux-arm64` for Linux ARM64 or `macos-arm64` for Apple silicon.
+`linux-arm64` for Linux ARM64. `macos-arm64` selects the Apple silicon triple,
+but that target is not verified.
 
 ```sh
 dotnet build -c Release

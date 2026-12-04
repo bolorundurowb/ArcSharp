@@ -13,8 +13,8 @@ runs it, and checks program output, exit status,
 and ARC accounting. It runs every sample with [ARC checking](features/arc-checking-mode.md)
 enabled. It also compiles the must-fail samples, checks the `ARC3100` cycle
 warnings, runs the analyser unit tests, and checks the reference assembly
-surface, including the exception, delegate and task APIs from `corelib/`. The CI matrix covers Windows x64, Linux x64, Linux ARM64 and
-macOS ARM64. The results below record a Windows x64 run.
+surface, including the exception, delegate and task APIs from `corelib/`. The CI matrix covers Windows x64, Linux x64 and Linux ARM64;
+macOS ARM64 is not verified. The results below record a Windows x64 run.
 
 Each run prints `[arc] alloc=A dead=D freed=F live=L` to stderr:
 `alloc` = objects created, `dead` = objects whose strong count hit 0 (destructor
@@ -408,5 +408,8 @@ Each matrix job compiles and runs the full suite on its own architecture. See
 and runner labels.
 
 The Windows x64 harness returned 256 passed and 0 failed with the target matrix
-changes. LLVM object emission was also checked for all four targets from
-Windows. Native Linux and macOS results are pending CI.
+changes. The Linux x64 and Linux ARM64 jobs passed in CI. The macOS ARM64 job
+fails before it can run a sample, because the native LLVM library from the
+`libLLVM.runtime.osx-arm64` package cannot be loaded on the runner. macOS ARM64
+is therefore not in the matrix; the reason is in
+[Native platform targets](features/native-targets.md#why-macos-arm64-is-not-verified).

@@ -15,7 +15,8 @@
 ---
 
 ArcSharp compiles a subset of C# 12 to native executables for
-Windows x64, Linux x64, Linux ARM64 and macOS ARM64. It is
+Windows x64, Linux x64 and Linux ARM64. macOS ARM64 is a target the compiler can
+emit for, but it is not verified. It is
 a separate runtime with its own memory contract, not a garbage collector
 dropped into the CLR. In the compiler that exists today, every object carries
 a reference count and is destroyed when its last strong reference goes away.
@@ -165,7 +166,7 @@ workload recorded 9,200,856 retains and 10,601,216 releases per run.
 ## Status
 
 ArcSharp is a proof of concept. The CI matrix runs the same harness on Windows
-x64, Linux x64, Linux ARM64 and macOS ARM64. It checks sample output and ARC
+x64, Linux x64 and Linux ARM64. It checks sample output and ARC
 accounting, compiler diagnostics, runtime failures and the analyser. See
 [Verification](docs/verification.md) for recorded results.
 

@@ -112,7 +112,9 @@ and threads are not targets.
 
 Each of these was run on Windows x64 with `tools\verify.ps1`. GitHub Actions
 runs the same harness for pull requests targeting `master` on Windows x64,
-Linux x64, Linux ARM64 and macOS ARM64. The latest local results are in [Verification](verification.md).
+Linux x64 and Linux ARM64. macOS ARM64 is not verified; see
+[Native platform targets](features/native-targets.md#why-macos-arm64-is-not-verified).
+The latest local results are in [Verification](verification.md).
 
 - The pipeline from C# to LLVM IR to a native executable, with ARC accounting
   on every run.
@@ -632,10 +634,11 @@ contract.
    pass kept. That release is what runs a finaliser.
 4. Make the accounting counters and `arc_report()` part of debug and
    verification builds only.
-5. Run native verification on Windows x64, Linux x64, Linux ARM64 and macOS ARM64.
-   **In progress.** The compiler targets and CI matrix are configured. Record
-   passing runs on all four targets in [Verification](verification.md). See
-   [Native platform targets](features/native-targets.md).
+5. Run native verification on Windows x64, Linux x64 and Linux ARM64.
+   **In progress.** The compiler targets and CI matrix are configured, and the
+   three jobs pass. macOS ARM64 is a configured target that is not verified,
+   because the NuGet native LLVM library for it cannot be loaded on the runner.
+   See [Native platform targets](features/native-targets.md#why-macos-arm64-is-not-verified).
 
 **Done when.** The harness passes with optimisation switched on. A debugger
 steps through a sample on Windows. Verification records passing native runs
