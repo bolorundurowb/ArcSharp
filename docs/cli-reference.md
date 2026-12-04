@@ -11,7 +11,7 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 | Option | Default | Meaning |
 |---|---|---|
 | `<input.cs> ...` | Required | One or more source files. Their types are merged into one program. |
-| `-o <base>` | The first input's name, in the current directory | Output path **without** an extension. The compiler adds `.ll`, `.exe`, `.obj`, or `.o`. |
+| `-o <base>` | The first input's name, in the current directory | Output path **without** an extension. The compiler adds `.ll`, `.exe`, `.pdb`, `.obj`, or `.o`. |
 | `--clang <path>` | Not set | Build the executable in one step. The compiler writes the object file through the LLVM C API, then `clang` links it with the C runtime. This is the recommended path on Windows. |
 | `--run` | Off | Run the executable after building it. Has no effect on Windows unless `--clang` is also given. |
 | `--runtime <path>` | `runtime/arc_runtime.c` | The C runtime source to compile into the program. The default is relative to the current directory, so pass it explicitly when you run the compiler from elsewhere. |
@@ -39,7 +39,7 @@ and exits with code `2`. Without `--clang`, it needs `llc` on `PATH`;
 | Command | Files written |
 |---|---|
 | `--emit-llvm` | `<base>.ll` |
-| `--clang <path>` | `<base>.ll`, then `<base>.obj` (Windows) or `<base>.o` (host), then `<base>.exe` (Windows) or `<base>` (host) |
+| `--clang <path>` | `<base>.ll`, then `<base>.obj` (Windows) or `<base>.o` (host), then `<base>.exe` and `<base>.pdb` (Windows) or `<base>` (host) |
 | Neither, with `--target windows` | `<base>.ll` and `<base>.obj`, then a message that shows how to link the object |
 | Neither, with `--target host` | `<base>.ll`, `<base>.o`, and the executable `<base>` |
 
@@ -51,8 +51,9 @@ writes its own output to standard output, and the runtime writes its
 accounting line, `[arc] alloc=... live=...`, to standard error.
 
 Set the environment variable `ARC_LEAKS` to `1` before running a program to
-print a survivor line for each object still alive when `Main` returns. The
-accounting line is unchanged. See [Finding leaks](memory-model.md#finding-leaks).
+print each object still alive when `Main` returns, with its allocation site
+and any ArcSharp method frames captured at allocation time.
+See [Finding leaks](memory-model.md#finding-leaks).
 
 Set `ARC_STATS` to `1` to print `[arc-stats] retain=R release=S` on the next
 line. That count is the strong retain and release traffic for the run. It is

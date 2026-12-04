@@ -91,9 +91,9 @@ You should see:
 
 ```text
 [arcsharp] wrote hello.ll
-warning: overriding the module target triple with x86_64-pc-windows-msvc... [-Woverride-module]
-1 warning generated.
+[arcsharp] wrote hello.obj
 [arcsharp] wrote hello.exe
+[arcsharp] wrote hello.pdb
 [arcsharp] running hello.exe
 Hello, ArcSharp!
 [arc] alloc=6 dead=6 freed=6 live=0
@@ -101,8 +101,8 @@ Hello, ArcSharp!
 
 `hello.exe` is a self-contained native program. It does not need .NET to run.
 
-The `clang` warning about the target triple is expected and harmless. Lines
-that start with `[arcsharp]` are progress messages from the compiler.
+`hello.pdb` holds C# source line information for native debuggers.
+Lines that start with `[arcsharp]` are compiler progress messages.
 
 ## Read the accounting line
 

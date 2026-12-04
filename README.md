@@ -21,6 +21,10 @@ dropped into the CLR. In the compiler that exists today, every object carries
 a reference count and is destroyed when its last strong reference goes away.
 There are no collection pauses and no background threads.
 
+Windows builds include a PDB with C# source line information. Set
+`ARC_LEAKS=1` to include allocation stacks in the leak report.
+See [Debug information and allocation stacks](docs/features/debug-information.md).
+
 The source you write is ordinary C#. It also builds with `dotnet build`, so you
 can compare the two runtimes side by side.
 

@@ -103,7 +103,7 @@ sealed partial class RoslynLowering
 
         _readyBodies.Add(new BoundMethodBody
         {
-            Method = step, Body = stepBody, AllLocals = stepLocals, SkipDefiniteAssignment = true
+            Method = step, Body = stepBody, AllLocals = stepLocals, SkipDefiniteAssignment = true, Source = DebugPosition(syntax)
         });
         var taskField = BaseField(baseType, "Task");
         AddAsyncMoveNext(context, moveNext, taskField);

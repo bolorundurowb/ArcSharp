@@ -443,13 +443,18 @@ report of this shape (the address changes from run to run):
 ```text
 [arc] alloc=3 dead=1 freed=1 live=2
 [arc] survivor addr=000001C80194F040 type=Child strong=1 weak=1 site=cycle_strong.cs:11 root=unreachable
+[arc] allocation stack: Program__Link__0 <- Program__Main__0
 [arc] survivor addr=000001C80194EE00 type=Parent strong=1 weak=1 site=cycle_strong.cs:10 root=unreachable
-[arc] cycle Parent -> Child -> Parent
+[arc] allocation stack: Program__Link__0 <- Program__Main__0
+[arc] cycle Child -> Parent -> Child
 ```
 
 `site` is the source file and line of the `new` expression, the array
 creation, the string literal, or the `WeakReference<T>` constructor. Strings
 built by concatenation or by printing a number are reported as `<runtime>`.
+The allocation stack lists the active ArcSharp methods at that point, from
+innermost to outermost. See [Debug information and allocation
+stacks](features/debug-information.md).
 The report does not free the objects. A cycle that is still reachable from a
 static field is classified as `root=static` and is not printed as an
 unreachable cycle.
@@ -510,7 +515,7 @@ before each access. See [Scoped pointers and `fixed`](features/unsafe-pointers.m
 The opt-in leak report above names surviving objects and unreachable cycles.
 It does not prove that a program is free of leaks when it is switched off, and
 a static `ARC3100` warning still cannot prove that a cycle will happen at run
-time. Allocation stacks are not part of the report yet.
+time.
 
 Closures preserve C# strong captures. A strong path back to the closure can
 form a cycle, for example when a publisher's event holds a handler that captures

@@ -60,20 +60,20 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     {
         EnsureBlock();
         var t = T();
-        _body.Add($"  {t} = {rhs}");
+        _body.Add($"  {t} = {rhs}{_debugLocation}");
         return t;
     }
 
     private void Do(string s)
     {
         EnsureBlock();
-        _body.Add($"  {s}");
+        _body.Add($"  {s}{_debugLocation}");
     }
 
     private void Term(string s)
     {
         EnsureBlock();
-        _body.Add($"  {s}");
+        _body.Add($"  {s}{_debugLocation}");
         _terminated = true;
     }
 
@@ -100,6 +100,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         _mod.AppendLine($"target triple = \"{_triple}\"");
         _mod.AppendLine();
         _mod.AppendLine("%ManagedRef = type { i8*, i8* }");
+        _mod.AppendLine("%ArcAllocFrame = type { i8*, %ArcAllocFrame* }");
         _mod.AppendLine("%ArcSlot = type { i64, i32, i32, i8* }");
         _mod.AppendLine("%TypeInfo = type { i8*, i64, void (i8*)*, i8**, i64, i8**, i64, i8*, %ArcSlot*, i64, void (i8*)*, %ArcReflection* }");
         _mod.AppendLine("%ArcReflection = type { i8*, %ArcReflection*, %ArcMember*, i64, %ArcMember*, i64, i8*, %ArcReflection* }");
@@ -157,6 +158,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             _mod.AppendLine(s);
         }
 
+        EmitDebugMetadata();
         return _mod.ToString() + "\n" + fns.ToString();
     }
 
@@ -165,6 +167,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         foreach (var d in new[]
                  {
                      "declare i8* @arc_alloc(%TypeInfo*, i8*)",
+                     "declare void @arc_alloc_frame_enter(%ArcAllocFrame*, i8*)",
+                     "declare void @arc_alloc_frame_leave(%ArcAllocFrame*)",
                      "declare void @arc_retain(i8*)",
                      "declare void @arc_release(i8*)",
                      "declare void @arc_assign_take(i8**, i8*)",
@@ -760,6 +764,9 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         _block = "entry";
 
         var m = b.Method;
+        var debug = BeginMethodDebug(b);
+        _entry.Add("  %alloc.frame = alloca %ArcAllocFrame");
+        _entry.Add($"  call void @arc_alloc_frame_enter(%ArcAllocFrame* %alloc.frame, i8* {SiteOperand(m.MangledName)}){_debugLocation}");
         var ps = new List<string>();
         if (!m.IsStatic)
         {
@@ -934,6 +941,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             Do($"call void @arc_release(i8* {held})");
         }
 
+        Do("call void @arc_alloc_frame_leave(%ArcAllocFrame* %alloc.frame)");
         if (isVoid)
         {
             Term("ret void");
@@ -944,7 +952,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             Term($"ret {returnType} {r}");
         }
 
-        fns.AppendLine($"define {returnType} @{m.MangledName}({string.Join(", ", ps)}) {{");
+        fns.AppendLine($"define {returnType} @{m.MangledName}({string.Join(", ", ps)}){debug} {{");
         fns.AppendLine("entry:");
         foreach (var l in _entry)
         {
@@ -971,6 +979,18 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     private void StoreRet(string val, TypeSymbol t) => Do($"store {t.LlvmType} {val}, {t.LlvmType}* %retval");
 
     private void EmitStmt(BoundStmt s)
+    {
+        var previous = _debugLocation;
+        if (_debugFile.Length > 0 && s.Source is { } source)
+        {
+            _debugLocation = DebugStatementLocation(source);
+        }
+
+        EmitStatement(s);
+        _debugLocation = previous;
+    }
+
+    private void EmitStatement(BoundStmt s)
     {
         switch (s)
         {

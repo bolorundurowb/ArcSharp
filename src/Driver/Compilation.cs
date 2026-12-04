@@ -93,7 +93,12 @@ public static class Compilation
             }
 
             Console.Error.WriteLine($"[arcsharp] wrote {clangObjPath}");
-            var crc = Exec(o.Clang, [clangObjPath, o.Runtime, "-o", exe]);
+            var pdbPath = baseName + ".pdb";
+            string[] linkArgs = o.Target == "windows"
+                ? [clangObjPath, o.Runtime, "-g", "-gcodeview", "-o", exe, "-Xlinker", "/DEBUG:FULL",
+                    "-Xlinker", $"/PDB:{Path.GetFullPath(pdbPath)}"]
+                : [clangObjPath, o.Runtime, "-o", exe];
+            var crc = Exec(o.Clang, linkArgs);
             if (crc != 0)
             {
                 Console.Error.WriteLine("error: clang build failed");
@@ -101,6 +106,11 @@ public static class Compilation
             }
 
             Console.Error.WriteLine($"[arcsharp] wrote {exe}");
+            if (o.Target == "windows")
+            {
+                Console.Error.WriteLine($"[arcsharp] wrote {pdbPath}");
+            }
+
             if (o.Run)
             {
                 Console.Error.WriteLine($"[arcsharp] running {exe}");
@@ -124,7 +134,7 @@ public static class Compilation
         if (o.Target == "windows")
         {
             Console.Error.WriteLine("[arcsharp] Windows object emitted. Link on Windows with, e.g.:");
-            Console.Error.WriteLine($"           clang {objPath} {o.Runtime} -o {baseName}.exe");
+            Console.Error.WriteLine($"           clang --target={triple} \"{objPath}\" \"{o.Runtime}\" -g -gcodeview -o \"{baseName}.exe\" -Xlinker /DEBUG:FULL -Xlinker \"/PDB:{baseName}.pdb\"");
             Console.Error.WriteLine(
                 "           (or pass --clang \"C:/Program Files/LLVM/bin/clang.exe\" to build the .exe directly)");
             return 0;

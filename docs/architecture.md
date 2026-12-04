@@ -361,8 +361,10 @@ This section records only how the subset is lowered.
   itself reference-counted) and, after the accounting line, prints each
   surviving object with its type, counts, source site, and whether a static
   root reaches it. Unreachable survivors are searched for strong cycles. The
-  report does not release or reclaim anything. Allocation stacks are not
-  available until debug info exists.
+  report includes up to 16 ArcSharp method frames captured at allocation
+  time. Frames are kept in stack storage and left through `func.exit` on
+  return and exception unwind. See [Debug information and allocation
+  stacks](features/debug-information.md).
 - **Structs** lower to an opaque `[HeapSize / 8 x i64]` value. A field lives at
   slot `ByteOffset / 8`, and a nested struct spans as many slots as its own layout, so the
   fields after it move along. Every struct gets
@@ -554,7 +556,8 @@ The [compatibility target](roadmap.md#compatibility-target) is the bound. These 
 | Delegates over method groups and lambdas, multicast, `?.Invoke` | Implemented. See [Delegates](features/delegates.md). See [Events](features/events.md) for field-like events on classes |
 | Nullable values | Implemented, including lifted updates, user-defined lifted operators and nullable struct boxing |
 | `decimal` | Implemented as a synthesised struct with `arc_dec_*` runtime support. See [Decimal](features/decimal.md) |
-| Leak report (`ARC_LEAKS=1`) | Implemented: survivor list, static roots, unreachable cycles |
+| Leak report (`ARC_LEAKS=1`) | Implemented: survivor list, allocation stacks, static roots, unreachable cycles |
+| Native debug information | C# line tables and Windows PDB files |
 | Retain and release statistics (`ARC_STATS=1`) | Implemented: opt-in `[arc-stats]` line. The `[arc]` line is unchanged |
 | Deterministic finalisers (`~T()`, `GC.SuppressFinalize`, worklist release) | Implemented. `ARC2016` rejects a visible resurrection, and the runtime aborts a hidden one |
 | `ARC3200` info for `GC.Collect` and `GC.WaitForPendingFinalizers` | Implemented (compiler and analyser) |

@@ -115,7 +115,10 @@ try {
         $gotLive = if ($arc -match 'live=(\d+)') { [int]$Matches[1] } else { -1 }
         $missing = @($Patterns | Where-Object { $err -notmatch $_ })
         $present = @($Absent | Where-Object { $err -match $_ })
-        $ok = ($gotLive -eq $Live) -and ($out -match [regex]::Escape($Want)) -and ($err -notmatch '\[arc-check\]') -and ($missing.Count -eq 0) -and ($present.Count -eq 0)
+        if (-not (Test-Path -LiteralPath "$outBase.pdb" -PathType Leaf)) {
+            $missing += "$outBase.pdb"
+        }
+        $ok = ($run.ExitCode -eq 0) -and ($gotLive -eq $Live) -and ($out -match [regex]::Escape($Want)) -and ($err -notmatch '\[arc-check\]') -and ($missing.Count -eq 0) -and ($present.Count -eq 0)
         if ($ok) {
             Write-Host "PASS  leak/$Name  ($arc)"
             $script:pass++
@@ -390,8 +393,8 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
         "\[arc\] cycle (<ref\[\]> -> Cell -> <ref\[\]>|Cell -> <ref\[\]> -> Cell)"
     ) @()
     Invoke-LeakCheck cycle_strong 2 "done (strong cycle)" @("cycle_strong") @(
-        "type=Parent .*root=unreachable",
-        "type=Child .*root=unreachable",
+        "type=Parent .*root=unreachable\r?\n\[arc\] allocation stack: Program__Link__0 <- Program__Main__0\r?\n",
+        "type=Child .*root=unreachable\r?\n\[arc\] allocation stack: Program__Link__0 <- Program__Main__0\r?\n",
         "site=cycle_strong\.cs:",
         "\[arc\] cycle (Parent -> Child -> Parent|Child -> Parent -> Child)"
     ) @("root=static")
@@ -400,7 +403,7 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
         "site=cycle_struct\.cs:",
         "\[arc\] cycle Owner -> Owner -> Owner"
     ) @("root=static")
-    Invoke-LeakCheck cycle_weak 0 "done (weak cycle)" @("cycle_weak") @() @("\[arc\] survivor")
+    Invoke-LeakCheck cycle_weak 0 "done (weak cycle)" @("cycle_weak") @() @("\[arc\] survivor", "\[arc\] allocation stack")
     Invoke-LeakCheck leaks_deep 20000 "deep leaks built" @("leaks_deep") @(
         "type=Link .*root=static",
         "type=Ring .*root=unreachable",

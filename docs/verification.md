@@ -173,8 +173,11 @@ warning; its sample creates no cycle and exits with `live=0`.
 With `ARC_LEAKS=1`, the harness checks the survivor report for `leaks`,
 `leaks_deep`, `cycle_strong`, `cycle_struct`, and `cycle_weak`. The two
 strong-cycle programs name an unreachable cycle (`Parent -> Child -> Parent`,
-and `Owner -> Owner -> Owner` through the struct field). `cycle_weak` prints no
-survivor lines. `leaks_deep` checks that the root marking and the cycle search
+and `Owner -> Owner -> Owner` through the struct field). Both `cycle_strong`
+survivors must show `Link` called from `Main` in their allocation stacks.
+`cycle_weak` prints no survivor or allocation stack lines. On Windows, each
+leak-check build must produce a PDB. `leaks_deep` checks that the root marking
+and the cycle search
 walk long object chains with an explicit work list. Before that change, the
 recursive walk overflowed the native stack at a chain of about 5,000 objects. The accounting totals above are unchanged when the report is
 off.
