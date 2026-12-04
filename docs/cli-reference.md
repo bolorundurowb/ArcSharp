@@ -12,7 +12,7 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 |---|---|---|
 | `<input.cs> ...` | Required | One or more source files. Their types are merged into one program. |
 | `-o <base>` | The first input's name, in the current directory | Output path **without** an extension. The compiler adds `.ll`, `.exe`, `.obj`, or `.o`. |
-| `--clang <path>` | Not set | Build the executable in one step: `clang` compiles the IR and the C runtime and links them. This is the recommended path on Windows. |
+| `--clang <path>` | Not set | Build the executable in one step. The compiler writes the object file through the LLVM C API, then `clang` links it with the C runtime. This is the recommended path on Windows. |
 | `--run` | Off | Run the executable after building it. Has no effect on Windows unless `--clang` is also given. |
 | `--runtime <path>` | `runtime/arc_runtime.c` | The C runtime source to compile into the program. The default is relative to the current directory, so pass it explicitly when you run the compiler from elsewhere. |
 | `--target windows` | Yes | Emit IR for `x86_64-pc-windows-msvc`. |
@@ -39,7 +39,7 @@ and exits with code `2`. Without `--clang`, it needs `llc` on `PATH`;
 | Command | Files written |
 |---|---|
 | `--emit-llvm` | `<base>.ll` |
-| `--clang <path>` | `<base>.ll`, then `<base>.exe` (Windows) or `<base>` (host) |
+| `--clang <path>` | `<base>.ll`, then `<base>.obj` (Windows) or `<base>.o` (host), then `<base>.exe` (Windows) or `<base>` (host) |
 | Neither, with `--target windows` | `<base>.ll` and `<base>.obj`, then a message that shows how to link the object |
 | Neither, with `--target host` | `<base>.ll`, `<base>.o`, and the executable `<base>` |
 
@@ -68,7 +68,7 @@ capture both streams from PowerShell.
 | Code | Meaning |
 |---|---|
 | `0` | Success. With `--run`, the program also exited with `0`. |
-| `1` | Compilation failed because of errors, or because of warnings with `-Werror`. |
+| `1` | Compilation failed because of errors, or because of warnings with `-Werror`. With `--clang`, the LLVM C API could not build the object file. |
 | `2` | A usage error: no input file, an input file that does not exist, an unknown option, or an option with no value. Also a tool or program that could not be started (`clang`, `llc`, the `--cc` compiler, or `--run`). |
 | `-532462766` (`0xE0434352`) | The compiler crashed with an unhandled .NET exception. |
 | Other | With `--clang`, `clang`'s exit code if the build failed. With `--run`, the program's own exit code. |

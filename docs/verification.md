@@ -6,8 +6,8 @@ It requires the .NET 11 SDK and LLVM `clang`, by default at
 See [Getting started](getting-started.md) for the prerequisites.
 
 The harness builds the compiler with the .NET 11 SDK selected by `global.json`,
-compiles each sample in `samples/` to LLVM IR, uses `clang` to lower the IR and
-link it with `runtime/arc_runtime.c` into a native Windows x64 `.exe`
+compiles each sample in `samples/` to LLVM IR, writes the object file through the LLVM C API,
+and uses `clang` to link it with `runtime/arc_runtime.c` into a native Windows x64 `.exe`
 (`x86_64-pc-windows-msvc`), runs it, and checks program output, exit status,
 and ARC accounting. It runs every sample with [ARC checking](features/arc-checking-mode.md)
 enabled. It also compiles the must-fail samples, checks the `ARC3100` cycle
@@ -29,9 +29,10 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
-## Results (119 samples, Windows x64, 3 December 2026)
+## Results (119 samples, Windows x64, 4 December 2026)
 
 `tools\verify.ps1` reported **255 passed, 0 failed** with the .NET 11.0.100 SDK.
+The run used the [LLVM C API object writer](features/llvm-c-api.md) for every sample. The sample counts and accounting are the same as the run before that change.
 The harness covers 119 sample programs, 5 leak-report checks (`ARC_LEAKS=1`),
 111 must-fail diagnostics, run-time abort and command-line checks, cycle and
 `ARC3200` diagnostics, analyser tests, and the reference surface. `live=0` means every object was reclaimed.

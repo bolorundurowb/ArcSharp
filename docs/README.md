@@ -87,6 +87,7 @@ before you rely on it for anything beyond experiments.
 - [Limited reflection](features/reflection.md)
 - [Limited `dynamic`](features/dynamic.md)
 - [Scoped pointers and `fixed`](features/unsafe-pointers.md)
+- [LLVM C API object writer](features/llvm-c-api.md)
 - [Comparing ArcSharp with the .NET garbage collector](features/gc-comparison.md)
 
 ## Logo
