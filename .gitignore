@@ -4,5 +4,6 @@ obj/
 *.o
 *.obj
 *.exe
+*.pdb
 
 .idea/

@@ -499,7 +499,7 @@ sealed partial class RoslynLowering
         var body = new BoundBlock();
         PrepareCaptures(symbol, syntax, body);
         AppendBlock(body, operation);
-        _readyBodies.Add(new BoundMethodBody { Method = method, Body = body, AllLocals = _methodLocals });
+        _readyBodies.Add(new BoundMethodBody { Method = method, Body = body, AllLocals = _methodLocals, Source = DebugPosition(syntax) });
         (_currentType, _currentMethod, _methodLocals, _localId, _captureCells, _lambdaCaptures, _lambdaReceiver, _canCaptureReceiver) = previous;
         _locals.Clear();
         foreach (var pair in outerLocals)

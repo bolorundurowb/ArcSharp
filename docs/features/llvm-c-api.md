@@ -13,7 +13,8 @@ with the C runtime.
   `LLVMTargetMachineEmitToFile`.
 - `src/Driver/Compilation.cs` calls the writer on the `--clang` path. The
   object is `<base>.obj` for `--target windows` and `<base>.o` for
-  `--target host`. The link step is `clang <object> <runtime> -o <exe>`.
+  Linux and macOS targets. The driver passes the selected triple to `clang`
+  for the runtime compile and link.
 - `ArcSharp.csproj` references `LLVMSharp.Interop` 22.1.8. That version
   matches the LLVM 22.1.8 release, so the C API and the native library agree.
 
@@ -28,9 +29,8 @@ replaces that text with builder calls, which is the larger part of the work.
 Until that is done, a defect in the emitted text still shows up in the harness
 as a parse error.
 
-The `--llc` path does not use the writer. The `--target host` path with
-`--clang` does use it, but only the Windows path is verified. The Linux native
-library and its copy into the output folder have not been checked on Linux.
+The CI matrix runs the object writer and `clang` on each native host. The
+`--llc` path uses an external LLVM tool.
 
 ## Decisions
 
@@ -49,8 +49,8 @@ the developer's LLVM install.
 ### The runtime identifier is set per host
 
 NuGet copies native assets into the output folder only when a project has a
-runtime identifier. The project therefore sets `RuntimeIdentifier` to
-`win-x64` on Windows and `linux-x64` on Linux. `AppendRuntimeIdentifierToOutputPath`
+runtime identifier. The project therefore sets `RuntimeIdentifier` from the
+.NET SDK's portable host RID. `AppendRuntimeIdentifierToOutputPath`
 is `false`, so the output stays in `bin/<Configuration>/net11.0`, where the
 harness expects `arcsharp.dll`.
 
@@ -70,8 +70,9 @@ default layout.
 
 ### The optimisation level matches clang's default for IR input
 
-The target machine uses `CodeGenLevelNone`, the CPU `x86-64`, and the default
-relocation model. These follow clang's defaults for an `.ll` file without `-O`.
+The target machine uses `CodeGenLevelNone` and the baseline CPU for x64 or
+ARM64. The writer emits position-independent code for native linking, including
+when Linux links a PIE by default.
 
 ### The target machine is not disposed
 

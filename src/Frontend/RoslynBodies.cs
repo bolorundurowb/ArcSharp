@@ -47,6 +47,7 @@ sealed partial class RoslynLowering
 
         var block = new BoundBlock();
         var syntax = roslyn.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
+        var source = syntax == null ? null : DebugPosition(syntax);
         var iteratorBody = syntax != null && !roslyn.IsAsync
             && roslyn.MethodKind is MethodKind.Ordinary or MethodKind.PropertyGet && ContainsYield(syntax)
                 ? IteratorBody(syntax) : null;
@@ -60,7 +61,7 @@ sealed partial class RoslynLowering
             {
                 LowerIterator(method, roslyn, syntax, iteratorBody!, block);
             }
-            _readyBodies.Add(new BoundMethodBody { Method = method, Body = block, AllLocals = _methodLocals });
+            _readyBodies.Add(new BoundMethodBody { Method = method, Body = block, AllLocals = _methodLocals, Source = source });
             _substitution.Clear();
             foreach (var pair in saved)
             {
@@ -118,7 +119,7 @@ sealed partial class RoslynLowering
             }
         }
 
-        _readyBodies.Add(new BoundMethodBody { Method = method, Body = block, AllLocals = _methodLocals });
+        _readyBodies.Add(new BoundMethodBody { Method = method, Body = block, AllLocals = _methodLocals, Source = source });
         _substitution.Clear();
         foreach (var pair in saved)
         {
@@ -365,14 +366,19 @@ sealed partial class RoslynLowering
         _ => false
     };
 
+    private static SourcePosition DebugPosition(SyntaxNode syntax)
+    {
+        var span = syntax.GetLocation().GetLineSpan();
+        return new SourcePosition(span.Path, span.StartLinePosition.Line + 1, span.StartLinePosition.Character + 1);
+    }
+
     private BoundStmt LowerStmt(IOperation operation)
     {
-        if (CurrentAsync is not { } context)
-        {
-            return LowerStatement(operation);
-        }
-
-        return LowerAsyncStatement(context, operation, () => LowerStatement(operation));
+        var statement = CurrentAsync is { } context
+            ? LowerAsyncStatement(context, operation, () => LowerStatement(operation))
+            : LowerStatement(operation);
+        statement.Source ??= DebugPosition(operation.Syntax);
+        return statement;
     }
 
     private BoundStmt LowerAsyncStatement(AsyncContext context, IOperation operation, Func<BoundStmt> lower)

@@ -29,7 +29,8 @@ reason, usually that the file was not found. That line is followed by
 `error: llc failed` or `error: clang build failed`. The compiler exits with
 code `2`.
 
-Pass `--clang "C:/Program Files/LLVM/bin/clang.exe"`, which is the supported
+Pass `--clang "C:/Program Files/LLVM/bin/clang.exe"` on Windows or
+`--clang clang` on Linux and macOS. This is the supported
 path on Windows. Without `--clang`, `llc` must be on `PATH`. `. tools\env.ps1`
 adds the default LLVM folder. A wrong `--clang`, `--llc`, or `--cc` path
 produces the same error.

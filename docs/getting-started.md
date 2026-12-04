@@ -5,7 +5,15 @@ from C# source. It takes about ten minutes, most of which is installing tools.
 
 ## Before you begin
 
-ArcSharp builds on Windows x64 only. It needs three things.
+ArcSharp targets Windows x64, Linux x64, Linux ARM64 and macOS ARM64. Only the
+first three are verified; see
+[Why macOS ARM64 is not verified](features/native-targets.md#why-macos-arm64-is-not-verified).
+Install the native .NET 11 SDK and `clang` for your platform. On Linux, install
+`clang` and the C development toolchain from your distribution. On macOS, install
+the Xcode Command Line Tools with `xcode-select --install`. Use PowerShell 7
+(`pwsh`) to run the verification harness on Linux and macOS.
+
+The Windows walkthrough below uses these tools.
 
 | Tool | Why | How to get it |
 |---|---|---|
@@ -43,6 +51,19 @@ The compiler is written to `bin/Release/net11.0/arcsharp.dll`. You run it with
 `Microsoft.CodeAnalysis.CSharp` 4.8.0 and also builds `ref/ArcSharp.References`,
 the library surface the Roslyn frontend will bind against. The compiler does
 not load that assembly yet.
+
+## Build and run on Linux or macOS
+
+For Linux x64, run the following from the repository root. Use
+`linux-arm64` for Linux ARM64. `macos-arm64` selects the Apple silicon triple,
+but that target is not verified.
+
+```sh
+dotnet build -c Release
+dotnet bin/Release/net11.0/arcsharp.dll samples/inherit.cs \
+    -o "${TMPDIR:-/tmp}/inherit" --target linux-x64 --clang clang --run
+pwsh -NoProfile -File tools/verify.ps1
+```
 
 ## Write a program
 
@@ -91,18 +112,17 @@ You should see:
 
 ```text
 [arcsharp] wrote hello.ll
-warning: overriding the module target triple with x86_64-pc-windows-msvc... [-Woverride-module]
-1 warning generated.
+[arcsharp] wrote hello.obj
 [arcsharp] wrote hello.exe
+[arcsharp] wrote hello.pdb
 [arcsharp] running hello.exe
 Hello, ArcSharp!
 [arc] alloc=6 dead=6 freed=6 live=0
 ```
 
 `hello.exe` is a self-contained native program. It does not need .NET to run.
-
-The `clang` warning about the target triple is expected and harmless. Lines
-that start with `[arcsharp]` are progress messages from the compiler.
+`hello.pdb` holds its C# source line information for native debuggers.
+Lines that start with `[arcsharp]` are compiler progress messages.
 
 ## Read the accounting line
 

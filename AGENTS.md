@@ -11,8 +11,9 @@ native executable that manages memory with automatic reference counting (ARC)
 instead of a garbage collector.
 
 The compiler is written in C# 12 on .NET 11. The runtime is a single C file. The
-only supported architecture is x86-64, and the actively verified target is
-Windows x64 (`x86_64-pc-windows-msvc`).
+native CI matrix covers Windows x64, Linux x64 and Linux ARM64. macOS ARM64 is a
+target the compiler can emit for, but it is not verified; the reason is in
+`docs/features/native-targets.md`.
 
 The project values a small, provably balanced ARC model over performance or
 breadth. When a change has to choose between "simple and correct" and "fast or
@@ -37,10 +38,11 @@ libraries. Do not start work outside that target.
   11 SDK (`rollForward` is `latestMinor`) and does not roll forward to .NET 12
   or later. Do not change the target framework or the pin unless the task asks
   for it.
-- LLVM `clang`, by default at `C:/Program Files/LLVM/bin/clang.exe`. A Windows
-  linker that clang can reach (Visual Studio Build Tools or the Windows SDK).
-- PowerShell. `tools/verify.ps1` runs on both Windows PowerShell 5.1 and
-  PowerShell 7.
+- LLVM `clang` and the native C toolchain. On Windows, the default clang path
+  is `C:/Program Files/LLVM/bin/clang.exe`, and clang uses the Microsoft linker.
+  On Linux, use the distribution's C development toolchain. On macOS, install
+  the Xcode Command Line Tools.
+- PowerShell 7. The harness also runs on Windows PowerShell 5.1.
 
 ### Commands
 
@@ -71,10 +73,10 @@ Compiler command-line options (see `src/Program.cs`):
 |---|---|
 | `<file.cs> [more.cs ...]` | One or more inputs; their types are merged into one program |
 | `-o <base>` | Output base path, without an extension |
-| `--target windows\|host` | `windows` (default) or the Linux x64 triple |
+| `--target <name>` | `windows` (default), `linux-x64`, `linux-arm64`, or `macos-arm64`. `host` is a legacy alias for `linux-x64`. |
 | `--emit-llvm` | Stop after writing the `.ll` file |
 | `--dump-ownership` | Print ownership classifications and moves to stderr |
-| `--clang <path>` | Build the `.exe`: the LLVM C API writes the object, and clang links it with the runtime (the path used on Windows) |
+| `--clang <path>` | Build the `.exe`: the LLVM C API writes the object, and clang links it with the runtime (the path used in CI) |
 | `--run` | Run the produced executable |
 | `--runtime <path>` | C runtime source, default `runtime/arc_runtime.c` |
 | `--no-bounds` | Omit array bounds checks |
@@ -292,7 +294,7 @@ with its chain function `@<Type>__finalisers`.
   `[arc-stats] retain=R release=S` on the following line. That line is not
   part of the harness format.
 - Keep the runtime portable C with only the standard library. It is compiled
-  with clang for Windows and with gcc or clang on Linux.
+  with clang in CI. The Unix `llc` path can use a target-compatible C compiler.
 - Windows x64 uses the LLP64 model: C `long` is 32 bits there, while it is 64
   bits on Linux. Never use `long` or `%ld` for a C# `long` or for a pointer-sized
   value. Use `intptr_t` or `long long`, and format with `%lld` after a cast to
@@ -323,8 +325,10 @@ enclosing method because bound nodes do not carry source positions.
 
 ## Testing
 
-`tools/verify.ps1` is the only test gate. GitHub Actions runs it on Windows x64
-for pull requests targeting `master`. The harness builds the compiler and
+`tools/verify.ps1` is the only test gate. GitHub Actions runs it on Windows x64,
+Linux x64 and Linux ARM64 for pull requests targeting `master`. macOS ARM64 is
+not in the matrix because its native LLVM library cannot be loaded on the
+runner. The harness builds the compiler and
 compiles every sample with clang. It runs each executable and
 checks three things:
 
@@ -384,9 +388,8 @@ is expected and harmless.
 Report only what was actually run. If the .NET 11 SDK or clang is not available
 in your environment, say that the harness could not be run. Never write
 accounting numbers or "passed" into `docs/verification.md` or a commit message
-without a real run. The Linux x64 path (`--target host` with `llc` and `gcc`)
-exists, but it is not part of the current verification; do not claim it was
-tested unless you tested it.
+without a real run. Report which platforms ran the harness. CI exercises the
+LLVM C API and clang path on each platform.
 
 ## Code style
 

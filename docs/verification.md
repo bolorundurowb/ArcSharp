@@ -1,21 +1,20 @@
 # ArcSharp — Verification Results
 
-Reproduce with: `powershell -ExecutionPolicy Bypass -File tools\verify.ps1`.
-It requires the .NET 11 SDK and LLVM `clang`, by default at
-`C:/Program Files/LLVM/bin/clang.exe`; `-Clang <path>` overrides the location.
+Run `pwsh -NoProfile -File tools/verify.ps1` on a supported host. The harness
+selects the native target by default. CI passes `-Target` explicitly for each
+runner. `-Clang <path>` overrides the default, which is
+`C:/Program Files/LLVM/bin/clang.exe` on Windows and `clang` on `PATH` elsewhere.
 See [Getting started](getting-started.md) for the prerequisites.
 
 The harness builds the compiler with the .NET 11 SDK selected by `global.json`,
 compiles each sample in `samples/` to LLVM IR, writes the object file through the LLVM C API,
-and uses `clang` to link it with `runtime/arc_runtime.c` into a native Windows x64 `.exe`
-(`x86_64-pc-windows-msvc`), runs it, and checks program output, exit status,
+and uses `clang` to link it with `runtime/arc_runtime.c` into a native executable,
+runs it, and checks program output, exit status,
 and ARC accounting. It runs every sample with [ARC checking](features/arc-checking-mode.md)
 enabled. It also compiles the must-fail samples, checks the `ARC3100` cycle
 warnings, runs the analyser unit tests, and checks the reference assembly
-surface, including the exception, delegate and task APIs from `corelib/`. The
-compiler can also emit the Linux
-x64 triple (`x86_64-pc-linux-gnu`); the table below is a Windows x64 run. On
-Linux only the triple, data layout, and the C runtime build differ.
+surface, including the exception, delegate and task APIs from `corelib/`. The CI matrix covers Windows x64, Linux x64 and Linux ARM64;
+macOS ARM64 is not verified. The results below record a Windows x64 run.
 
 Each run prints `[arc] alloc=A dead=D freed=F live=L` to stderr:
 `alloc` = objects created, `dead` = objects whose strong count hit 0 (destructor
@@ -31,8 +30,9 @@ The numbers depend on the machine.
 
 ## Results (119 samples, Windows x64, 4 December 2026)
 
-`tools\verify.ps1` reported **255 passed, 0 failed** with the .NET 11.0.100 SDK.
-The run used the [LLVM C API object writer](features/llvm-c-api.md) for every sample. The sample counts and accounting are the same as the run before that change.
+`tools\verify.ps1` reported **256 passed, 0 failed** with the .NET 11.0.100 SDK.
+The run used the [LLVM C API object writer](features/llvm-c-api.md) for every
+sample and checked [PDB output and allocation stacks](features/debug-information.md).
 The harness covers 119 sample programs, 5 leak-report checks (`ARC_LEAKS=1`),
 111 must-fail diagnostics, run-time abort and command-line checks, cycle and
 `ARC3200` diagnostics, analyser tests, and the reference surface. `live=0` means every object was reclaimed.
@@ -173,8 +173,10 @@ warning; its sample creates no cycle and exits with `live=0`.
 With `ARC_LEAKS=1`, the harness checks the survivor report for `leaks`,
 `leaks_deep`, `cycle_strong`, `cycle_struct`, and `cycle_weak`. The two
 strong-cycle programs name an unreachable cycle (`Parent -> Child -> Parent`,
-and `Owner -> Owner -> Owner` through the struct field). `cycle_weak` prints no
-survivor lines. `leaks_deep` checks that the root marking and the cycle search
+and `Owner -> Owner -> Owner` through the struct field). Both `cycle_strong`
+survivors must show `Link` called from `Main` in their allocation stacks.
+`cycle_weak` prints no survivor or allocation stack lines. On Windows, each
+leak-check build must produce a PDB. `leaks_deep` checks that the root marking and the cycle search
 walk long object chains with an explicit work list. Before that change, the
 recursive walk overflowed the native stack at a chain of about 5,000 objects. The accounting totals above are unchanged when the report is
 off.
@@ -318,8 +320,8 @@ for an invalid Unicode escape, `ARC2011` for an invalid `using` resource,
 specialisations, `ARC2015` for a write through an `in` parameter, and
 `ARC2016` for four forms of a finaliser that stores `this`. Missing generic definitions, wrong arity, and
 unsatisfied constraints report Roslyn `CS` codes. The harness also
-checks that `-o` with no value, and a missing `clang` or `llc`, are reported
-as errors and exit with code 2. It checks
+checks that `-o` with no value, an unknown target, and a missing `clang` or
+`llc` are reported as errors and exit with code 2. It checks
 `ARC3100` in both directions: `cycle_strong`, `cycle_struct` and
 `finaliser_cycle` warn, and `event_cycle` warns when a handler captures its publisher. The `events`, `cycle_weak` and `cycle_weakref` samples stay clean.
 
@@ -399,16 +401,15 @@ Under .NET the target is still in memory because no collection has run, so the
 call returns `true`. That divergence is the point of the project.
 `cycle_weak` and `weak_null` use `WeakReference<T>` as well.
 
-## Windows x64 target check
+## Native target checks
 
-Every module the compiler writes with `--target windows` (the default) starts
-with:
+Each matrix job compiles and runs the full suite on its own architecture. See
+[Native platform targets](features/native-targets.md) for the target triples
+and runner labels.
 
-```
-target triple = "x86_64-pc-windows-msvc"
-```
-
-`clang` replaces it with the exact MSVC version it finds, which is the source
-of the expected `-Woverride-module` warning. The harness builds every sample
-through that path, so each passing row in the results table is also a
-successful Windows x64 link and run.
+The Windows x64 harness returned 256 passed and 0 failed with the target matrix
+changes. The Linux x64 and Linux ARM64 jobs passed in CI. The macOS ARM64 job
+fails before it can run a sample, because the native LLVM library from the
+`libLLVM.runtime.osx-arm64` package cannot be loaded on the runner. macOS ARM64
+is therefore not in the matrix; the reason is in
+[Native platform targets](features/native-targets.md#why-macos-arm64-is-not-verified).

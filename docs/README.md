@@ -4,7 +4,9 @@
 
 # ArcSharp documentation
 
-ArcSharp compiles a subset of C# 12 to native Windows x64 executables. The
+ArcSharp compiles a subset of C# 12 to native executables for
+Windows x64, Linux x64 and Linux ARM64. macOS ARM64 can be targeted but is not
+verified. The
 compiler that exists today reference-counts every object and destroys it when
 the last strong reference goes away. The [Roadmap](roadmap.md) is the
 direction from here: a Roslyn frontend, an ownership tree rather than CIL, ARC
@@ -88,6 +90,8 @@ before you rely on it for anything beyond experiments.
 - [Limited `dynamic`](features/dynamic.md)
 - [Scoped pointers and `fixed`](features/unsafe-pointers.md)
 - [LLVM C API object writer](features/llvm-c-api.md)
+- [Debug information and allocation stacks](features/debug-information.md)
+- [Native platform targets](features/native-targets.md)
 - [Comparing ArcSharp with the .NET garbage collector](features/gc-comparison.md)
 
 ## Logo

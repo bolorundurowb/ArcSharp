@@ -9,8 +9,24 @@ permissions:
 
 jobs:
     verify-samples:
-        name: Verify samples (Windows x64)
-        runs-on: windows-2025
+        name: Verify samples (${{ matrix.platform }})
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - platform: Windows x64
+                      target: windows
+                      runner: windows-2025
+                    - platform: Linux x64
+                      target: linux-x64
+                      runner: ubuntu-24.04
+                    - platform: Linux ARM64
+                      target: linux-arm64
+                      runner: ubuntu-24.04-arm
+                    # macOS ARM64 is not verified. The native LLVM library from the
+                    # libLLVM.runtime.osx-arm64 package links against Homebrew paths
+                    # that the runner does not have, so it cannot be loaded there.
+        runs-on: ${{ matrix.runner }}
         steps:
             - uses: actions/checkout@v7
               with:
@@ -22,4 +38,4 @@ jobs:
 
             - name: Run verification harness
               shell: pwsh
-              run: .\tools\verify.ps1
+              run: ./tools/verify.ps1 -Target ${{ matrix.target }}
