@@ -623,7 +623,7 @@ contract.
 **Steps.**
 
 1. Build modules through the LLVM C API (LLVMSharp) instead of text, and emit
-   object files directly.
+   object files directly. **In progress.** The `--clang` path writes the object through the LLVM C API, and `clang` links it. The emitter still writes text, and the `llc` path is unchanged. See [LLVM C API object writer](features/llvm-c-api.md).
 2. Emit debug information, including PDB files on Windows, and allocation
    stacks in the leak report.
 3. Run the LLVM optimisation pipeline. `arc_retain` and `arc_release` stay

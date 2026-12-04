@@ -1,0 +1,95 @@
+# LLVM C API object writer
+
+This feature is step 1 of [M12, the production backend](../roadmap.md#m12--production-backend).
+On the `--clang` path, the compiler no longer hands an `.ll` file to `clang` to
+compile it into an object. The compiler parses the IR, verifies it, and writes
+the object file itself through the LLVM C API. `clang` then links that object
+with the C runtime.
+
+## What changed
+
+- `src/CodeGen/LlvmObjectWriter.cs` reads the emitter's IR text with
+  `LLVMParseIRInContext`, verifies the module, and writes an object file with
+  `LLVMTargetMachineEmitToFile`.
+- `src/Driver/Compilation.cs` calls the writer on the `--clang` path. The
+  object is `<base>.obj` for `--target windows` and `<base>.o` for
+  `--target host`. The link step is `clang <object> <runtime> -o <exe>`.
+- `ArcSharp.csproj` references `LLVMSharp.Interop` 22.1.8. That version
+  matches the LLVM 22.1.8 release, so the C API and the native library agree.
+
+The `.ll` file is still written on every run. `--emit-llvm`, the `--llc` path,
+and the `--target host` path work as before.
+
+## What is not yet done
+
+The emitter still builds the module as text. It writes the same string that
+`clang` used to read, so the C API parses text, not an in-memory module. Step 1
+replaces that text with builder calls, which is the larger part of the work.
+Until that is done, a defect in the emitted text still shows up in the harness
+as a parse error.
+
+The `--llc` path does not use the writer. The `--target host` path with
+`--clang` does use it, but only the Windows path is verified. The Linux native
+library and its copy into the output folder have not been checked on Linux.
+
+## Decisions
+
+### The native library comes from NuGet
+
+The `LLVMSharp.Interop` package depends on `libLLVM` and `libLLVMSharp`. Those
+packages supply a native library for each platform. On Windows x64, the native
+library is `LLVM-C.dll`. The package restores with the compiler, so the
+developer does not need an LLVM install for the object step. `clang` is still
+needed for the link step.
+
+A pinned NuGet version also keeps the object output the same on every machine.
+Using whatever `LLVM-C.dll` was installed beside `clang` would tie the output to
+the developer's LLVM install.
+
+### The runtime identifier is set per host
+
+NuGet copies native assets into the output folder only when a project has a
+runtime identifier. The project therefore sets `RuntimeIdentifier` to
+`win-x64` on Windows and `linux-x64` on Linux. `AppendRuntimeIdentifierToOutputPath`
+is `false`, so the output stays in `bin/<Configuration>/net11.0`, where the
+harness expects `arcsharp.dll`.
+
+### LLVMSharp owns the library lookup
+
+LLVMSharp registers its own library resolver when its static constructor runs.
+A second resolver registered earlier throws `A resolver is already set for the
+assembly`. The compiler therefore does not install a resolver. The package
+finds `LLVM-C.dll` beside `arcsharp.dll`.
+
+### The data layout comes from the target machine
+
+The emitter's IR text has no `datalayout` line. The writer sets the module's
+data layout from the target machine with `DataLayoutObject`, which is what
+`llc` does for a module without one. Without it, the code generator uses the
+default layout.
+
+### The optimisation level matches clang's default for IR input
+
+The target machine uses `CodeGenLevelNone`, the CPU `x86-64`, and the default
+relocation model. These follow clang's defaults for an `.ll` file without `-O`.
+
+### The target machine is not disposed
+
+LLVMSharp does not wrap `LLVMDisposeTargetMachine`. Calling it directly needs
+pointer types, and the compiler has no unsafe code. The compiler writes one
+object per process and then exits, so the machine lives until the process ends.
+
+## A pitfall: the parser owns the buffer
+
+`LLVMParseIRInContext` takes ownership of the memory buffer and frees it, on
+success and on failure. The first version disposed the buffer after parsing,
+so the buffer was freed twice. The heap was corrupted, and the compiler crashed
+at exit with an access violation in `LLVM-C.dll`. The crash appeared only for
+some samples, which made it hard to trace. The writer now leaves the buffer to
+the parser.
+
+## Verification
+
+`tools/verify.ps1` compiles every sample through the writer and checks the
+output and the `[arc]` accounting, as before. The results are in
+[Verification](../verification.md).

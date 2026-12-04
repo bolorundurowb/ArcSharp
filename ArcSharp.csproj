@@ -10,6 +10,16 @@
     <AssemblyName>arcsharp</AssemblyName>
     <RootNamespace>ArcSharp</RootNamespace>
     <Deterministic>true</Deterministic>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+  </PropertyGroup>
+
+  <!-- NuGet copies the native LLVM library only for a runtime identifier. The
+       output folder stays bin/<Configuration>/net11.0 on both hosts. -->
+  <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+  </PropertyGroup>
+  <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Linux'))">
+    <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
   </PropertyGroup>
 
   <ItemGroup>
@@ -34,6 +44,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
+    <PackageReference Include="LLVMSharp.Interop" Version="22.1.8" />
   </ItemGroup>
 
   <Target Name="CopyArcSharpReferences" AfterTargets="Build">

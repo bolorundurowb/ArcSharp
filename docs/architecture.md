@@ -82,14 +82,17 @@ What the compiler does today:
                                                 │ LLVM emitter  │ ───────┐
                                                 └───────────────┘        │
                                                                          ▼
-                    arc_runtime.c ──────────────▶ clang ◀──────── program.ll
+                    arc_runtime.c ──────────────▶ clang ◀──────── program.obj (LLVM C API)
                                                     │
                                                     ▼
                                                program.exe
 ```
 
-`clang` compiles the IR and the runtime and links them in one step; this is
-the `--clang` path and the only one in the current verification. Without
+On the `--clang` path, the LLVM C API parses the IR, verifies it, and writes
+the object file in-process. `clang` then links that object with the runtime.
+This is the only path in the current verification. See
+[LLVM C API object writer](features/llvm-c-api.md). The emitter still produces
+text, so the module is parsed from text until the builder work is done. Without
 `--clang`, the driver runs `llc` to produce an object file. On Windows it then
 stops and prints the link command; with `--target host` it links the object and
 the runtime with `gcc`.
@@ -128,8 +131,8 @@ Source layout:
 | `src/Lexing/`           | `TokenKind` and `Diagnostic`, the kinds and messages the lowering and the emitter share                                   |
 | `src/Syntax/`           | `LiteralKind` and `RefKind`                                                                                               |
 | `src/Binding/`          | `TypeSymbol`, `MethodSymbol`, `FieldSymbol`, the bound tree, definite assignment, and cycle analysis                      |
-| `src/CodeGen/`          | `Emitter` — bound tree → LLVM IR, with ARC ops woven in                                                                   |
-| `src/Driver/`           | `Compilation` — orchestrates the stages and invokes `clang`, or `llc` and a linker                                        |
+| `src/CodeGen/`          | `Emitter` — bound tree → LLVM IR, with ARC ops woven in. `LlvmObjectWriter` — IR → object file through the LLVM C API    |
+| `src/Driver/`           | `Compilation` — orchestrates the stages, the LLVM C API object writer, and `clang`, or `llc` and a linker                  |
 | `src/Program.cs`        | Command-line parsing                                                                                                      |
 | `runtime/arc_runtime.c` | Object header, retain/release, weak table, type info, strings, arrays, console                                            |
 | `ref/ArcSharp.References/` | Library surface Roslyn binds against. Built with the compiler and loaded from beside `arcsharp.dll` |

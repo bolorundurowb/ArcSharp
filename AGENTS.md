@@ -74,7 +74,7 @@ Compiler command-line options (see `src/Program.cs`):
 | `--target windows\|host` | `windows` (default) or the Linux x64 triple |
 | `--emit-llvm` | Stop after writing the `.ll` file |
 | `--dump-ownership` | Print ownership classifications and moves to stderr |
-| `--clang <path>` | Build the `.exe` in one step with clang (the path used on Windows) |
+| `--clang <path>` | Build the `.exe`: the LLVM C API writes the object, and clang links it with the runtime (the path used on Windows) |
 | `--run` | Run the produced executable |
 | `--runtime <path>` | C runtime source, default `runtime/arc_runtime.c` |
 | `--no-bounds` | Omit array bounds checks |
@@ -100,6 +100,7 @@ how `tools/verify.ps1` captures both streams.
 | `src/Binding/DefiniteAssignment.cs` | Conservative read-before-assignment analysis (warning `ARC2100`) |
 | `src/Binding/CycleAnalysis.cs` | Strong-field graph and strongly connected components (warning `ARC3100`) |
 | `src/CodeGen/Emitter.cs` | Bound tree to LLVM IR, with every ARC operation woven in |
+| `src/CodeGen/LlvmObjectWriter.cs` | Parses the IR through the LLVM C API (`LLVMSharp.Interop`) and writes the object file |
 | `runtime/arc_runtime.c` | Object header, retain and release, weak references, arrays, strings, type tests, console, accounting |
 | `ref/ArcSharp.References/` | Reference assembly Roslyn binds against. Copied beside the compiler |
 | `corelib/Exceptions.cs` | The `System` exception classes, as C# source. The build embeds it in the compiler, and every compilation parses it with the user files. `Exception.Message` must stay the first field (the runtime writes it at offset 24) |
