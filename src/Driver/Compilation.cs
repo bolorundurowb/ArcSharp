@@ -81,11 +81,19 @@ public static class Compilation
             return 0;
         }
 
-        // ---- one-shot clang path: clang compiles .ll + runtime and links --------
+        // ---- clang path: the LLVM C API writes the object, clang links it with the runtime
         if (!string.IsNullOrEmpty(o.Clang))
         {
             var exe = baseName + (o.Target == "windows" ? ".exe" : "");
-            var crc = Exec(o.Clang, [llPath, o.Runtime, "-o", exe]);
+            var clangObjPath = baseName + (o.Target == "windows" ? ".obj" : ".o");
+            if (!LlvmObjectWriter.TryWriteObject(ir, triple, clangObjPath, out var objectError))
+            {
+                Console.Error.WriteLine($"error: could not build {clangObjPath}: {objectError.Trim()}");
+                return 1;
+            }
+
+            Console.Error.WriteLine($"[arcsharp] wrote {clangObjPath}");
+            var crc = Exec(o.Clang, [clangObjPath, o.Runtime, "-o", exe]);
             if (crc != 0)
             {
                 Console.Error.WriteLine("error: clang build failed");
