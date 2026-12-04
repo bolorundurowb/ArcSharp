@@ -81,6 +81,14 @@ static long long g_free  = 0;   /* allocations actually freed (weak hit 0)     *
 static long long g_retain = 0;  /* strong-count increments after allocation   */
 static long long g_release = 0; /* strong-count decrements                     */
 
+typedef struct ArcAllocFrame {
+    const char* method;
+    struct ArcAllocFrame* caller;
+} ArcAllocFrame;
+
+static ArcAllocFrame* g_alloc_frame;
+#define ARC_ALLOC_STACK_LIMIT 16
+
 /* Registry of objects with storage still owned by ARC. Nodes are plain
    malloc blocks and do not count towards ARC accounting. Checking mode looks
    an object up on every retain and release, so the registry is a hash table
@@ -90,6 +98,9 @@ typedef struct ArcRec {
     const char*   site;
     struct ArcRec* next;      /* next record in the same bucket, or in the quarantine */
     int           leak_index; /* position in the leak report, or -1 */
+    unsigned      depth;
+    int           stack_truncated;
+    const char*   methods[];
 } ArcRec;
 
 static ArcRec** g_rec_buckets = 0;
@@ -218,6 +229,20 @@ static int leaks_on(void) {
     return g_leaks;
 }
 
+/* The emitter supplies a frame in each method's stack storage. It leaves
+   through func.exit even when an exception is pending. */
+void arc_alloc_frame_enter(ArcAllocFrame* frame, const char* method) {
+    if (leaks_on()) {
+        frame->method = method;
+        frame->caller = g_alloc_frame;
+        g_alloc_frame = frame;
+    }
+}
+
+void arc_alloc_frame_leave(ArcAllocFrame* frame) {
+    if (g_alloc_frame == frame) g_alloc_frame = frame->caller;
+}
+
 /* Printed only. The counters themselves always advance, so a report from an
    early runtime failure still shows the operations performed so far. */
 static int stats_on(void) {
@@ -230,15 +255,29 @@ static int stats_on(void) {
 
 static void track(ObjHeader* h, const char* site) {
     ArcRec* r;
+    ArcAllocFrame* frame;
+    unsigned depth = 0;
+    int truncated;
     if (!checks_on() && !leaks_on()) {
         return;
     }
-    r = (ArcRec*)malloc(sizeof(ArcRec));
+    for (frame = g_alloc_frame; frame && depth < ARC_ALLOC_STACK_LIMIT; frame = frame->caller) {
+        depth++;
+    }
+    truncated = frame != 0;
+    r = (ArcRec*)malloc(sizeof(ArcRec) + depth * sizeof(r->methods[0]));
     if (r) {
         r->obj = h;
         r->site = site ? site : "-";
         r->next = 0;
         r->leak_index = -1;
+        r->depth = depth;
+        r->stack_truncated = truncated;
+        frame = g_alloc_frame;
+        for (depth = 0; depth < r->depth; depth++) {
+            r->methods[depth] = frame->method;
+            frame = frame->caller;
+        }
         if (rec_insert(r)) {
             return;
         }
@@ -2344,6 +2383,15 @@ static void arc_report_leaks(void) {
                 "[arc] survivor addr=%p type=%s strong=%lld weak=%lld site=%s root=%s\n",
                 (void*)h, leak_type_name(h), (long long)h->strong, (long long)WEAK_COUNT(h),
                 objs[i].site, objs[i].from_root ? "static" : "unreachable");
+        r = rec_find(h);
+        if (r->depth > 0) {
+            unsigned frame;
+            fprintf(stderr, "[arc] allocation stack: %s", r->methods[0]);
+            for (frame = 1; frame < r->depth; frame++) {
+                fprintf(stderr, " <- %s", r->methods[frame]);
+            }
+            fprintf(stderr, "%s\n", r->stack_truncated ? " <- ..." : "");
+        }
     }
     for (i = 0; i < n; i++) {
         if (!objs[i].from_root && objs[i].color == 0) leak_dfs(&walk, i);

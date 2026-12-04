@@ -394,8 +394,11 @@ public sealed class BoundGcCall : BoundExpr
 }
 
 // ---- Bound statements ------------------------------------------------------
+public sealed record SourcePosition(string File, int Line, int Column);
+
 public abstract class BoundStmt
 {
+    public SourcePosition? Source;
 }
 
 public sealed class BoundBlock : BoundStmt
@@ -525,6 +528,7 @@ public sealed class BoundMethodBody
     public required MethodSymbol Method;
     public required BoundBlock Body;
     public List<LocalSymbol> AllLocals = [];
+    public SourcePosition? Source;
 
     // A generated body reads locals that may not be assigned yet, such as the
     // saved locals of an iterator. Roslyn has already checked the user's code.

@@ -1,7 +1,6 @@
 <#
-  End-to-end verification on Windows x64: builds the compiler, compiles every
-  sample to a native .exe via clang (which consumes the generated LLVM IR
-  directly), runs it, and checks the exit code, program output and ARC accounting
+  End-to-end verification: builds the compiler, uses LLVM and clang to compile
+  every sample to a native executable, then checks its exit code, output and ARC accounting
   (the `[arc] alloc=.. dead=.. freed=.. live=..` line printed to stderr).
 
   Usage:
@@ -9,15 +8,29 @@
     powershell -ExecutionPolicy Bypass -File tools\verify.ps1 -Clang "C:/Program Files/LLVM/bin/clang.exe"
 #>
 param(
-  [string] $Clang = "C:/Program Files/LLVM/bin/clang.exe"
+  [string] $Clang,
+  [ValidateSet("windows", "linux-x64", "linux-arm64", "macos-arm64")]
+  [string] $Target
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 . "$PSScriptRoot/env.ps1"
 
+if (-not $Target) {
+    $arch = [System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture
+    if ($env:OS -eq "Windows_NT" -and $arch -eq "X64") { $Target = "windows" }
+    elseif ($IsLinux -and $arch -eq "X64") { $Target = "linux-x64" }
+    elseif ($IsLinux -and $arch -eq "Arm64") { $Target = "linux-arm64" }
+    elseif ($IsMacOS -and $arch -eq "Arm64") { $Target = "macos-arm64" }
+    else { throw "Unsupported verification host." }
+}
+if (-not $Clang) {
+    $Clang = if ($env:OS -eq "Windows_NT") { "C:/Program Files/LLVM/bin/clang.exe" } else { "clang" }
+}
+
 Push-Location $root
 try {
-    $build = Join-Path $env:TEMP "arc-verify"
+    $build = Join-Path ([IO.Path]::GetTempPath()) "arc-verify"
     if (Test-Path $build) { Remove-Item -Recurse -Force $build }
     New-Item -ItemType Directory -Force -Path (Join-Path $build "out") | Out-Null
 
@@ -73,7 +86,7 @@ try {
         )
         $srcs = @($Sources | ForEach-Object { Join-Path $root "samples/$_.cs" })
         $outBase = Join-Path $build "out/$Name"
-        $a = @() + $srcs + @("-o", $outBase, "--target", "windows", "--clang", $Clang, "--runtime", $runtime, "--run")
+        $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--run")
         if ($NoBounds) { $a += "--no-bounds" }
         $run = Invoke-Captured -Arguments (@($dll) + $a) -Environment @{ ARC_CHECK = "1" }
         $out = $run.Out
@@ -107,7 +120,7 @@ try {
         )
         $srcs = @($Sources | ForEach-Object { Join-Path $root "samples/$_.cs" })
         $outBase = Join-Path $build "out/leak_$Name"
-        $a = @() + $srcs + @("-o", $outBase, "--target", "windows", "--clang", $Clang, "--runtime", $runtime, "--run")
+        $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--run")
         $run = Invoke-Captured -Arguments (@($dll) + $a) -Environment @{ ARC_LEAKS = "1"; ARC_CHECK = "1" }
         $out = $run.Out
         $err = $run.Err
@@ -115,7 +128,10 @@ try {
         $gotLive = if ($arc -match 'live=(\d+)') { [int]$Matches[1] } else { -1 }
         $missing = @($Patterns | Where-Object { $err -notmatch $_ })
         $present = @($Absent | Where-Object { $err -match $_ })
-        $ok = ($gotLive -eq $Live) -and ($out -match [regex]::Escape($Want)) -and ($err -notmatch '\[arc-check\]') -and ($missing.Count -eq 0) -and ($present.Count -eq 0)
+        if ($Target -eq "windows" -and -not (Test-Path -LiteralPath "$outBase.pdb" -PathType Leaf)) {
+            $missing += "$outBase.pdb"
+        }
+        $ok = ($run.ExitCode -eq 0) -and ($gotLive -eq $Live) -and ($out -match [regex]::Escape($Want)) -and ($err -notmatch '\[arc-check\]') -and ($missing.Count -eq 0) -and ($present.Count -eq 0)
         if ($ok) {
             Write-Host "PASS  leak/$Name  ($arc)"
             $script:pass++
@@ -137,7 +153,7 @@ try {
         )
         $srcs = @($Sources | ForEach-Object { Join-Path $root "samples/negative/$_.cs" })
         $outBase = Join-Path $build "out/neg_$Name"
-        $a = @() + $srcs + @("-o", $outBase, "--target", "windows", "--emit-llvm")
+        $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--emit-llvm")
         $run = Invoke-Captured (@($dll) + $a)
         $text = $run.Out + $run.Err
         $ok = ($run.ExitCode -ne 0) -and ($text -match [regex]::Escape($Code))
@@ -163,7 +179,7 @@ try {
         )
         $srcs = @($Sources | ForEach-Object { Join-Path $root "samples/negative/$_.cs" })
         $outBase = Join-Path $build "out/abort_$Name"
-        $a = @() + $srcs + @("-o", $outBase, "--target", "windows", "--clang", $Clang, "--runtime", $runtime, "--run")
+        $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--run")
         $run = Invoke-Captured -Arguments (@($dll) + $a) -Environment @{ ARC_CHECK = "1" }
         $ok = ($run.ExitCode -eq 70) -and ($run.Err -match [regex]::Escape($Want)) -and ($run.Out -notmatch "not reached")
         if ($ok -and $Accounting -ne "") {
@@ -211,7 +227,7 @@ try {
         )
         $srcs = @($Sources | ForEach-Object { Join-Path $root "samples/$_.cs" })
         $outBase = Join-Path $build "out/warn_$Name"
-        $a = @() + $srcs + @("-o", $outBase, "--target", "windows", "--emit-llvm")
+        $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--emit-llvm")
         $run = Invoke-Captured (@($dll) + $a)
         $text = $run.Out + $run.Err
         $found = $text -match [regex]::Escape($Code)
@@ -227,7 +243,7 @@ try {
         }
     }
 
-    Write-Host "=== ArcSharp verification (Windows x64) ==="
+    Write-Host "=== ArcSharp verification ($Target) ==="
 
     # The analyser ships with its own Roslyn tests. They run here so the
     # harness stays the single gate; the samples below do the end-to-end work.
@@ -390,8 +406,8 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
         "\[arc\] cycle (<ref\[\]> -> Cell -> <ref\[\]>|Cell -> <ref\[\]> -> Cell)"
     ) @()
     Invoke-LeakCheck cycle_strong 2 "done (strong cycle)" @("cycle_strong") @(
-        "type=Parent .*root=unreachable",
-        "type=Child .*root=unreachable",
+        "type=Parent .*root=unreachable\r?\n\[arc\] allocation stack: Program__Link__0 <- Program__Main__0\r?\n",
+        "type=Child .*root=unreachable\r?\n\[arc\] allocation stack: Program__Link__0 <- Program__Main__0\r?\n",
         "site=cycle_strong\.cs:",
         "\[arc\] cycle (Parent -> Child -> Parent|Child -> Parent -> Child)"
     ) @("root=static")
@@ -400,7 +416,7 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
         "site=cycle_struct\.cs:",
         "\[arc\] cycle Owner -> Owner -> Owner"
     ) @("root=static")
-    Invoke-LeakCheck cycle_weak 0 "done (weak cycle)" @("cycle_weak") @() @("\[arc\] survivor")
+    Invoke-LeakCheck cycle_weak 0 "done (weak cycle)" @("cycle_weak") @() @("\[arc\] survivor", "\[arc\] allocation stack")
     Invoke-LeakCheck leaks_deep 20000 "deep leaks built" @("leaks_deep") @(
         "type=Link .*root=static",
         "type=Ring .*root=unreachable",
@@ -529,17 +545,18 @@ Invoke-MustFail lambda_ref_parameter "ARC3001" @("lambda_ref_parameter")
 
     Write-Host "--- command line must report an error instead of crashing ---"
     Invoke-Usage missing_option "requires a value" @((Join-Path $root "samples/fib.cs"), "-o")
+    Invoke-Usage unknown_target "unknown target" @((Join-Path $root "samples/fib.cs"), "--target", "invalid")
     $missingTool = Join-Path $build "no-such-tool.exe"
     Invoke-Usage missing_clang "could not run" @(
         (Join-Path $root "samples/fib.cs"),
         "-o", (Join-Path $build "out/missing_clang"),
-        "--target", "windows",
+        "--target", $Target,
         "--clang", $missingTool,
         "--runtime", $runtime)
     Invoke-Usage missing_llc "could not run" @(
         (Join-Path $root "samples/fib.cs"),
         "-o", (Join-Path $build "out/missing_llc"),
-        "--target", "windows",
+        "--target", $Target,
         "--llc", $missingTool)
 
     Write-Host "--- cycle analysis (ARC3100) ---"
