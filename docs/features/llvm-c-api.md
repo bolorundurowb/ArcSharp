@@ -68,11 +68,15 @@ data layout from the target machine with `DataLayoutObject`, which is what
 `llc` does for a module without one. Without it, the code generator uses the
 default layout.
 
-### The optimisation level matches clang's default for IR input
+### The optimisation level follows the requested `-O` level
 
-The target machine uses `CodeGenLevelNone` and the baseline CPU for x64 or
-ARM64. The writer emits position-independent code for native linking, including
-when Linux links a PIE by default.
+The target machine uses the code generator level that matches `-O0` to `-O3`
+(`None`, `Less`, `Default`, `Aggressive`) and the baseline CPU for x64 or
+ARM64. The default is `-O0`, which is clang's default for IR input; with
+`-O1` or above the writer first runs the
+[optimisation pipeline](optimisation-pipeline.md). The writer emits
+position-independent code for native linking, including when Linux links a
+PIE by default.
 
 ### The target machine is not disposed
 

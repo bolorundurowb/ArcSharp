@@ -23,6 +23,7 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 | `--emit-llvm` | Off | Stop after writing the `.ll` file. |
 | `--dump-ownership` | Off | Print reference ownership classifications and moves to stderr. |
 | `--no-bounds` | Off | Leave out array bounds checks. An out-of-range index then reads or writes arbitrary memory. |
+| `-O0`, `-O1`, `-O2`, `-O3` | `-O0` | The LLVM optimisation level for the object file on the `--clang` path. `-O1` and above run the LLVM optimisation pipeline in-process before the object is written. The `.ll` file and the `--llc` path are unaffected. See [LLVM optimisation pipeline](features/optimisation-pipeline.md). |
 | `-Werror`, `--warn-as-error` | Off | Treat warnings as errors. |
 | `--llc <name>` | `llc` | The LLVM static compiler to use when `--clang` is not given. |
 | `--cc <name>` | `gcc` | The C compiler and linker for Linux and macOS when `--clang` is not given. |
@@ -30,7 +31,9 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 
 Every option that takes a value needs that value. If it is missing, the
 compiler reports `error: option <name> requires a value` and exits with code
-`2`. An unknown target also exits with code `2`. This covers `-o`, `--target`, `--runtime`, `--llc`, `--cc`, and `--clang`.
+`2`. An unknown target also exits with code `2`. This covers `-o`, `--target`, `--runtime`, `--llc`, `--cc`, and `--clang`. An unknown optimisation
+level, such as `-O4`, is reported as `error: unknown optimisation level '4',
+expected 0, 1, 2 or 3` and also exits with code `2`.
 
 If `clang`, `llc`, the `--cc` compiler, or the program started by `--run`
 cannot be started, the compiler reports `error: could not run '<tool>': ...`
