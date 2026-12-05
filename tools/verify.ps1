@@ -6,11 +6,14 @@
   Usage:
     powershell -ExecutionPolicy Bypass -File tools\verify.ps1
     powershell -ExecutionPolicy Bypass -File tools\verify.ps1 -Clang "C:/Program Files/LLVM/bin/clang.exe"
+    powershell -ExecutionPolicy Bypass -File tools\verify.ps1 -OptLevel 0
 #>
 param(
   [string] $Clang,
   [ValidateSet("windows", "linux-x64", "linux-arm64", "macos-arm64")]
-  [string] $Target
+  [string] $Target,
+  [ValidateSet("0", "1", "2", "3")]
+  [string] $OptLevel = "2"
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -82,11 +85,13 @@ try {
             [string]   $Want,
             [string[]] $Sources,
             [int]      $ExpectedExitCode = 0,
-            [switch]   $NoBounds
+            [switch]   $NoBounds,
+            [string]   $Opt = ""
         )
         $srcs = @($Sources | ForEach-Object { Join-Path $root "samples/$_.cs" })
         $outBase = Join-Path $build "out/$Name"
-        $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--run")
+        $opt = if ($Opt) { $Opt } else { $OptLevel }
+        $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--run", "-O$opt")
         if ($NoBounds) { $a += "--no-bounds" }
         $run = Invoke-Captured -Arguments (@($dll) + $a) -Environment @{ ARC_CHECK = "1" }
         $out = $run.Out
@@ -120,7 +125,7 @@ try {
         )
         $srcs = @($Sources | ForEach-Object { Join-Path $root "samples/$_.cs" })
         $outBase = Join-Path $build "out/leak_$Name"
-        $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--run")
+        $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--run", "-O$OptLevel")
         $run = Invoke-Captured -Arguments (@($dll) + $a) -Environment @{ ARC_LEAKS = "1"; ARC_CHECK = "1" }
         $out = $run.Out
         $err = $run.Err
@@ -179,7 +184,7 @@ try {
         )
         $srcs = @($Sources | ForEach-Object { Join-Path $root "samples/negative/$_.cs" })
         $outBase = Join-Path $build "out/abort_$Name"
-        $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--run")
+        $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--run", "-O$OptLevel")
         $run = Invoke-Captured -Arguments (@($dll) + $a) -Environment @{ ARC_CHECK = "1" }
         $ok = ($run.ExitCode -eq 70) -and ($run.Err -match [regex]::Escape($Want)) -and ($run.Out -notmatch "not reached")
         if ($ok -and $Accounting -ne "") {
@@ -393,6 +398,14 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Invoke-Sample dynamic "alloc=87 dead=87 freed=87 live=0" "dynamic PASS" @("dynamic")
     Invoke-Sample unsafe_pointers "alloc=8 dead=8 freed=8 live=0" "unsafe pointers PASS" @("unsafe_pointers")
     Invoke-Sample unsafe_pointer_bounds "alloc=4 dead=4 freed=4 live=0" "pointer bounds PASS" @("unsafe_pointer_bounds") -NoBounds
+
+    # The samples above are compiled with -O$OptLevel. Keep the default,
+    # unoptimised object path covered as well, whatever the harness level is.
+    if ($OptLevel -ne "0") {
+        Write-Host "--- default build without optimisation ---"
+        Invoke-Sample inherit_no_opt "alloc=5 dead=5 freed=5 live=0" "sum=42" @("inherit") -Opt "0"
+        Invoke-Sample finaliser_release_point_no_opt "alloc=17 dead=17 freed=17 live=0" "finaliser release points PASS" @("finaliser_release_point") -Opt "0"
+    }
 
     Write-Host "--- leak detector (ARC_LEAKS=1) ---"
     Invoke-LeakCheck leaks 6 "leaks reported" @("leaks") @(
