@@ -11,6 +11,10 @@ This page explains what that means for the code you write: when objects die,
 why reference cycles leak, and how to break a cycle with `WeakReference<T>`.
 For the compiler's internal rules, see [Architecture](architecture.md#4-the-arc-model-ownership-rules).
 
+The accounting lines that appear in the examples on this page, `[arc] alloc=...`,
+come from programs built with `--verify`. A build without that flag prints only the
+program's own output. See [Verify build mode](features/verify-build-mode.md).
+
 ## What counts as a reference
 
 Objects of class types, strings, arrays, and `WeakReference<T>` objects live on
@@ -413,15 +417,15 @@ The `parent` local is a strong reference. It keeps the parent alive until
 
 ## Finding leaks
 
-Every program prints its accounting line when `Main` returns:
+A program built with `--verify` prints its accounting line when `Main` returns:
 
 ```text
 [arc] alloc=A dead=D freed=F live=L
 ```
 
 `live` is the number of objects that were never destroyed. If it is not zero,
-set the environment variable `ARC_LEAKS` to `1` and run the program again. The
-accounting line is unchanged. Set `ARC_STATS` to `1` to print
+build the program with `--verify`, set the environment variable `ARC_LEAKS` to
+`1`, and run it again. The accounting line is unchanged. Set `ARC_STATS` to `1` to print
 `[arc-stats] retain=R release=S` after that line and before any survivor
 report. The two lines measure different things: the accounting line counts
 objects, and the statistics line counts strong retains and releases. See
@@ -462,8 +466,7 @@ unreachable cycle.
 With that report:
 
 1. Make an unreachable back-reference a `WeakReference<T>`.
-2. Run the program again and check that `live=0`, and that `ARC_LEAKS=1`
-   prints no `survivor` lines.
+2. Build the program with `--verify` again, run it with `ARC_LEAKS=1`, and check that `live=0` and that no `survivor` lines are printed.
 
 `ARC3100` is that warning. It looks at declared field types, not at one object
 graph, so a tree or a singly linked list warns too. A cycle the warning cannot

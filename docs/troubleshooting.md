@@ -59,14 +59,21 @@ the compiler wrote.
 
 ## Running a program
 
+### The program prints no `[arc]` line
+
+The program was built without `--verify`. A release build prints only its own
+output, and the accounting line, `ARC_CHECK`, `ARC_LEAKS` and `ARC_STATS` do
+nothing in it. Add `--verify` to the compiler command and build the program
+again. See [Verify build mode](features/verify-build-mode.md).
+
 ### `Unhandled exception. System.IndexOutOfRangeException: ...`, exit code 70
 
 An exception reached the end of `Main` without a `catch` clause that matched it.
 The runtime prints the exception type and message, then the `[arc]` line, and
 exits with code `70`. There is no stack trace. Find the `throw`, or the runtime
 check that raised it, from the message, and either fix the cause or catch it.
-The `[arc]` line shows `live=0` for a program with no leaks, because the unwind
-released everything.
+The `[arc]` line appears only in a `--verify` build. It shows `live=0` for a
+program with no leaks, because the unwind released everything.
 
 The runtime raises these:
 
@@ -127,8 +134,8 @@ order.
 
 ### `live` is greater than zero
 
-Some objects were never destroyed. Run the program again with the environment
-variable `ARC_LEAKS` set to `1`. Each surviving object is printed after the
+Some objects were never destroyed. Build the program with `--verify`, then run
+it again with the environment variable `ARC_LEAKS` set to `1`. Each surviving object is printed after the
 accounting line. `root=unreachable` is a leak, and a following `[arc] cycle`
 line names the types in a strong cycle. `root=static` is an object a static
 field still holds; static fields are not cleared when `Main` returns. See

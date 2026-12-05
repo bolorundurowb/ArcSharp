@@ -1,6 +1,6 @@
 # Retain and release statistics
 
-Set `ARC_STATS=1` in the environment when running a native ArcSharp program.
+Build the program with `--verify`, then set `ARC_STATS=1` in the environment when running it. A release build ignores `ARC_STATS`.
 After the accounting line, the runtime prints one extra line to stderr:
 
 ```text

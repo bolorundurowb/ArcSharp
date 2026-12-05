@@ -34,7 +34,7 @@ The numbers depend on the machine.
 
 ## Results (119 samples, Windows x64, 5 December 2026)
 
-`tools\verify.ps1` reported **258 passed, 0 failed** with the .NET 11.0.100 SDK.
+`tools\verify.ps1` reported **262 passed, 0 failed** with the .NET 11.0.100 SDK.
 Every sample was compiled through the [LLVM optimisation
 pipeline](features/optimisation-pipeline.md) at `-O2`. The harness ran two
 further samples without an optimisation flag to exercise the compiler's
@@ -43,7 +43,12 @@ default. The run used the
 sample and checked [PDB output and allocation stacks](features/debug-information.md).
 The harness covers 119 sample programs, 5 leak-report checks (`ARC_LEAKS=1`),
 111 must-fail diagnostics, run-time abort and command-line checks, cycle and
-`ARC3200` diagnostics, analyser tests, and the reference surface. `live=0` means every object was reclaimed.
+`ARC3200` diagnostics, analyser tests, the reference surface, and 5 release
+checks. The sample, leak and abort checks build with `--verify`. The release
+checks build five samples without it, with the verification environment
+variables set, and require the same exit codes and output with no accounting
+lines. See [Verify build mode](features/verify-build-mode.md).
+`live=0` means every object was reclaimed.
 `byref` allocates nothing because it uses only value types, and `numerics` allocates only the strings of one concatenation check.
 `cycle_strong`, `cycle_struct`, `finaliser_cycle`, `lambda_cycle` and `event_cycle` are the leaks the harness
 asserts on purpose.

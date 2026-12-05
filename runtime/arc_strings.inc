@@ -11,7 +11,7 @@ static void* arc_str_alloc(intptr_t len, const char* site) {
     ObjHeader* h = (ObjHeader*)arc_zalloc(32 + (size_t)len * sizeof(uint16_t), "a string");
     h->strong = 1; h->weak = 1; h->type = &arc_str_ti;
     *(intptr_t*)((char*)h + 24) = len;
-    g_alloc++;
+    ARC_ACCOUNT(g_alloc++);
     track(h, site);
     return h;
 }

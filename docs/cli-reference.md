@@ -22,6 +22,7 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 | `--emit-llvm` | Off | Stop after writing the `.ll` file. |
 | `--dump-ownership` | Off | Print reference ownership classifications and moves to stderr. |
 | `--no-bounds` | Off | Leave out array bounds checks. An out-of-range index then reads or writes arbitrary memory. |
+| `--verify` | Off | Build the runtime with its accounting, checks and leak report (`-DARC_VERIFY`). The `[arc]` line, the `ARC_CHECK`, `ARC_LEAKS` and `ARC_STATS` options, and the leak report exist only in such a build. The verification harness uses it. See [Verify build mode](features/verify-build-mode.md). |
 | `-O0`, `-O1`, `-O2`, `-O3` | `-O0` | The LLVM optimisation level for the object file. `-O1` and above run the LLVM optimisation pipeline in-process before the object is written. The `.ll` file contains the original IR. See [LLVM optimisation pipeline](features/optimisation-pipeline.md). |
 | `-Werror` | Off | Treat warnings as errors. |
 | `-h`, `--help` | | Print a one-line usage summary. |
@@ -51,17 +52,19 @@ requires its linker, headers and libraries.
 
 The compiler writes diagnostics and progress lines, such as
 `[arcsharp] wrote hello.ll`, to **standard error**. A program run with `--run`
-writes its own output to standard output, and the runtime writes its
-accounting line, `[arc] alloc=... live=...`, to standard error.
+writes its own output to standard output. A program built with `--verify`
+also writes its accounting line, `[arc] alloc=... live=...`, to standard error.
+A program built without `--verify` writes nothing extra.
 
-Set the environment variable `ARC_LEAKS` to `1` before running a program to
-print each object still alive when `Main` returns, with its allocation site
-and any ArcSharp method frames captured at allocation time.
-See [Finding leaks](memory-model.md#finding-leaks).
+In a program built with `--verify`, set the environment variable `ARC_LEAKS`
+to `1` before running it to print each object still alive when `Main`
+returns, with its allocation site and any ArcSharp method frames captured at
+allocation time. See [Finding leaks](memory-model.md#finding-leaks).
 
-Set `ARC_STATS` to `1` to print `[arc-stats] retain=R release=S` on the next
-line. That count is the strong retain and release traffic for the run. It is
-separate from the accounting line, which keeps its format. See
+In a program built with `--verify`, set `ARC_STATS` to `1` to print
+`[arc-stats] retain=R release=S` on the next line. That count is the strong
+retain and release traffic for the run. It is separate from the accounting
+line, which keeps its format. See
 [Retain and release statistics](features/arc-statistics.md).
 
 If you call the compiler from a script, do not treat output on standard error
@@ -84,12 +87,20 @@ When the program is run, its exit codes include:
 |---|---|
 | `0` | A `void` or `Task` entry point finished normally, or an `int` or `Task<int>` entry point returned `0`. |
 | Any value | The value from a parameterless `Main` returning `int` or `Task<int>`. |
-| `70` | An [exception that nothing caught](features/exceptions.md#unhandled-exceptions) (including the ones the runtime raises, such as an array index out of range, a null reference, an invalid cast, an array type mismatch, or a division by zero), a finaliser that resurrected its object (`ResurrectionException`), an allocation that failed (`OutOfMemoryException`), or an [ARC checking mode](features/arc-checking-mode.md) violation. The `[arc]` line is printed first, except after a failed allocation or a checking-mode violation. |
+| `70` | An [exception that nothing caught](features/exceptions.md#unhandled-exceptions) (including the ones the runtime raises, such as an array index out of range, a null reference, an invalid cast, an array type mismatch, or a division by zero), a finaliser that resurrected its object (`ResurrectionException`), an allocation that failed (`OutOfMemoryException`), or an [ARC checking mode](features/arc-checking-mode.md) violation. In a `--verify` build, the `[arc]` line is printed first, except after a failed allocation or a checking-mode violation. |
 | `-1073741819` (`0xC0000005`) | Access violation. A null reference is now an exception, so this points at a defect or at `--no-bounds` with a bad index. |
 
 ## Examples
 
-Compile and run one file:
+Compile and run one file, with the accounting line:
+
+```powershell
+dotnet bin/Release/net11.0/arcsharp.dll samples/inherit.cs -o $env:TEMP\inherit `
+    --clang "C:/Program Files/LLVM/bin/clang.exe" `
+    --runtime runtime/arc_runtime.c --verify --run
+```
+
+Compile and run one file, without the verification runtime:
 
 ```powershell
 dotnet bin/Release/net11.0/arcsharp.dll samples/inherit.cs -o $env:TEMP\inherit `
@@ -102,7 +113,7 @@ Compile several files into one program:
 ```powershell
 dotnet bin/Release/net11.0/arcsharp.dll samples/mf_main.cs samples/mf_lib.cs `
     -o $env:TEMP\multifile --clang "C:/Program Files/LLVM/bin/clang.exe" `
-    --runtime runtime/arc_runtime.c --run
+    --runtime runtime/arc_runtime.c --verify --run
 ```
 
 Write the LLVM IR only:

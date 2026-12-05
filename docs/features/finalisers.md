@@ -120,7 +120,7 @@ anything it misses.
 
 **At run time.** A strong count above zero after the chain returns prints
 `ResurrectionException: a finaliser of <Type> kept a reference to the object
-it was finalising`, prints the `[arc]` line, and exits with code 70, like the
+it was finalising`, prints the `[arc]` line (in a `--verify` build), and exits with code 70, like the
 other runtime failures. The runtime does not try to keep the object.
 
 ## The GC calls

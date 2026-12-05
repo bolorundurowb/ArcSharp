@@ -69,6 +69,12 @@ open. Working set includes shared libraries mapped into the process. Private
 commit is the process's own pagefile usage, which is the closer figure for
 "how much memory this program added".
 
+The ArcSharp runtime is built with `-DARC_VERIFY`, the same configuration as
+`arcsharp --verify`, because the script reads the `[arc-stats]` line and the
+`live` count from each run. A release build, which has no counters, would be
+the fairer baseline for wall time, and is not measured here. See
+[Verify build mode](verify-build-mode.md#compare-gc-measures-the-verify-build).
+
 `ARC_STATS=1` was set for the ArcSharp runs. The counters increment on every
 run; the variable only turns on the extra line. `ARC_CHECK` was left off,
 because checking mode keeps a registry of live objects and would raise the

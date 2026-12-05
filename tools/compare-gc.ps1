@@ -190,7 +190,7 @@ try {
         }
         $ll = $arcBase + ".ll"
         $arcExe = $arcBase + ".exe"
-        $clangRun = Invoke-Captured -FileName $Clang -Arguments @("-O2", $ll, $runtime, "-o", $arcExe)
+        $clangRun = Invoke-Captured -FileName $Clang -Arguments @("-O2", "-DARC_VERIFY", $ll, $runtime, "-o", $arcExe)
         if ($clangRun.ExitCode -ne 0) {
             Write-Host $clangRun.Err
             Write-Host "clang failed for $name"

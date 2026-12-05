@@ -1,7 +1,10 @@
 <#
   End-to-end verification: builds the compiler, uses LLVM and clang to compile
   every sample to a native executable, then checks its exit code, output and ARC accounting
-  (the `[arc] alloc=.. dead=.. freed=.. live=..` line printed to stderr).
+  (the `[arc] alloc=.. dead=.. freed=.. live=..` line printed to stderr). The samples are
+  built with --verify, which compiles the accounting and checks into the runtime. A release
+  build (no --verify) is checked for the same exit codes and output, and for no accounting
+  lines on stderr.
 
   Usage:
     powershell -ExecutionPolicy Bypass -File tools\verify.ps1
@@ -90,7 +93,7 @@ try {
         )
         $srcs = @($Sources | ForEach-Object { Join-Path $root "samples/$_.cs" })
         $outBase = Join-Path $build "out/$Name"
-        $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--run")
+        $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--verify", "--run")
         if (-not $UseDefaultOptimisation) { $a += "-O$OptLevel" }
         if ($NoBounds) { $a += "--no-bounds" }
         $run = Invoke-Captured -Arguments (@($dll) + $a) -Environment @{ ARC_CHECK = "1" }
@@ -125,7 +128,7 @@ try {
         )
         $srcs = @($Sources | ForEach-Object { Join-Path $root "samples/$_.cs" })
         $outBase = Join-Path $build "out/leak_$Name"
-        $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--run", "-O$OptLevel")
+        $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--verify", "--run", "-O$OptLevel")
         $run = Invoke-Captured -Arguments (@($dll) + $a) -Environment @{ ARC_LEAKS = "1"; ARC_CHECK = "1" }
         $out = $run.Out
         $err = $run.Err
@@ -184,7 +187,7 @@ try {
         )
         $srcs = @($Sources | ForEach-Object { Join-Path $root "samples/negative/$_.cs" })
         $outBase = Join-Path $build "out/abort_$Name"
-        $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--run", "-O$OptLevel")
+        $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--verify", "--run", "-O$OptLevel")
         $run = Invoke-Captured -Arguments (@($dll) + $a) -Environment @{ ARC_CHECK = "1" }
         $ok = ($run.ExitCode -eq 70) -and ($run.Err -match [regex]::Escape($Want)) -and ($run.Out -notmatch "not reached")
         if ($ok -and $Accounting -ne "") {
@@ -198,6 +201,33 @@ try {
         }
         else {
             Write-Host "FAIL  abort/$Name  want='$Want' exit=$($run.ExitCode) output='$($run.Out)' errors='$($run.Err)'"
+            $script:fail++
+        }
+    }
+
+    # A release build, without --verify, run with the verification environment
+    # variables set. They must have no effect: stderr has no [arc] lines and the
+    # exit code and output match the verify build.
+    function Invoke-Release {
+        param(
+            [string]   $Name,
+            [int]      $ExpectedExitCode,
+            [string]   $Want,
+            [string]   $Source,
+            [string]   $Stderr = ""
+        )
+        $src = Join-Path $root "samples/$Source.cs"
+        $outBase = Join-Path $build "out/release_$Name"
+        $a = @($src, "-o", $outBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--run", "-O$OptLevel")
+        $run = Invoke-Captured -Arguments (@($dll) + $a) -Environment @{ ARC_CHECK = "1"; ARC_LEAKS = "1"; ARC_STATS = "1" }
+        $accounting = '\[arc\] (alloc|survivor|cycle|allocation stack)|\[arc-'
+        $ok = ($run.ExitCode -eq $ExpectedExitCode) -and ($run.Out -match [regex]::Escape($Want)) -and ($run.Err -notmatch $accounting) -and ($Stderr -eq "" -or $run.Err -match [regex]::Escape($Stderr))
+        if ($ok) {
+            Write-Host "PASS  release/$Name  (exit $ExpectedExitCode; no accounting output)"
+            $script:pass++
+        }
+        else {
+            Write-Host "FAIL  release/$Name  want_exit=$ExpectedExitCode got_exit=$($run.ExitCode) want_out='$Want' got_out='$($run.Out)' err='$($run.Err)'"
             $script:fail++
         }
     }
@@ -553,6 +583,13 @@ Invoke-MustFail lambda_ref_parameter "ARC3001" @("lambda_ref_parameter")
     Write-Host "--- an unhandled exception ends the program with exit code 70 ---"
     Invoke-RuntimeAbort exception_unhandled "Unhandled exception. System.InvalidOperationException: nobody catches this" @("exception_unhandled") "alloc=4 dead=4 freed=4 live=0"
     Invoke-RuntimeAbort async_unhandled "Unhandled exception. System.InvalidOperationException: async entry fault" @("async_unhandled") "alloc=11 dead=11 freed=11 live=0"
+
+    Write-Host "--- release build (no --verify) is quiet and keeps exit codes ---"
+    Invoke-Release inherit 0 "sum=42" "inherit"
+    Invoke-Release cycle_strong 0 "done (strong cycle)" "cycle_strong"
+    Invoke-Release exception_unhandled 70 "" "negative/exception_unhandled" "Unhandled exception. System.InvalidOperationException: nobody catches this"
+    Invoke-Release finaliser_resurrect_call 70 "" "negative/finaliser_resurrect_call" "ResurrectionException"
+    Invoke-Release exceptions_finaliser 0 "exceptions finaliser PASS" "exceptions_finaliser" "exception in finaliser of"
 
     Write-Host "--- command line must report an error instead of crashing ---"
     Invoke-Usage missing_option "requires a value" @((Join-Path $root "samples/fib.cs"), "-o")

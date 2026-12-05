@@ -22,7 +22,7 @@ Errors fail compilation with exit code 1. Warnings fail compilation with
 | `ARC3xxx` | Unsupported language constructs and ARC hazards shared with the analyser |
 
 The native runtime reports checking-mode violations with an `[arc-check]`
-message and exit code 70. See [ARC checking mode](features/arc-checking-mode.md).
+message and exit code 70. Only a program built with `--verify` checks. See [ARC checking mode](features/arc-checking-mode.md).
 An exception that no handler catches ends the program with exit code 70 too.
 That is a run-time event, not a diagnostic: it prints
 `Unhandled exception. Type: message` and has no code. See

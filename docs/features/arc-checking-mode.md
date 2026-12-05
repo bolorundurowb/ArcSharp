@@ -1,6 +1,6 @@
 # ARC checking mode
 
-Set `ARC_CHECK=1` in the environment when running a native ArcSharp program.
+Build the program with `--verify`, then set `ARC_CHECK=1` in the environment when running it. A release build ignores `ARC_CHECK`.
 An ARC violation prints an `[arc-check]` diagnostic with the operation and
 reason to stderr and exits with code 70.
 

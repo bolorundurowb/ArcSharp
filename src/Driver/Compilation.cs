@@ -20,6 +20,7 @@ public sealed class Options
     public string Runtime = "runtime/arc_runtime.c";
     public string Clang = "clang";
     public int OptLevel;
+    public bool Verify; // build the runtime with ARC_VERIFY: accounting, checks and the [arc] line
 }
 
 public static class Compilation
@@ -105,10 +106,11 @@ public static class Compilation
 
         Console.Error.WriteLine($"[arcsharp] wrote {objPath}");
         var pdbPath = baseName + ".pdb";
+        string[] runtimeDefines = o.Verify ? ["-DARC_VERIFY"] : [];
         string[] linkArgs = windows
-            ? [$"--target={triple}", objPath, o.Runtime, "-g", "-gcodeview", "-o", exe,
+            ? [$"--target={triple}", .. runtimeDefines, objPath, o.Runtime, "-g", "-gcodeview", "-o", exe,
                 "-Xlinker", "/DEBUG:FULL", "-Xlinker", $"/PDB:{Path.GetFullPath(pdbPath)}"]
-            : [$"--target={triple}", objPath, o.Runtime, "-o", exe, .. linkLibraries];
+            : [$"--target={triple}", .. runtimeDefines, objPath, o.Runtime, "-o", exe, .. linkLibraries];
         var linkExitCode = Exec(o.Clang, linkArgs);
         if (linkExitCode != 0)
         {
