@@ -1,6 +1,5 @@
 using ArcSharp.Binding;
 using ArcSharp.Diagnostics;
-using ArcSharp.Lexing;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 
@@ -151,7 +150,7 @@ sealed partial class RoslynLowering
     {
         var type = self.Type;
         var typed = new BoundPatternInput { Type = type };
-        var result = RefCompare(typed, NullLiteral(), TokenKind.BangEquals);
+        var result = RefCompare(typed, NullLiteral(), OperatorKind.BangEquals);
         foreach (var field in fields)
         {
             var nested = _sources.TryGetValue(field.Type, out var source) && IsAnonymousClass(source)

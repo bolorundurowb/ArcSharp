@@ -3,9 +3,7 @@ using LLVMSharp.Interop;
 
 namespace ArcSharp.CodeGen;
 
-// Writes an object file through the LLVM C API, so the driver does not pass the
-// .ll file to llc or clang for that step. The module still arrives as the text
-// the emitter builds.
+// The LLVM C API parses the emitter’s IR text and writes the object file.
 public static class LlvmObjectWriter
 {
     private static bool _x86Initialised;

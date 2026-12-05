@@ -1,25 +1,23 @@
 # LLVM C API object writer
 
 This feature is step 1 of [M12, the production backend](../roadmap.md#m12--production-backend).
-On the `--clang` path, the compiler no longer hands an `.ll` file to `clang` to
-compile it into an object. The compiler parses the IR, verifies it, and writes
-the object file itself through the LLVM C API. `clang` then links that object
-with the C runtime.
+The compiler parses the IR, verifies it, and writes the object file through
+the LLVM C API. Clang then compiles the C runtime and links it with that object.
 
 ## What changed
 
 - `src/CodeGen/LlvmObjectWriter.cs` reads the emitter's IR text with
   `LLVMParseIRInContext`, verifies the module, and writes an object file with
   `LLVMTargetMachineEmitToFile`.
-- `src/Driver/Compilation.cs` calls the writer on the `--clang` path. The
+- `src/Driver/Compilation.cs` calls the writer for native builds. The
   object is `<base>.obj` for `--target windows` and `<base>.o` for
   Linux and macOS targets. The driver passes the selected triple to `clang`
   for the runtime compile and link.
 - `ArcSharp.csproj` references `LLVMSharp.Interop` 22.1.8. That version
   matches the LLVM 22.1.8 release, so the C API and the native library agree.
 
-The `.ll` file is still written on every run. `--emit-llvm`, the `--llc` path,
-and the `--target host` path work as before.
+The driver writes the emitter’s `.ll` file before building the object.
+`--emit-llvm` stops after writing that file.
 
 ## What is not yet done
 
@@ -29,8 +27,7 @@ replaces that text with builder calls, which is the larger part of the work.
 Until that is done, a defect in the emitted text still shows up in the harness
 as a parse error.
 
-The CI matrix runs the object writer and `clang` on each native host. The
-`--llc` path uses an external LLVM tool.
+The CI matrix runs the object writer and Clang on each verified native host.
 
 ## Decisions
 
@@ -64,9 +61,8 @@ finds `LLVM-C.dll` beside `arcsharp.dll`.
 ### The data layout comes from the target machine
 
 The emitter's IR text has no `datalayout` line. The writer sets the module's
-data layout from the target machine with `DataLayoutObject`, which is what
-`llc` does for a module without one. Without it, the code generator uses the
-default layout.
+data layout from the target machine with `DataLayoutObject`. This gives the
+code generator the layout for the selected target.
 
 ### The optimisation level follows the requested `-O` level
 

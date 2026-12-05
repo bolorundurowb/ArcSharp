@@ -21,30 +21,19 @@ Start with the first error, since later diagnostics can follow from it. Roslyn
 reports C# errors with `CS` codes. ArcSharp reports unsupported constructs with
 `ARC3001`. See [Diagnostics](diagnostics.md) for ArcSharp's codes.
 
-### `error: could not run 'llc'`
+### `error: could not run 'clang'`
 
-The compiler could not start `llc`, `clang`, the `--cc` compiler, or the
-program named by `--run`. The rest of the message is the operating-system
-reason, usually that the file was not found. That line is followed by
-`error: llc failed` or `error: clang build failed`. The compiler exits with
-code `2`.
+The compiler exits with code `2` if it cannot start Clang or the program
+built with `--run`. The message includes the operating-system error.
 
-Pass `--clang "C:/Program Files/LLVM/bin/clang.exe"` on Windows or
-`--clang clang` on Linux and macOS. This is the supported
-path on Windows. Without `--clang`, `llc` must be on `PATH`. `. tools\env.ps1`
-adds the default LLVM folder. A wrong `--clang`, `--llc`, or `--cc` path
-produces the same error.
+Put `clang` on `PATH` or pass its full path with `--clang`. On Windows,
+`. tools\env.ps1` adds the default LLVM folder to `PATH` if it exists.
 
 ### `error: option -o requires a value`
 
 An option that takes a value was not followed by one. This covers `-o`,
-`--target`, `--runtime`, `--llc`, `--cc`, and `--clang`. Add the value. The
+`--target`, `--runtime` and `--clang`. Add the value. The
 compiler exits with code `2`.
-
-### `--run` did nothing
-
-On Windows, `--run` works only together with `--clang`. Without it, the
-compiler writes an object file and prints how to link it.
 
 ### `clang` cannot find `arc_runtime.c`
 

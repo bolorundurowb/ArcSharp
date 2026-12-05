@@ -326,8 +326,8 @@ for an invalid Unicode escape, `ARC2011` for an invalid `using` resource,
 specialisations, `ARC2015` for a write through an `in` parameter, and
 `ARC2016` for four forms of a finaliser that stores `this`. Missing generic definitions, wrong arity, and
 unsatisfied constraints report Roslyn `CS` codes. The harness also
-checks that `-o` with no value, an unknown target, and a missing `clang` or
-`llc` are reported as errors and exit with code 2. It checks
+checks that `-o` with no value, an unknown target and a missing Clang executable
+are reported as errors and exit with code 2. It checks
 `ARC3100` in both directions: `cycle_strong`, `cycle_struct` and
 `finaliser_cycle` warn, and `event_cycle` warns when a handler captures its publisher. The `events`, `cycle_weak` and `cycle_weakref` samples stay clean.
 
@@ -419,3 +419,9 @@ fails before it can run a sample, because the native LLVM library from the
 `libLLVM.runtime.osx-arm64` package cannot be loaded on the runner. macOS ARM64
 is therefore not in the matrix; the reason is in
 [Native platform targets](features/native-targets.md#why-macos-arm64-is-not-verified).
+
+After the CLI cleanup removed the external object writer and its missing-tool
+check, the Linux ARM64 harness reported **257 passed, 0 failed** in a .NET
+11.0.100 container with Clang 21.1.8. The default harness used `-O2` with two
+`-O0` samples. A separate `fib` run picked up Clang from `PATH` and matched
+the expected output and ARC counts.

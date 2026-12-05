@@ -1,6 +1,5 @@
 using ArcSharp.Binding;
 using ArcSharp.Diagnostics;
-using ArcSharp.Lexing;
 using ArcSharp.Syntax;
 using BoundKind = ArcSharp.Binding.TypeKind;
 using Microsoft.CodeAnalysis;
@@ -316,7 +315,7 @@ sealed partial class RoslynLowering
 
     private BoundExpr StateIs(IteratorContext context, int state, bool equal) => new BoundBinary
     {
-        Op = equal ? TokenKind.EqualsEquals : TokenKind.BangEquals,
+        Op = equal ? OperatorKind.EqualsEquals : OperatorKind.BangEquals,
         Kind = BinKind.IntCmp,
         Left = CaptureField(This(context.Owner), context.State),
         Right = IntLiteral(state),

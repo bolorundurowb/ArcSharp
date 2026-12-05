@@ -1,5 +1,4 @@
 using ArcSharp.Binding;
-using ArcSharp.Lexing;
 
 namespace ArcSharp.Frontend;
 
@@ -73,7 +72,7 @@ sealed partial class RoslynLowering
         {
             Condition = new BoundBinary
             {
-                Op = TokenKind.EqualsEquals, Kind = BinKind.IntCmp, Left = route, Right = IntLiteral(id), Type = _bool
+                Op = OperatorKind.EqualsEquals, Kind = BinKind.IntCmp, Left = route, Right = IntLiteral(id), Type = _bool
             },
             Then = exit
         };
@@ -150,6 +149,6 @@ sealed partial class RoslynLowering
 
     private BoundBinary AsyncNotNull(BoundLocal local) => new()
     {
-        Op = TokenKind.BangEquals, Kind = BinKind.RefEq, Left = local, Right = DefaultValue(local.Type), Type = _bool
+        Op = OperatorKind.BangEquals, Kind = BinKind.RefEq, Left = local, Right = DefaultValue(local.Type), Type = _bool
     };
 }

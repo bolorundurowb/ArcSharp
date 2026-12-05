@@ -1,6 +1,5 @@
 using ArcSharp.Binding;
 using ArcSharp.Diagnostics;
-using ArcSharp.Lexing;
 using ArcSharp.Syntax;
 using BoundKind = ArcSharp.Binding.TypeKind;
 using RoslynKind = Microsoft.CodeAnalysis.TypeKind;
@@ -120,7 +119,7 @@ sealed partial class RoslynLowering
             RecordMember.EqualityOperator => RecordEqualityOperator(method, roslyn),
             RecordMember.InequalityOperator => new BoundUnary
             {
-                Op = TokenKind.Bang, Operand = RecordEqualityOperator(method, roslyn), Type = _bool
+                Op = OperatorKind.Bang, Operand = RecordEqualityOperator(method, roslyn), Type = _bool
             },
             _ => null
         };
@@ -200,9 +199,9 @@ sealed partial class RoslynLowering
     private BoundExpr And(BoundExpr left, BoundExpr right) => BoolAnd(left, right);
 
     private BoundExpr Or(BoundExpr left, BoundExpr right) =>
-        new BoundBinary { Type = _bool, Op = TokenKind.PipePipe, Kind = BinKind.BoolLogic, Left = left, Right = right };
+        new BoundBinary { Type = _bool, Op = OperatorKind.PipePipe, Kind = BinKind.BoolLogic, Left = left, Right = right };
 
-    private BoundExpr RefCompare(BoundExpr left, BoundExpr right, TokenKind op) =>
+    private BoundExpr RefCompare(BoundExpr left, BoundExpr right, OperatorKind op) =>
         new BoundBinary { Type = _bool, Op = op, Kind = BinKind.RefEq, Left = left, Right = right };
 
     private BoundExpr NullLiteral() => new BoundLiteral { Type = _null, LitKind = LiteralKind.Null };
@@ -216,7 +215,7 @@ sealed partial class RoslynLowering
     };
 
     private BoundExpr Concatenate(BoundExpr left, BoundExpr right) =>
-        new BoundBinary { Type = _string, Op = TokenKind.Plus, Kind = BinKind.StrConcat, Left = left, Right = right };
+        new BoundBinary { Type = _string, Op = OperatorKind.Plus, Kind = BinKind.StrConcat, Left = left, Right = right };
 
     private static IMethodSymbol? FindRecordMethod(INamedTypeSymbol type, string name, Func<IMethodSymbol, bool> match) =>
         type.GetMembers(name).OfType<IMethodSymbol>().FirstOrDefault(match);
@@ -232,9 +231,6 @@ sealed partial class RoslynLowering
     private MethodSymbol? RecordHashMethod(INamedTypeSymbol type) =>
         MapRecordMethod(type, "GetHashCode", method => method.Parameters.Length == 0);
 
-    private MethodSymbol? RecordTextMethod(INamedTypeSymbol type) =>
-        MapRecordMethod(type, "ToString", method => method.Parameters.Length == 0);
-
     private BoundExpr RecordEquals(MethodSymbol method, IMethodSymbol roslyn)
     {
         var type = method.Owner;
@@ -242,7 +238,7 @@ sealed partial class RoslynLowering
         var self = new BoundThis { Type = type };
         var other = new BoundParam { Symbol = method.Parameters[0], Type = type };
 
-        var result = RefCompare(other, NullLiteral(), TokenKind.BangEquals);
+        var result = RefCompare(other, NullLiteral(), OperatorKind.BangEquals);
         if (IsRecordClass(roslynType.BaseType))
         {
             var baseType = (INamedTypeSymbol)roslynType.BaseType!;
@@ -298,16 +294,16 @@ sealed partial class RoslynLowering
             return ErrorExpr();
         }
 
-        var viaEquals = And(RefCompare(left, NullLiteral(), TokenKind.BangEquals),
+        var viaEquals = And(RefCompare(left, NullLiteral(), OperatorKind.BangEquals),
             BindMemberCall(left, equals, [right]));
-        return Or(RefCompare(left, right, TokenKind.EqualsEquals), viaEquals);
+        return Or(RefCompare(left, right, OperatorKind.EqualsEquals), viaEquals);
     }
 
     private BoundExpr ValueEquals(BoundExpr left, BoundExpr right, TypeSymbol type)
     {
         if (type == _string)
         {
-            return new BoundBinary { Type = _bool, Op = TokenKind.EqualsEquals, Kind = BinKind.StrEq, Left = left, Right = right };
+            return new BoundBinary { Type = _bool, Op = OperatorKind.EqualsEquals, Kind = BinKind.StrEq, Left = left, Right = right };
         }
 
         if (type.Kind == BoundKind.Class && _sources.TryGetValue(type, out var source) && IsRecordClass(source))
@@ -321,7 +317,7 @@ sealed partial class RoslynLowering
 
         if (type.IsReferenceType)
         {
-            return RefCompare(left, right, TokenKind.EqualsEquals);
+            return RefCompare(left, right, OperatorKind.EqualsEquals);
         }
 
         if (type.Kind is BoundKind.Struct)
@@ -341,7 +337,7 @@ sealed partial class RoslynLowering
         };
         return new BoundBinary
         {
-            Type = _bool, Op = TokenKind.EqualsEquals, Kind = kind, IsUnsigned = unsigned, Left = left, Right = right
+            Type = _bool, Op = OperatorKind.EqualsEquals, Kind = kind, IsUnsigned = unsigned, Left = left, Right = right
         };
     }
 
@@ -376,10 +372,10 @@ sealed partial class RoslynLowering
 
             var scaled = new BoundBinary
             {
-                Type = _int, Op = TokenKind.Star, Kind = BinKind.IntArith, Left = hash,
+                Type = _int, Op = OperatorKind.Star, Kind = BinKind.IntArith, Left = hash,
                 Right = new BoundLiteral { Type = _int, LitKind = LiteralKind.Int, IntValue = 31 }
             };
-            hash = new BoundBinary { Type = _int, Op = TokenKind.Plus, Kind = BinKind.IntArith, Left = scaled, Right = part };
+            hash = new BoundBinary { Type = _int, Op = OperatorKind.Plus, Kind = BinKind.IntArith, Left = scaled, Right = part };
         }
 
         return hash;
@@ -392,7 +388,7 @@ sealed partial class RoslynLowering
             var input = new BoundPatternInput { Type = type };
             return Capture(value, input, new BoundChoice
             {
-                Condition = RefCompare(input, NullLiteral(), TokenKind.EqualsEquals),
+                Condition = RefCompare(input, NullLiteral(), OperatorKind.EqualsEquals),
                 WhenTrue = Number(0),
                 WhenFalse = new BoundLength { Receiver = input, IsString = true, Type = _int },
                 Type = _int
@@ -415,7 +411,7 @@ sealed partial class RoslynLowering
             var input = new BoundPatternInput { Type = type };
             return Capture(value, input, new BoundChoice
             {
-                Condition = RefCompare(input, NullLiteral(), TokenKind.EqualsEquals),
+                Condition = RefCompare(input, NullLiteral(), OperatorKind.EqualsEquals),
                 WhenTrue = Number(0),
                 WhenFalse = BindMemberCall(input, hashMethod, []),
                 Type = _int
@@ -529,7 +525,7 @@ sealed partial class RoslynLowering
             {
                 Condition = new BoundBinary
                 {
-                    Type = _bool, Op = TokenKind.EqualsEquals, Kind = BinKind.IntCmp,
+                    Type = _bool, Op = OperatorKind.EqualsEquals, Kind = BinKind.IntCmp,
                     IsUnsigned = representation.IsUnsignedInteger, Left = input, Right = literal
                 },
                 WhenTrue = TextLiteral(constant.Name, owner),
@@ -693,7 +689,7 @@ sealed partial class RoslynLowering
             : TextLiteral(type.Name, _currentType);
         return Capture(value, input, new BoundChoice
         {
-            Condition = RefCompare(input, NullLiteral(), TokenKind.BangEquals),
+            Condition = RefCompare(input, NullLiteral(), OperatorKind.BangEquals),
             WhenTrue = text,
             WhenFalse = TextLiteral("", _currentType),
             Type = _string

@@ -4,8 +4,8 @@ using ArcSharp.Binding;
 using ArcSharp.Diagnostics;
 using ArcSharp.Syntax;
 using BoundKind = ArcSharp.Binding.TypeKind;
-using Diagnostic = ArcSharp.Lexing.Diagnostic;
-using DiagnosticSeverity = ArcSharp.Lexing.DiagnosticSeverity;
+using Diagnostic = ArcSharp.Diagnostics.Diagnostic;
+using DiagnosticSeverity = ArcSharp.Diagnostics.DiagnosticSeverity;
 using RefKind = ArcSharp.Syntax.RefKind;
 using RoslynKind = Microsoft.CodeAnalysis.TypeKind;
 using Microsoft.CodeAnalysis;
@@ -730,8 +730,6 @@ sealed partial class RoslynLowering
             Type = mapped,
             Owner = owner,
             IsStatic = property.IsStatic,
-            HasGetter = property.GetMethod != null,
-            HasSetter = property.SetMethod != null,
             BackingField = backing
         };
         owner.Properties.Add(prop);

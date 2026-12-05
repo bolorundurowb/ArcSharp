@@ -1,4 +1,4 @@
-namespace ArcSharp.Lexing;
+namespace ArcSharp.Diagnostics;
 
 public enum DiagnosticSeverity
 {

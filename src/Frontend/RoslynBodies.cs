@@ -1,11 +1,10 @@
 using System.Collections.Immutable;
 using ArcSharp.Binding;
 using ArcSharp.Diagnostics;
-using ArcSharp.Lexing;
 using ArcSharp.Syntax;
 using BinaryOperatorKind = Microsoft.CodeAnalysis.Operations.BinaryOperatorKind;
 using BoundKind = ArcSharp.Binding.TypeKind;
-using DiagnosticSeverity = ArcSharp.Lexing.DiagnosticSeverity;
+using DiagnosticSeverity = ArcSharp.Diagnostics.DiagnosticSeverity;
 using RefKind = ArcSharp.Syntax.RefKind;
 using RoslynKind = Microsoft.CodeAnalysis.TypeKind;
 using UnaryOperatorKind = Microsoft.CodeAnalysis.Operations.UnaryOperatorKind;
@@ -603,7 +602,7 @@ sealed partial class RoslynLowering
                         section.IsDefault = true;
                         break;
                     case ISingleValueCaseClauseOperation label:
-                        section.Tests.Add(LowerPatternComparison(label, input, label.Value, TokenKind.EqualsEquals));
+                        section.Tests.Add(LowerPatternComparison(label, input, label.Value, OperatorKind.EqualsEquals));
                         break;
                     case IPatternCaseClauseOperation pattern:
                         section.Tests.Add(LowerGuardedPattern(pattern.Pattern, pattern.Guard, input));
@@ -690,7 +689,7 @@ sealed partial class RoslynLowering
             Init = new BoundLocalDecl { Symbol = index, Initializer = Number(0) },
             Condition = new BoundBinary
             {
-                Op = TokenKind.Less, Kind = BinKind.IntCmp, Left = Read(index), Type = _bool,
+                Op = OperatorKind.Less, Kind = BinKind.IntCmp, Left = Read(index), Type = _bool,
                 Right = new BoundLength { Receiver = Read(array), Type = _int }
             },
             Body = iteration.Type.IsReferenceType || iteration.Type.Kind == BoundKind.Struct
@@ -701,7 +700,7 @@ sealed partial class RoslynLowering
                 Target = Read(index), Type = _int,
                 Value = new BoundBinary
                 {
-                    Op = TokenKind.Plus, Kind = BinKind.IntArith, Left = Read(index), Right = Number(1), Type = _int
+                    Op = OperatorKind.Plus, Kind = BinKind.IntArith, Left = Read(index), Right = Number(1), Type = _int
                 }
             }
         };
@@ -1455,7 +1454,7 @@ sealed partial class RoslynLowering
         {
             folded = new BoundBinary
             {
-                Op = TokenKind.Plus,
+                Op = OperatorKind.Plus,
                 Kind = BinKind.StrConcat,
                 Left = folded,
                 Right = parts[i],
@@ -1762,7 +1761,7 @@ sealed partial class RoslynLowering
 
             return new BoundBinary
             {
-                Op = binary.OperatorKind == BinaryOperatorKind.ConditionalAnd ? TokenKind.AmpAmp : TokenKind.PipePipe,
+                Op = binary.OperatorKind == BinaryOperatorKind.ConditionalAnd ? OperatorKind.AmpAmp : OperatorKind.PipePipe,
                 Kind = BinKind.BoolLogic,
                 Left = LowerExpr(binary.LeftOperand),
                 Right = LowerExpr(binary.RightOperand),
@@ -1776,7 +1775,7 @@ sealed partial class RoslynLowering
             var first = LowerExpr(UnwrapBoxing(binary.LeftOperand));
             return new BoundBinary
             {
-                Op = TokenKind.Plus,
+                Op = OperatorKind.Plus,
                 Kind = BinKind.StrConcat,
                 Left = PreserveAsyncLeft(binary,
                     StringOperand(first, binary.LeftOperand.Syntax)),
@@ -1788,22 +1787,22 @@ sealed partial class RoslynLowering
         var left = PreserveAsyncLeft(binary, LowerExpr(binary.LeftOperand));
         var right = LowerExpr(binary.RightOperand);
         var op = BinaryToken(binary.OperatorKind);
-        if (op is TokenKind.EqualsEquals or TokenKind.BangEquals
+        if (op is OperatorKind.EqualsEquals or OperatorKind.BangEquals
             && binary.LeftOperand.Type?.SpecialType == SpecialType.System_String
             && binary.RightOperand.Type?.SpecialType == SpecialType.System_String)
         {
             return new BoundBinary { Op = op, Kind = BinKind.StrEq, Left = left, Right = right, Type = _bool };
         }
 
-        if (op is TokenKind.EqualsEquals or TokenKind.BangEquals
+        if (op is OperatorKind.EqualsEquals or OperatorKind.BangEquals
             && (left.Type.IsReferenceType || right.Type.IsReferenceType || left.Type == _null || right.Type == _null))
         {
             return new BoundBinary { Op = op, Kind = BinKind.RefEq, Left = left, Right = right, Type = _bool };
         }
 
         var operand = left.Type.Kind == BoundKind.Error ? right.Type : left.Type;
-        var compare = op is TokenKind.Less or TokenKind.LessEquals or TokenKind.Greater
-            or TokenKind.GreaterEquals or TokenKind.EqualsEquals or TokenKind.BangEquals;
+        var compare = op is OperatorKind.Less or OperatorKind.LessEquals or OperatorKind.Greater
+            or OperatorKind.GreaterEquals or OperatorKind.EqualsEquals or OperatorKind.BangEquals;
         var representation = left.Type.EnumUnderlyingType ?? right.Type.EnumUnderlyingType;
         if (representation != null)
         {
@@ -1869,17 +1868,17 @@ sealed partial class RoslynLowering
 
         if (unary.OperatorKind == UnaryOperatorKind.Not)
         {
-            return new BoundUnary { Op = TokenKind.Bang, Operand = operand, Type = _bool };
+            return new BoundUnary { Op = OperatorKind.Bang, Operand = operand, Type = _bool };
         }
 
         if (unary.OperatorKind == UnaryOperatorKind.BitwiseNegation)
         {
-            return new BoundUnary { Op = TokenKind.Tilde, Operand = operand, Type = operand.Type };
+            return new BoundUnary { Op = OperatorKind.Tilde, Operand = operand, Type = operand.Type };
         }
 
         if (unary.OperatorKind == UnaryOperatorKind.Minus)
         {
-            return new BoundUnary { Op = TokenKind.Minus, Operand = operand, Type = operand.Type, IsChecked = unary.IsChecked };
+            return new BoundUnary { Op = OperatorKind.Minus, Operand = operand, Type = operand.Type, IsChecked = unary.IsChecked };
         }
 
         return UnsupportedExpr(unary);
@@ -2522,26 +2521,26 @@ sealed partial class RoslynLowering
         return new BoundLiteral { Type = type == _error ? _int : type, LitKind = LiteralKind.Int };
     }
 
-    private static TokenKind BinaryToken(BinaryOperatorKind kind) => kind switch
+    private static OperatorKind BinaryToken(BinaryOperatorKind kind) => kind switch
     {
-        BinaryOperatorKind.Add => TokenKind.Plus,
-        BinaryOperatorKind.Subtract => TokenKind.Minus,
-        BinaryOperatorKind.Multiply => TokenKind.Star,
-        BinaryOperatorKind.Divide => TokenKind.Slash,
-        BinaryOperatorKind.Remainder => TokenKind.Percent,
-        BinaryOperatorKind.And => TokenKind.Amp,
-        BinaryOperatorKind.Or => TokenKind.Pipe,
-        BinaryOperatorKind.ExclusiveOr => TokenKind.Caret,
-        BinaryOperatorKind.LeftShift => TokenKind.LeftShift,
-        BinaryOperatorKind.RightShift => TokenKind.RightShift,
-        BinaryOperatorKind.UnsignedRightShift => TokenKind.UnsignedRightShift,
-        BinaryOperatorKind.Equals => TokenKind.EqualsEquals,
-        BinaryOperatorKind.NotEquals => TokenKind.BangEquals,
-        BinaryOperatorKind.LessThan => TokenKind.Less,
-        BinaryOperatorKind.LessThanOrEqual => TokenKind.LessEquals,
-        BinaryOperatorKind.GreaterThan => TokenKind.Greater,
-        BinaryOperatorKind.GreaterThanOrEqual => TokenKind.GreaterEquals,
-        _ => TokenKind.Plus
+        BinaryOperatorKind.Add => OperatorKind.Plus,
+        BinaryOperatorKind.Subtract => OperatorKind.Minus,
+        BinaryOperatorKind.Multiply => OperatorKind.Star,
+        BinaryOperatorKind.Divide => OperatorKind.Slash,
+        BinaryOperatorKind.Remainder => OperatorKind.Percent,
+        BinaryOperatorKind.And => OperatorKind.Amp,
+        BinaryOperatorKind.Or => OperatorKind.Pipe,
+        BinaryOperatorKind.ExclusiveOr => OperatorKind.Caret,
+        BinaryOperatorKind.LeftShift => OperatorKind.LeftShift,
+        BinaryOperatorKind.RightShift => OperatorKind.RightShift,
+        BinaryOperatorKind.UnsignedRightShift => OperatorKind.UnsignedRightShift,
+        BinaryOperatorKind.Equals => OperatorKind.EqualsEquals,
+        BinaryOperatorKind.NotEquals => OperatorKind.BangEquals,
+        BinaryOperatorKind.LessThan => OperatorKind.Less,
+        BinaryOperatorKind.LessThanOrEqual => OperatorKind.LessEquals,
+        BinaryOperatorKind.GreaterThan => OperatorKind.Greater,
+        BinaryOperatorKind.GreaterThanOrEqual => OperatorKind.GreaterEquals,
+        _ => OperatorKind.Plus
     };
 
     private static bool IsStringSide(IOperation operation)

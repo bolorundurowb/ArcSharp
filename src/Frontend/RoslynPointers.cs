@@ -1,5 +1,4 @@
 using ArcSharp.Binding;
-using ArcSharp.Lexing;
 using ArcSharp.Syntax;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -178,7 +177,7 @@ sealed partial class RoslynLowering
                 index = new BoundBinary
                 {
                     Kind = BinKind.LongArith,
-                    Op = TokenKind.Minus,
+                    Op = OperatorKind.Minus,
                     Type = _long,
                     Left = new BoundLiteral { Type = _long, LitKind = LiteralKind.Long },
                     Right = new BoundConversion { Type = _long, Operand = index }

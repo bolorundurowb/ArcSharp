@@ -1,6 +1,5 @@
 using ArcSharp.Binding;
 using ArcSharp.Diagnostics;
-using ArcSharp.Lexing;
 using ArcSharp.Syntax;
 using BoundKind = ArcSharp.Binding.TypeKind;
 using Microsoft.CodeAnalysis;
@@ -96,9 +95,9 @@ sealed partial class RoslynLowering
 
         var first = new BoundPatternInput { Type = type };
         var second = new BoundPatternInput { Type = type };
-        var comparison = Choose(RefCompare(first, NullLiteral(), TokenKind.EqualsEquals),
-            Choose(RefCompare(second, NullLiteral(), TokenKind.EqualsEquals), Number(0), Number(-1)),
-            Choose(RefCompare(second, NullLiteral(), TokenKind.EqualsEquals), Number(1),
+        var comparison = Choose(RefCompare(first, NullLiteral(), OperatorKind.EqualsEquals),
+            Choose(RefCompare(second, NullLiteral(), OperatorKind.EqualsEquals), Number(0), Number(-1)),
+            Choose(RefCompare(second, NullLiteral(), OperatorKind.EqualsEquals), Number(1),
                 BindMemberCall(first, compare, [second])));
         return Capture(left, first, Capture(right, second, comparison));
     }
@@ -116,21 +115,21 @@ sealed partial class RoslynLowering
         var first = new BoundPatternInput { Type = type };
         var second = new BoundPatternInput { Type = type };
 
-        BoundExpr Test(TokenKind op, BoundExpr a, BoundExpr b) => new BoundBinary
+        BoundExpr Test(OperatorKind op, BoundExpr a, BoundExpr b) => new BoundBinary
         {
             Type = _bool, Op = op, Kind = kind, IsUnsigned = unsigned, Left = a, Right = b
         };
 
-        BoundExpr order = Choose(Test(TokenKind.Less, first, second), Number(-1),
-            Choose(Test(TokenKind.Greater, first, second), Number(1), Number(0)));
+        BoundExpr order = Choose(Test(OperatorKind.Less, first, second), Number(-1),
+            Choose(Test(OperatorKind.Greater, first, second), Number(1), Number(0)));
         if (nanFirst)
         {
             // Neither operand is less or greater only when one is NaN or both are equal.
-            var firstIsNan = Test(TokenKind.BangEquals, first, first);
-            var secondIsNan = Test(TokenKind.BangEquals, second, second);
-            order = Choose(Test(TokenKind.Less, first, second), Number(-1),
-                Choose(Test(TokenKind.Greater, first, second), Number(1),
-                    Choose(Test(TokenKind.EqualsEquals, first, second), Number(0),
+            var firstIsNan = Test(OperatorKind.BangEquals, first, first);
+            var secondIsNan = Test(OperatorKind.BangEquals, second, second);
+            order = Choose(Test(OperatorKind.Less, first, second), Number(-1),
+                Choose(Test(OperatorKind.Greater, first, second), Number(1),
+                    Choose(Test(OperatorKind.EqualsEquals, first, second), Number(0),
                         Choose(firstIsNan, Choose(secondIsNan, Number(0), Number(-1)), Number(1)))));
         }
 
@@ -161,7 +160,7 @@ sealed partial class RoslynLowering
             Operand = new BoundNewObject { Type = wrapper, Ctor = constructor, Arguments = [input], Site = Site(syntax) }
         };
         var missing = new BoundLiteral { Type = target, LitKind = LiteralKind.Null };
-        return Capture(array, input, Choose(RefCompare(input, NullLiteral(), TokenKind.EqualsEquals), missing, created));
+        return Capture(array, input, Choose(RefCompare(input, NullLiteral(), OperatorKind.EqualsEquals), missing, created));
     }
 
     private static BoundExpr Choose(BoundExpr condition, BoundExpr whenTrue, BoundExpr whenFalse) =>
@@ -174,7 +173,7 @@ sealed partial class RoslynLowering
     {
         if (type == _string)
         {
-            return new BoundBinary { Type = _bool, Op = TokenKind.EqualsEquals, Kind = BinKind.StrEq, Left = left, Right = right };
+            return new BoundBinary { Type = _bool, Op = OperatorKind.EqualsEquals, Kind = BinKind.StrEq, Left = left, Right = right };
         }
 
         if (type.IsFloat || type == _decimal || type.IsDelegate)
@@ -189,7 +188,7 @@ sealed partial class RoslynLowering
 
         if (type.Kind is BoundKind.Array or BoundKind.Interface)
         {
-            return RefCompare(left, right, TokenKind.EqualsEquals);
+            return RefCompare(left, right, OperatorKind.EqualsEquals);
         }
 
         if (type == _object || !_sources.TryGetValue(type, out var source))
@@ -223,7 +222,7 @@ sealed partial class RoslynLowering
                 && method.Parameters[0].Type.SpecialType == SpecialType.System_Object);
         if (equals == null)
         {
-            return RefCompare(left, right, TokenKind.EqualsEquals);
+            return RefCompare(left, right, OperatorKind.EqualsEquals);
         }
 
         return EqualsThroughMethod(left, right, type, equals);
@@ -239,8 +238,8 @@ sealed partial class RoslynLowering
             : rightInput;
         var comparison = new BoundChoice
         {
-            Condition = RefCompare(leftInput, NullLiteral(), TokenKind.EqualsEquals),
-            WhenTrue = RefCompare(rightInput, NullLiteral(), TokenKind.EqualsEquals),
+            Condition = RefCompare(leftInput, NullLiteral(), OperatorKind.EqualsEquals),
+            WhenTrue = RefCompare(rightInput, NullLiteral(), OperatorKind.EqualsEquals),
             WhenFalse = BindMemberCall(leftInput, equals, [argument]),
             Type = _bool
         };
@@ -313,10 +312,10 @@ sealed partial class RoslynLowering
         var input = new BoundPatternInput { Type = type };
         var shifted = new BoundBinary
         {
-            Type = type, Op = TokenKind.RightShift, Kind = BinKind.LongArith, IsUnsigned = type.IsUnsignedInteger,
+            Type = type, Op = OperatorKind.RightShift, Kind = BinKind.LongArith, IsUnsigned = type.IsUnsignedInteger,
             Left = input, Right = Number(32)
         };
-        var folded = new BoundBinary { Type = type, Op = TokenKind.Caret, Kind = BinKind.LongArith, Left = input, Right = shifted };
+        var folded = new BoundBinary { Type = type, Op = OperatorKind.Caret, Kind = BinKind.LongArith, Left = input, Right = shifted };
         return Capture(value, input, NumericConversion(folded, _int));
     }
 
@@ -326,7 +325,7 @@ sealed partial class RoslynLowering
         var input = new BoundPatternInput { Type = type };
         return Capture(value, input, new BoundChoice
         {
-            Condition = RefCompare(input, NullLiteral(), TokenKind.EqualsEquals),
+            Condition = RefCompare(input, NullLiteral(), OperatorKind.EqualsEquals),
             WhenTrue = Number(0),
             WhenFalse = hashOfInput(input),
             Type = _int

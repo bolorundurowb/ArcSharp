@@ -1,5 +1,4 @@
 using ArcSharp.Binding;
-using ArcSharp.Lexing;
 using ArcSharp.Syntax;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
@@ -192,9 +191,9 @@ sealed partial class RoslynLowering
             operation = unary.OperatorKind switch
             {
                 UnaryOperatorKind.Plus => operand,
-                UnaryOperatorKind.Minus => new BoundUnary { Type = element, Op = TokenKind.Minus, Operand = operand, IsChecked = unary.IsChecked },
-                UnaryOperatorKind.Not => new BoundUnary { Type = element, Op = TokenKind.Bang, Operand = operand },
-                UnaryOperatorKind.BitwiseNegation => new BoundUnary { Type = element, Op = TokenKind.Tilde, Operand = operand },
+                UnaryOperatorKind.Minus => new BoundUnary { Type = element, Op = OperatorKind.Minus, Operand = operand, IsChecked = unary.IsChecked },
+                UnaryOperatorKind.Not => new BoundUnary { Type = element, Op = OperatorKind.Bang, Operand = operand },
+                UnaryOperatorKind.BitwiseNegation => new BoundUnary { Type = element, Op = OperatorKind.Tilde, Operand = operand },
                 _ => null
             };
         }
@@ -241,7 +240,7 @@ sealed partial class RoslynLowering
     // operand is, except for comparisons and for bool? & and |. With
     // operationType the operands are widened to it and the result is narrowed
     // back to the nullable element, which is how a compound assignment works.
-    private BoundExpr LiftedBinary(BoundExpr left, BoundExpr right, TokenKind op, TypeSymbol type, bool isChecked,
+    private BoundExpr LiftedBinary(BoundExpr left, BoundExpr right, OperatorKind op, TypeSymbol type, bool isChecked,
         MethodSymbol? userMethod, TypeSymbol? operationType)
     {
         var a = new BoundPatternInput { Type = left.Type };
@@ -250,7 +249,7 @@ sealed partial class RoslynLowering
         var second = ReadNullableValue(b);
         if (operationType != null)
         {
-            var isShift = op is TokenKind.LeftShift or TokenKind.RightShift or TokenKind.UnsignedRightShift;
+            var isShift = op is OperatorKind.LeftShift or OperatorKind.RightShift or OperatorKind.UnsignedRightShift;
             first = NumericConversion(first, operationType);
             second = NumericConversion(second, isShift ? _int : operationType);
         }
@@ -286,25 +285,25 @@ sealed partial class RoslynLowering
         var hasBoth = BoolAnd(HasNullableValue(a), HasNullableValue(b));
         BoundExpr whenMissing = op switch
         {
-            TokenKind.EqualsEquals => BoolAnd(Not(HasNullableValue(a)), Not(HasNullableValue(b))),
-            TokenKind.BangEquals => Not(BoolAnd(Not(HasNullableValue(a)), Not(HasNullableValue(b)))),
+            OperatorKind.EqualsEquals => BoolAnd(Not(HasNullableValue(a)), Not(HasNullableValue(b))),
+            OperatorKind.BangEquals => Not(BoolAnd(Not(HasNullableValue(a)), Not(HasNullableValue(b)))),
             _ => comparison ? PatternResult(false) : DefaultValue(type)
         };
 
         // A present false decides bool? &, and a present true decides bool? |,
         // even when the other operand has no value.
-        if (type.NullableElementType == _bool && op is TokenKind.Amp or TokenKind.Pipe)
+        if (type.NullableElementType == _bool && op is OperatorKind.Amp or OperatorKind.Pipe)
         {
             BoundExpr Decides(BoundPatternInput input) => BoolAnd(HasNullableValue(input),
-                op == TokenKind.Amp ? Not(ReadNullableValue(input)) : ReadNullableValue(input));
+                op == OperatorKind.Amp ? Not(ReadNullableValue(input)) : ReadNullableValue(input));
             whenMissing = new BoundChoice
             {
                 Type = type,
                 Condition = new BoundBinary
                 {
-                    Type = _bool, Op = TokenKind.PipePipe, Kind = BinKind.BoolLogic, Left = Decides(a), Right = Decides(b)
+                    Type = _bool, Op = OperatorKind.PipePipe, Kind = BinKind.BoolLogic, Left = Decides(a), Right = Decides(b)
                 },
-                WhenTrue = NewNullable(type, PatternResult(op == TokenKind.Pipe)),
+                WhenTrue = NewNullable(type, PatternResult(op == OperatorKind.Pipe)),
                 WhenFalse = whenMissing
             };
         }
@@ -387,7 +386,7 @@ sealed partial class RoslynLowering
         var unboxed = NewNullable(type, new BoundUnbox { Operand = input, BoxedValue = StructBox(element), Type = element });
         BoundExpr condition = tryCast
             ? new BoundIs { Operand = input, TestType = StructBox(element).Owner, Type = _bool }
-            : PatternNullCheck(input, TokenKind.BangEquals);
+            : PatternNullCheck(input, OperatorKind.BangEquals);
         return Capture(value, input, new BoundChoice
         {
             Type = type, Condition = condition, WhenTrue = unboxed, WhenFalse = DefaultValue(type)
@@ -448,7 +447,7 @@ sealed partial class RoslynLowering
                 return UnsupportedExpr(assignment);
             }
 
-            var isShift = op is TokenKind.LeftShift or TokenKind.RightShift or TokenKind.UnsignedRightShift;
+            var isShift = op is OperatorKind.LeftShift or OperatorKind.RightShift or OperatorKind.UnsignedRightShift;
             operationType = isShift
                 ? (element == _uint || element == _long || element == _ulong ? element : _int)
                 : ArithmeticType(element, operand);
@@ -483,7 +482,7 @@ sealed partial class RoslynLowering
         {
             updated = new BoundBinary
             {
-                Type = element, Op = operation.Kind == OperationKind.Decrement ? TokenKind.Minus : TokenKind.Plus,
+                Type = element, Op = operation.Kind == OperationKind.Decrement ? OperatorKind.Minus : OperatorKind.Plus,
                 Kind = element == _float ? BinKind.FloatArith : element == _double ? BinKind.DoubleArith : BinKind.IntArith,
                 IsChecked = operation.IsChecked, IsUnsigned = element.IsUnsignedInteger,
                 Left = current, Right = One(element)
@@ -526,7 +525,7 @@ sealed partial class RoslynLowering
 
     private BoundExpr HasNullableValue(BoundExpr input) => input.Type.NullableElementType != null
         ? new BoundFieldAccess { Receiver = input, Field = input.Type.InstanceFields[0], Type = _bool }
-        : input.Type.IsReferenceType ? PatternNullCheck(input, TokenKind.BangEquals) : PatternResult(true);
+        : input.Type.IsReferenceType ? PatternNullCheck(input, OperatorKind.BangEquals) : PatternResult(true);
 
     private static BoundExpr ReadNullableValue(BoundExpr input) => input.Type.NullableElementType is { } element
         ? new BoundFieldAccess { Receiver = input, Field = input.Type.InstanceFields[1], Type = element }
@@ -551,8 +550,8 @@ sealed partial class RoslynLowering
     }
 
     private BoundExpr BoolAnd(BoundExpr left, BoundExpr right) =>
-        new BoundBinary { Type = _bool, Op = TokenKind.AmpAmp, Kind = BinKind.BoolLogic, Left = left, Right = right };
+        new BoundBinary { Type = _bool, Op = OperatorKind.AmpAmp, Kind = BinKind.BoolLogic, Left = left, Right = right };
 
     private BoundExpr Not(BoundExpr operand) =>
-        new BoundUnary { Type = _bool, Op = TokenKind.Bang, Operand = operand };
+        new BoundUnary { Type = _bool, Op = OperatorKind.Bang, Operand = operand };
 }

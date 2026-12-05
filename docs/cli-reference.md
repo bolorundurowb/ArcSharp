@@ -12,47 +12,40 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 |---|---|---|
 | `<input.cs> ...` | Required | One or more source files. Their types are merged into one program. |
 | `-o <base>` | The first input's name, in the current directory | Output path **without** an extension. The compiler adds `.ll`, `.exe`, `.pdb`, `.obj`, or `.o` as appropriate. |
-| `--clang <path>` | Not set | Build the executable in one step. The compiler writes the object file through the LLVM C API, then `clang` links it with the C runtime. Pass a `clang` that can link for the selected target. |
-| `--run` | Off | Run the executable after building it. Has no effect on Windows unless `--clang` is also given. |
+| `--clang <path>` | `clang` on `PATH` | Select the Clang driver that compiles the C runtime and links the native executable. |
+| `--run` | Off | Run the executable after building it. |
 | `--runtime <path>` | `runtime/arc_runtime.c` | The C runtime source to compile into the program. The default is relative to the current directory, so pass it explicitly when you run the compiler from elsewhere. |
 | `--target windows` | Yes | Emit IR for `x86_64-pc-windows-msvc`. |
 | `--target linux-x64` | | Emit IR for `x86_64-pc-linux-gnu`. |
 | `--target linux-arm64` | | Emit IR for `aarch64-unknown-linux-gnu`. |
 | `--target macos-arm64` | | Emit IR for `arm64-apple-macosx11.0.0`. |
-| `--target host` | | Legacy alias for `linux-x64`. |
 | `--emit-llvm` | Off | Stop after writing the `.ll` file. |
 | `--dump-ownership` | Off | Print reference ownership classifications and moves to stderr. |
 | `--no-bounds` | Off | Leave out array bounds checks. An out-of-range index then reads or writes arbitrary memory. |
-| `-O0`, `-O1`, `-O2`, `-O3` | `-O0` | The LLVM optimisation level for the object file on the `--clang` path. `-O1` and above run the LLVM optimisation pipeline in-process before the object is written. The `.ll` file and the `--llc` path are unaffected. See [LLVM optimisation pipeline](features/optimisation-pipeline.md). |
-| `-Werror`, `--warn-as-error` | Off | Treat warnings as errors. |
-| `--llc <name>` | `llc` | The LLVM static compiler to use when `--clang` is not given. |
-| `--cc <name>` | `gcc` | The C compiler and linker for Linux and macOS when `--clang` is not given. |
+| `-O0`, `-O1`, `-O2`, `-O3` | `-O0` | The LLVM optimisation level for the object file. `-O1` and above run the LLVM optimisation pipeline in-process before the object is written. The `.ll` file contains the original IR. See [LLVM optimisation pipeline](features/optimisation-pipeline.md). |
+| `-Werror` | Off | Treat warnings as errors. |
 | `-h`, `--help` | | Print a one-line usage summary. |
 
-Every option that takes a value needs that value. If it is missing, the
-compiler reports `error: option <name> requires a value` and exits with code
-`2`. An unknown target also exits with code `2`. This covers `-o`, `--target`, `--runtime`, `--llc`, `--cc`, and `--clang`. An unknown optimisation
+The options `-o`, `--target`, `--runtime` and `--clang` require values. A
+missing value produces `error: option <name> requires a value` and exit code
+`2`. An unknown target also exits with code `2`. An unknown optimisation
 level, such as `-O4`, is reported as `error: unknown optimisation level '4',
 expected 0, 1, 2 or 3` and also exits with code `2`.
 
-If `clang`, `llc`, the `--cc` compiler, or the program started by `--run`
-cannot be started, the compiler reports `error: could not run '<tool>': ...`
-and exits with code `2`. Without `--clang`, it needs `llc` on `PATH`;
-`. tools\env.ps1` adds the default LLVM folder.
+If the compiler cannot start `clang` or the program built with `--run`, the compiler reports `error: could not run '<tool>': ...`
+and exits with code `2`. On Windows, `. tools\env.ps1` adds the default LLVM
+folder to `PATH` if it exists.
 
 ## What the compiler writes
 
 | Command | Files written |
 |---|---|
 | `--emit-llvm` | `<base>.ll` |
-| `--clang <path>` | `<base>.ll`, then `<base>.obj`, `<base>.exe` and `<base>.pdb` on Windows, or `<base>.o` and `<base>` on Linux and macOS |
-| Neither, with `--target windows` | `<base>.ll` and `<base>.obj`, then a message that shows how to link the object |
-| Neither, targeting Linux or macOS | `<base>.ll`, `<base>.o`, and the executable `<base>` |
+| Native build | `<base>.ll`, then `<base>.obj`, `<base>.exe` and `<base>.pdb` on Windows, or `<base>.o` and `<base>` on Linux and macOS |
 
-With `--clang`, the compiler passes the target triple to `clang`. Native runs
+The compiler passes the target triple to `clang`. Native runs
 use the platform's C toolchain and libraries. Building for another platform
-requires its linker, headers and libraries. On the `llc` path, select a `--cc`
-that targets the same platform as the object file.
+requires its linker, headers and libraries.
 
 ## Output streams
 
@@ -80,10 +73,10 @@ capture both streams from PowerShell.
 | Code | Meaning |
 |---|---|
 | `0` | Success. With `--run`, the program also exited with `0`. |
-| `1` | Compilation failed because of errors, or because of warnings with `-Werror`. With `--clang`, the LLVM C API could not build the object file. |
-| `2` | A usage error: no input file, an input file that does not exist, an unknown option, or an option with no value. Also a tool or program that could not be started (`clang`, `llc`, the `--cc` compiler, or `--run`). |
+| `1` | Compilation failed because of errors, or because of warnings with `-Werror`. The LLVM C API could not build the object file. |
+| `2` | A usage error: no input file, an input file that does not exist, an unknown option, or an option with no value. Also a tool or program that could not be started (`clang` or `--run`). |
 | `-532462766` (`0xE0434352`) | The compiler crashed with an unhandled .NET exception. |
-| Other | With `--clang`, `clang`'s exit code if the build failed. With `--run`, the program's own exit code. |
+| Other | `clang`'s exit code if the build failed. With `--run`, the program's own exit code. |
 
 When the program is run, its exit codes include:
 
