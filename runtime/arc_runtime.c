@@ -73,19 +73,31 @@ int arc_is_instance(void* obj, TypeInfo* target);
 
 static TypeInfo arc_stack_array_ti = { "<stack[]>" };
 
-/* ---- accounting (for verification / leak detection) ------------------ */
+void arc_reflect_clear(void);
+
+/* ---- accounting and verification (ARC_VERIFY builds only) ------------- */
+/* The counters, the [arc] line, checking mode and the leak report exist only
+   when the runtime is built with -DARC_VERIFY, which `arcsharp --verify`
+   passes. A release build keeps none of them, so its retains and releases do
+   no accounting work. */
+#ifdef ARC_VERIFY
+#define ARC_ACCOUNT(stmt) do { stmt; } while (0)
 /* long long, not long: C long is 32 bits on Windows (LLP64). */
 static long long g_alloc = 0;   /* total objects allocated                    */
 static long long g_dead  = 0;   /* objects whose strong count reached 0        */
 static long long g_free  = 0;   /* allocations actually freed (weak hit 0)     */
 static long long g_retain = 0;  /* strong-count increments after allocation   */
 static long long g_release = 0; /* strong-count decrements                     */
+#else
+#define ARC_ACCOUNT(stmt) ((void)0)
+#endif
 
 typedef struct ArcAllocFrame {
     const char* method;
     struct ArcAllocFrame* caller;
 } ArcAllocFrame;
 
+#ifdef ARC_VERIFY
 static ArcAllocFrame* g_alloc_frame;
 #define ARC_ALLOC_STACK_LIMIT 16
 
@@ -113,7 +125,6 @@ static int g_stats = -1;
 static void*** g_roots = 0;
 static intptr_t g_root_count = 0;
 static void arc_report_leaks(void);
-void arc_reflect_clear(void);
 
 static void check_fail(const char* operation, const char* reason) {
     fprintf(stderr, "[arc-check] %s: %s\n", operation, reason);
@@ -317,6 +328,20 @@ void arc_report(void) {
     if (leaks_on()) arc_report_leaks();
 }
 
+#else
+static void check_header(const char* operation, const ObjHeader* h, int needs_live) {
+    (void)operation; (void)h; (void)needs_live;
+}
+static int checks_on(void) { return 0; }
+static void check_fail(const char* operation, const char* reason) { (void)operation; (void)reason; exit(70); }
+static void track(ObjHeader* h, const char* site) { (void)h; (void)site; }
+static void retire(ObjHeader* h) { free(h); }
+void arc_alloc_frame_enter(ArcAllocFrame* frame, const char* method) { (void)frame; (void)method; }
+void arc_alloc_frame_leave(ArcAllocFrame* frame) { (void)frame; }
+void arc_set_roots(void*** roots, intptr_t count) { (void)roots; (void)count; }
+void arc_report(void) {}
+#endif
+
 /* ---- core retain / release ------------------------------------------- */
 /* Out of memory ends the program. OutOfMemoryException is not raised, because
    raising it would itself need an allocation. */
@@ -334,7 +359,7 @@ void* arc_alloc(TypeInfo* type, const char* site) {
     h->strong = 1;
     h->weak   = 1;
     h->type   = type;
-    g_alloc++;
+    ARC_ACCOUNT(g_alloc++);
     track(h, site);
     return h;
 }
@@ -345,7 +370,7 @@ void arc_retain(void* p) {
         if (h->type == &arc_stack_array_ti) return;
         check_header("retain", h, 1);
         h->strong++;
-        g_retain++;
+        ARC_ACCOUNT(g_retain++);
     }
 }
 
@@ -367,7 +392,7 @@ void arc_weak_release(void* p) {
             check_fail("weak release", "lost implicit weak reference");
         }
         retire(h);
-        g_free++;
+        ARC_ACCOUNT(g_free++);
     }
 }
 
@@ -593,7 +618,7 @@ static void arc_destroy(ObjHeader* h) {
             g_pending[i] = g_pending[j - 1];
             g_pending[j - 1] = swap;
         }
-        g_dead++;
+        ARC_ACCOUNT(g_dead++);
         arc_weak_release(o);   /* drop the implicit live weak count */
     }
 }
@@ -603,7 +628,7 @@ void arc_release(void* p) {
     ObjHeader* h = (ObjHeader*)p;
     if (h->type == &arc_stack_array_ti) return;
     check_header("release", h, 1);
-    g_release++;
+    ARC_ACCOUNT(g_release++);
     if (--h->strong == 0) arc_destroy(h);
 }
 
@@ -649,7 +674,7 @@ void* arc_load_weak(void** slot) {
        finalisers run, when the count is held at one only to balance them. */
     if (h->strong <= 0 || (h->weak & ARC_FLAG_FINALISING)) return 0;
     h->strong++;
-    g_retain++;
+    ARC_ACCOUNT(g_retain++);
     return h;
 }
 
@@ -829,7 +854,7 @@ void* arc_array_new(intptr_t length, int elementKind, TypeInfo* elemType, const 
     *(intptr_t*)((char*)h + 24) = length;
     *(TypeInfo**)((char*)h + 32) = elemType;
     *(const void**)((char*)h + ARC_ARRAY_IDENTITY_OFFSET) = identity;
-    g_alloc++;
+    ARC_ACCOUNT(g_alloc++);
     track(h, site);
     return h;
 }
@@ -926,7 +951,7 @@ void* arc_weakref_new(void* target, const char* site, TypeInfo* type) {
     h->strong = 1; h->weak = 1; h->type = type ? type : &arc_weakref_ti;
     void** slot = (void**)((char*)h + 24);
     arc_store_weak(slot, target);      /* weak-retain target */
-    g_alloc++;
+    ARC_ACCOUNT(g_alloc++);
     track(h, site);
     return h;
 }
@@ -1058,6 +1083,7 @@ void arc_weakref_set(void* wr, void* target) {
     arc_store_weak(slot, target);
 }
 
+#ifdef ARC_VERIFY
 /* ---- leak report (ARC_LEAKS=1) --------------------------------------- */
 /* Reads the strong graph and prints it. Does not retain, release, or free. */
 
@@ -1369,3 +1395,4 @@ static void arc_report_leaks(void) {
     free(walk.stack);
     free(objs);
 }
+#endif
