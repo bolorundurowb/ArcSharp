@@ -420,7 +420,7 @@ fails before it can run a sample, because the native LLVM library from the
 is therefore not in the matrix; the reason is in
 [Native platform targets](features/native-targets.md#why-macos-arm64-is-not-verified).
 
-After the CLI cleanup removed the external object writer and its missing-tool
+After the CLI cleanup removed the external object writer and the missing-`llc`
 check, the Linux ARM64 harness reported **257 passed, 0 failed** in a .NET
 11.0.100 container with Clang 21.1.8. The default harness used `-O2` with two
 `-O0` samples. A separate `fib` run picked up Clang from `PATH` and matched

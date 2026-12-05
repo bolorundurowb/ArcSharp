@@ -126,19 +126,19 @@ to the embedded source it compiles with each program.
 
 Source layout:
 
-| Path                    | Responsibility                                                                                                            |
-|-------------------------|---------------------------------------------------------------------------------------------------------------------------|
-| `src/Frontend/`         | Roslyn compilation, declaration and body lowering, ArcSharp diagnostic rules                                              |
-| `src/Diagnostics/`           | Diagnostic records                                   |
-| `src/Syntax/`           | `LiteralKind` and `RefKind`                                                                                               |
-| `src/Binding/`          | `TypeSymbol`, `MethodSymbol`, `FieldSymbol`, the bound tree and its operators, definite assignment, and cycle analysis                      |
-| `src/CodeGen/`          | `Emitter` — bound tree → LLVM IR, with ARC ops woven in. `LlvmObjectWriter` — IR → object file through the LLVM C API    |
-| `src/Driver/`           | `Compilation` — orchestrates the stages, the LLVM C API object writer, and Clang                  |
-| `src/Program.cs`        | Command-line parsing                                                                                                      |
-| `runtime/arc_runtime.c` | Object header, retain/release, weak table, type info, strings, arrays, console                                            |
-| `ref/ArcSharp.References/` | Library surface Roslyn binds against. Built with the compiler and loaded from beside `arcsharp.dll` |
-| `ref/ArcSharp.References.Check/` | Snippets compiled against that assembly alone. The harness runs them |
-| `samples/`              | Example `.cs` programs used as tests                                                                                      |
+| Path                             | Responsibility                                                                                                         |
+|----------------------------------|------------------------------------------------------------------------------------------------------------------------|
+| `src/Frontend/`                  | Roslyn compilation, declaration and body lowering, ArcSharp diagnostic rules                                           |
+| `src/Diagnostics/`               | Diagnostic records                                                                                                     |
+| `src/Syntax/`                    | `LiteralKind` and `RefKind`                                                                                            |
+| `src/Binding/`                   | `TypeSymbol`, `MethodSymbol`, `FieldSymbol`, the bound tree and its operators, definite assignment, and cycle analysis |
+| `src/CodeGen/`                   | `Emitter` — bound tree → LLVM IR, with ARC ops woven in. `LlvmObjectWriter` — IR → object file through the LLVM C API  |
+| `src/Driver/`                    | `Compilation` — orchestrates the stages, the LLVM C API object writer, and Clang                                       |
+| `src/Program.cs`                 | Command-line parsing                                                                                                   |
+| `runtime/arc_runtime.c`          | Object header, retain/release, weak table, type info, strings, arrays, console                                         |
+| `ref/ArcSharp.References/`       | Library surface Roslyn binds against. Built with the compiler and loaded from beside `arcsharp.dll`                    |
+| `ref/ArcSharp.References.Check/` | Snippets compiled against that assembly alone. The harness runs them                                                   |
+| `samples/`                       | Example `.cs` programs used as tests                                                                                   |
 
 ---
 
