@@ -20,8 +20,8 @@ unoptimised output. The verification harness compiles every sample with
   (`None`, `Less`, `Default`, `Aggressive`), so instruction selection matches
   the IR-level pipeline.
 - `tools/verify.ps1` accepts `-OptLevel <0|1|2|3>`, defaulting to `2`, and
-  passes it to every compiled sample. It also compiles two samples at `-O0`
-  each run, so the default unoptimised path stays covered.
+  passes it to the main set of samples. It also compiles two samples without
+  an optimisation flag each run to exercise the compiler's default.
 
 ## Why ARC survives optimisation
 
