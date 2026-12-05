@@ -72,14 +72,24 @@ for (var i = 0; i < args.Length; i++)
             o.Clang = clang;
             break;
         }
+        case "-O0":
+        case "-O1":
+        case "-O2":
+        case "-O3": o.OptLevel = a[2] - '0'; break;
         case "-h":
         case "--help":
             Console.WriteLine(
-                "usage: arcsharp <input.cs> [input2.cs ...] [-o name] [--target windows|linux-x64|linux-arm64|macos-arm64|host] [--emit-llvm] [--dump-ownership] [--run] [--no-bounds] [-Werror] [--runtime path] [--llc name] [--cc name] [--clang path]");
+                "usage: arcsharp <input.cs> [input2.cs ...] [-o name] [--target windows|linux-x64|linux-arm64|macos-arm64|host] [--emit-llvm] [--dump-ownership] [--run] [--no-bounds] [-O0|-O1|-O2|-O3] [-Werror] [--runtime path] [--llc name] [--cc name] [--clang path]");
             return 0;
         default:
             if (a.StartsWith('-'))
             {
+                if (a.Length == 3 && a.StartsWith("-O"))
+                {
+                    Console.Error.WriteLine($"error: unknown optimisation level '{a[2]}', expected 0, 1, 2 or 3");
+                    return 2;
+                }
+
                 Console.Error.WriteLine($"unknown option {a}");
                 return 2;
             }

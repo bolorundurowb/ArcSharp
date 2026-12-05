@@ -631,7 +631,8 @@ contract.
    allocation stacks](features/debug-information.md).
 3. Run the LLVM optimisation pipeline. `arc_retain` and `arc_release` stay
    opaque side effects, so LLVM cannot move or delete a release the lifetime
-   pass kept. That release is what runs a finaliser.
+   pass kept. That release is what runs a finaliser. **Implemented.** See
+   [LLVM optimisation pipeline](features/optimisation-pipeline.md).
 4. Make the accounting counters and `arc_report()` part of debug and
    verification builds only.
 5. Run native verification on Windows x64, Linux x64 and Linux ARM64.

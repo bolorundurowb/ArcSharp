@@ -21,6 +21,7 @@ public sealed class Options
     public string Llc = "llc";
     public string Cc = "gcc";
     public string Clang = "";
+    public int OptLevel; // 0-3; 0 keeps today's unoptimised output
 }
 
 public static class Compilation
@@ -101,7 +102,7 @@ public static class Compilation
         {
             var exe = baseName + (windows ? ".exe" : "");
             var clangObjPath = baseName + (windows ? ".obj" : ".o");
-            if (!LlvmObjectWriter.TryWriteObject(ir, triple, clangObjPath, out var objectError))
+            if (!LlvmObjectWriter.TryWriteObject(ir, triple, clangObjPath, o.OptLevel, out var objectError))
             {
                 Console.Error.WriteLine($"error: could not build {clangObjPath}: {objectError.Trim()}");
                 return 1;
