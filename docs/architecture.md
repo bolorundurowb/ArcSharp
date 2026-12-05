@@ -90,13 +90,16 @@ What the compiler does today:
 ```
 
 On the `--clang` path, the LLVM C API parses the IR, verifies it, and writes
-the object file in-process. `clang` then links that object with the runtime.
-This is the only path in the current verification. See
-[LLVM C API object writer](features/llvm-c-api.md). The emitter still produces
-text, so the module is parsed from text until the builder work is done. Without
-`--clang`, the driver runs `llc` to produce an object file. On Windows it then
-stops and prints the link command. For Linux and macOS, it links the object
-and runtime with the compiler selected by `--cc`.
+the object file in-process. With `-O1` or above it runs the LLVM optimisation
+pipeline between the parse and the object write; the ARC runtime functions
+are unattributed `declare`s, so the optimiser treats every retain and release
+as an opaque side effect and cannot move or delete one. See
+[LLVM C API object writer](features/llvm-c-api.md) and
+[LLVM optimisation pipeline](features/optimisation-pipeline.md). The emitter
+still produces text, so the module is parsed from text until the builder work
+is done. Without `--clang`, the driver runs `llc` to produce an object file.
+On Windows it then stops and prints the link command. For Linux and macOS, it
+links the object and runtime with the compiler selected by `--cc`.
 
 Roslyn parses and binds, and the lowering builds the same bound tree the
 emitter consumes. The lifetime pass analyses that tree before emission. The
