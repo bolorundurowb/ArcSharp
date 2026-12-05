@@ -61,7 +61,7 @@ but that target is not verified.
 ```sh
 dotnet build -c Release
 dotnet bin/Release/net11.0/arcsharp.dll samples/inherit.cs \
-    -o "${TMPDIR:-/tmp}/inherit" --target linux-x64 --run
+    -o "${TMPDIR:-/tmp}/inherit" --target linux-x64 --verify --run
 pwsh -NoProfile -File tools/verify.ps1
 ```
 
@@ -105,8 +105,11 @@ useful way to compare behaviour.
 ```powershell
 dotnet bin/Release/net11.0/arcsharp.dll hello.cs -o hello `
     --clang "C:/Program Files/LLVM/bin/clang.exe" `
-    --runtime runtime/arc_runtime.c --run
+    --runtime runtime/arc_runtime.c --verify --run
 ```
+
+The `--verify` flag builds the accounting line shown below. Without it, the
+program prints only `Hello, ArcSharp!`. See [Verify build mode](features/verify-build-mode.md).
 
 You should see:
 
@@ -126,7 +129,7 @@ Lines that start with `[arcsharp]` are compiler progress messages.
 
 ## Read the accounting line
 
-When `Main` returns, the runtime prints one line to standard error:
+When `Main` returns, a program built with `--verify` prints one line to standard error:
 
 ```text
 [arc] alloc=6 dead=6 freed=6 live=0

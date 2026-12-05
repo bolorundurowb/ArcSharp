@@ -280,6 +280,8 @@ class Program
 }
 ```
 
+Built with `--verify`, the program prints:
+
 ```text
 Derived finaliser
 Base finaliser
@@ -441,7 +443,7 @@ another is already unwinding replaces it. See
 [Exceptions](features/exceptions.md) for how this is built.
 
 An exception that nothing catches ends the program. The runtime prints
-`Unhandled exception. Type: message` on stderr, then the `[arc]` line, and the
+`Unhandled exception. Type: message` on stderr, then the `[arc]` line (in a `--verify` build), and the
 process exits with code 70. The counts on that line are balanced, because the
 unwind released everything.
 
@@ -695,7 +697,7 @@ says so. The finalisation contract is the runtime's compatibility profile.
 | Formatting a `decimal` | `ToString` takes formats and a culture | `ToString()` and string concatenation only. The result is digits, an optional minus sign and a point |
 | Formatting a `double` or `float` | Shortest round-trippable form, such as `0.3333333333333333` | Six significant digits, such as `0.333333` |
 | Null dereference, index out of range, invalid class cast, integer division by zero, array type mismatch | `NullReferenceException`, `IndexOutOfRangeException`, `InvalidCastException`, `DivideByZeroException`, `ArrayTypeMismatchException`, all catchable | The same exceptions, all catchable. See [Exceptions](#exceptions) |
-| Unhandled exception | Prints the type, message, and stack trace, and exits with a non-zero code | Prints `Unhandled exception. Type: message`, then the `[arc]` line, and exits with code 70. There is no stack trace |
+| Unhandled exception | Prints the type, message, and stack trace, and exits with a non-zero code | Prints `Unhandled exception. Type: message`, then the `[arc]` line in a `--verify` build, and exits with code 70. There is no stack trace |
 | Exception members | `Message`, `InnerException`, `StackTrace`, `ToString()`, and more | The base exposes `Message`. `TypeInitializationException` exposes `TypeName` and `InnerException`. |
 | Exception filters and throw expressions | Supported | `ARC3001` |
 | Exception while another is in flight | A `finally` block that throws replaces the exception in flight | The same. The replaced exception is released |

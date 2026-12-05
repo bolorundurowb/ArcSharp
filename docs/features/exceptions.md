@@ -20,7 +20,7 @@ the [language reference](../language-reference.md#exceptions).
   of range, a failed class cast, division by zero, the minimum integer divided
   by -1, and a covariant array store of the wrong type.
 - Let an exception go unhandled. The program prints
-  `Unhandled exception. Type: message`, then the `[arc]` line, and exits with
+  `Unhandled exception. Type: message`, then the `[arc]` line (in a `--verify` build), and exits with
   code 70. The accounting line still shows `live=0`.
 
 Exception filters (`catch ... when`) and throw expressions are rejected with
@@ -158,7 +158,7 @@ the cast and null cases were not checked at all.
 
 `main` loads `arc_exception` after `Main` returns. When it is not null, the
 runtime prints `Unhandled exception. Type: message` to stderr, releases the
-exception, prints the `[arc]` line, and exits with code 70. The exit code is the
+exception, prints the `[arc]` line (in a `--verify` build), and exits with code 70. The exit code is the
 same one the earlier runtime failures used, so the documented contract does not
 change. There is no stack trace.
 

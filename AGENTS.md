@@ -50,10 +50,11 @@ libraries. Do not start work outside that target.
 # Build the compiler
 dotnet build -c Release
 
-# Compile and run one program (writes <name>.ll, <name>.obj, <name>.exe and <name>.pdb)
+# Compile and run one program (writes <name>.ll, <name>.obj, <name>.exe and <name>.pdb).
+# --verify builds the accounting, checks and [arc] line into the runtime; omit it for a quiet release build.
 dotnet bin/Release/net11.0/arcsharp.dll samples/inherit.cs -o $env:TEMP\inherit `
   --target windows --clang "C:/Program Files/LLVM/bin/clang.exe" `
-  --runtime runtime/arc_runtime.c --run
+  --runtime runtime/arc_runtime.c --verify --run
 
 # Emit LLVM IR only, for inspection
 dotnet bin/Release/net11.0/arcsharp.dll samples/inherit.cs -o $env:TEMP\inherit --emit-llvm
@@ -80,11 +81,12 @@ Compiler command-line options (see `src/Program.cs`):
 | `--run` | Run the produced executable |
 | `--runtime <path>` | C runtime source, default `runtime/arc_runtime.c` |
 | `--no-bounds` | Omit array bounds checks |
+| `--verify` | Build the runtime with `-DARC_VERIFY`: accounting, checks, leak report and the `[arc]` line. The harness uses it |
 | `-Werror` | Treat warnings as errors |
 
 The compiler writes progress lines such as `[arcsharp] wrote ...` to **stderr**.
 Program output goes to stdout. The runtime's ARC accounting line also goes to
-stderr. Scripts that invoke the compiler must not treat stderr as failure; see
+stderr, but only in a `--verify` build. Scripts that invoke the compiler must not treat stderr as failure; see
 how `tools/verify.ps1` captures both streams.
 
 ## Repository map
@@ -132,7 +134,7 @@ project. Keep it that way.
 .cs files -> Roslyn -> lowering (bound tree, layouts, vtables)
           -> DefiniteAssignment (warnings) -> Emitter (.ll)
           -> LLVM C API (.ll -> object) -> clang (object + arc_runtime.c -> executable)
-          -> run -> [arc] accounting on stderr
+          -> run -> [arc] accounting on stderr (--verify builds only)
 ```
 
 Roslyn parses and binds every file against `ref/ArcSharp.References`, and the
@@ -291,10 +293,16 @@ with its chain function `@<Type>__finalisers`.
   `arc_report()`, and exit with code 70 directly. A finaliser that throws is
   reported and ignored.
 - `arc_report()` prints `[arc] alloc=A dead=D freed=F live=L` to stderr at the
-  end of `Main`. The harness depends on that exact format. Do not change it
-  without updating `tools/verify.ps1`. `ARC_STATS=1` prints
+  end of `Main`, but only in a `--verify` build (`-DARC_VERIFY`). The harness
+  depends on that exact format. Do not change it without updating
+  `tools/verify.ps1`. `ARC_STATS=1` prints
   `[arc-stats] retain=R release=S` on the following line. That line is not
   part of the harness format.
+- Accounting counters go through `ARC_ACCOUNT(...)`, and every function that
+  exists only for verification has an empty or minimal stub in the `#else`
+  branch of `ARC_VERIFY` in `runtime/arc_runtime.c`. A new verify-only function
+  needs a matching stub, or a release build fails to link. Anything that changes
+  program output or exit codes must stay outside `ARC_VERIFY`.
 - Keep the runtime portable C with only the standard library. It is compiled
   with Clang in CI.
 - Windows x64 uses the LLP64 model: C `long` is 32 bits there, while it is 64
@@ -377,9 +385,9 @@ change. This applies to every `M*` section. The comparison is not part of
 |---|---|
 | `live` greater than expected | A missing release: a temporary not added to `_stmtTemps`, a local not released, or a missing destructor field |
 | A crash, or `dead` and `freed` counts that make no sense | A double release, or a +1 value consumed twice |
-| Exit code 70 and `Unhandled exception.` | An exception reached the end of `Main`; the `[arc]` line is still printed, and `live` should be 0 |
+| Exit code 70 and `Unhandled exception.` | An exception reached the end of `Main`; the `[arc]` line is still printed in a `--verify` build, and `live` should be 0 |
 | Exit code 70 and another message | A finaliser resurrected its object, or checking mode found a violation |
-| No `[arc]` line | The program crashed before `Main` returned, or the build failed before anything ran |
+| No `[arc]` line | The program was built without `--verify`, the program crashed before `Main` returned, or the build failed before anything ran |
 | The output is wrong but `live=0` | Often a node the binder or emitter dropped silently; inspect the `.ll` |
 
 The clang warning `overriding the module target triple ... [-Woverride-module]`

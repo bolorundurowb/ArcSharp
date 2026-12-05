@@ -13,7 +13,7 @@ targets. The LLVM C API puts those records in the object file. On
 Windows, the linker creates the PDB from the CodeView object and the C
 runtime's debug information.
 
-Run a program with `ARC_LEAKS=1` to capture allocation stacks. In the
+Build the program with `--verify`, then run it with `ARC_LEAKS=1` to capture allocation stacks. In the
 `cycle_strong` sample, both survivor entries show the call to `Link` from
 `Main`.
 

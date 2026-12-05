@@ -634,7 +634,9 @@ contract.
    pass kept. That release is what runs a finaliser. **Implemented.** See
    [LLVM optimisation pipeline](features/optimisation-pipeline.md).
 4. Make the accounting counters and `arc_report()` part of debug and
-   verification builds only.
+   verification builds only. **Implemented.** The `--verify` option builds
+   the runtime with `-DARC_VERIFY`. Without it the accounting, the checks and
+   the leak report are compiled out. See [Verify build mode](features/verify-build-mode.md).
 5. Run native verification on Windows x64, Linux x64 and Linux ARM64.
    **In progress.** The compiler targets and CI matrix are configured, and the
    three jobs pass. macOS ARM64 is a configured target that is not verified,

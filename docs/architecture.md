@@ -359,8 +359,8 @@ This section records only how the subset is lowered.
   slots, including references nested inside an inline struct. Weak fields are
   not slots. Reference-typed static fields are emitted as a root list passed
   to `arc_set_roots` at the start of `main`.
-- **Leak reports** are off unless the process environment contains
-  `ARC_LEAKS=1`. The runtime then keeps a side table of allocations (not
+- **Leak reports** exist only in a `--verify` build, and are off unless the
+  process environment contains `ARC_LEAKS=1`. The runtime then keeps a side table of allocations (not
   itself reference-counted) and, after the accounting line, prints each
   surviving object with its type, counts, source site, and whether a static
   root reaches it. Unreachable survivors are searched for strong cycles. The
