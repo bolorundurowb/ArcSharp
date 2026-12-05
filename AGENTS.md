@@ -11,9 +11,8 @@ native executable that manages memory with automatic reference counting (ARC)
 instead of a garbage collector.
 
 The compiler is written in C# 12 on .NET 11. Clang compiles the runtime as one translation unit. The
-native CI matrix covers Windows x64, Linux x64 and Linux ARM64. macOS ARM64 is a
-target the compiler can emit for, but it is not verified; the reason is in
-`docs/features/native-targets.md`.
+native CI matrix includes Windows x64, Linux x64, Linux ARM64 and macOS ARM64.
+See `docs/features/native-targets.md` for the macOS LLVM setup.
 
 The project values a small, provably balanced ARC model over performance or
 breadth. When a change has to choose between "simple and correct" and "fast or
@@ -336,9 +335,8 @@ enclosing method because bound nodes do not carry source positions.
 ## Testing
 
 `tools/verify.ps1` is the only test gate. GitHub Actions runs it on Windows x64,
-Linux x64 and Linux ARM64 for pull requests targeting `master`. macOS ARM64 is
-not in the matrix because its native LLVM library cannot be loaded on the
-runner. The harness builds the compiler and
+Linux x64, Linux ARM64 and macOS ARM64 for pull requests targeting `master`.
+The harness builds the compiler and
 compiles every sample with clang. It runs each executable and
 checks three things:
 

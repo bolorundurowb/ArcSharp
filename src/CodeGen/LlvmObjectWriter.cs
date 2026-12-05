@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text;
 using LLVMSharp.Interop;
 
@@ -8,6 +9,17 @@ public static class LlvmObjectWriter
 {
     private static bool _x86Initialised;
     private static bool _arm64Initialised;
+
+    static LlvmObjectWriter()
+    {
+        if (OperatingSystem.IsMacOS() &&
+            Environment.GetEnvironmentVariable("ARCSHARP_LLVM_LIBRARY") is { Length: > 0 } libraryPath)
+        {
+            // The packaged macOS dylib can depend on Homebrew paths that differ on this host.
+            var library = new Lazy<nint>(() => NativeLibrary.Load(libraryPath));
+            LLVM.ResolveLibrary += (name, _, _) => name == "libLLVM" ? library.Value : IntPtr.Zero;
+        }
+    }
 
     public static bool TryWriteObject(string irText, string triple, string objectPath, int optLevel, out string error)
     {
