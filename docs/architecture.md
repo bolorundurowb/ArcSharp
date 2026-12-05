@@ -135,7 +135,9 @@ Source layout:
 | `src/CodeGen/`                   | `Emitter` — bound tree → LLVM IR, with ARC ops woven in. `LlvmObjectWriter` — IR → object file through the LLVM C API  |
 | `src/Driver/`                    | `Compilation` — orchestrates the stages, the LLVM C API object writer, and Clang                                       |
 | `src/Program.cs`                 | Command-line parsing                                                                                                   |
-| `runtime/arc_runtime.c`          | Object header, retain/release, weak table, type info, strings, arrays, console                                         |
+| `runtime/arc_runtime.c`          | Runtime entry point, object layout, ARC, exceptions, arrays, reflection and diagnostics |
+| `runtime/arc_decimal.inc` | Decimal arithmetic, conversions and formatting |
+| `runtime/arc_strings.inc` | UTF-16 strings, text formatting and console output |
 | `ref/ArcSharp.References/`       | Library surface Roslyn binds against. Built with the compiler and loaded from beside `arcsharp.dll`                    |
 | `ref/ArcSharp.References.Check/` | Snippets compiled against that assembly alone. The harness runs them                                                   |
 | `samples/`                       | Example `.cs` programs used as tests                                                                                   |

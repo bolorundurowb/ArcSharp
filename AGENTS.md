@@ -10,7 +10,7 @@ source to textual LLVM IR, links that IR with a small C runtime, and produces a
 native executable that manages memory with automatic reference counting (ARC)
 instead of a garbage collector.
 
-The compiler is written in C# 12 on .NET 11. The runtime is a single C file. The
+The compiler is written in C# 12 on .NET 11. Clang compiles the runtime as one translation unit. The
 native CI matrix covers Windows x64, Linux x64 and Linux ARM64. macOS ARM64 is a
 target the compiler can emit for, but it is not verified; the reason is in
 `docs/features/native-targets.md`.
@@ -102,7 +102,9 @@ how `tools/verify.ps1` captures both streams.
 | `src/Binding/CycleAnalysis.cs` | Strong-field graph and strongly connected components (warning `ARC3100`) |
 | `src/CodeGen/Emitter.cs` | Bound tree to LLVM IR, with every ARC operation woven in |
 | `src/CodeGen/LlvmObjectWriter.cs` | Parses the IR through the LLVM C API (`LLVMSharp.Interop`) and writes the object file |
-| `runtime/arc_runtime.c` | Object header, retain and release, weak references, arrays, strings, type tests, console, accounting |
+| `runtime/arc_runtime.c` | Runtime entry point, object layout, ARC, exceptions, arrays, reflection and diagnostics |
+| `runtime/arc_decimal.inc` | Decimal arithmetic, conversions and formatting |
+| `runtime/arc_strings.inc` | UTF-16 strings, text formatting and console output |
 | `ref/ArcSharp.References/` | Reference assembly Roslyn binds against. Copied beside the compiler |
 | `corelib/Exceptions.cs` | The `System` exception classes, as C# source. The build embeds it in the compiler, and every compilation parses it with the user files. `Exception.Message` must stay the first field (the runtime writes it at offset 24) |
 | `ref/ArcSharp.References.Check/` | Checks what Roslyn accepts and rejects against that assembly |
