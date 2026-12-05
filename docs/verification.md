@@ -10,7 +10,8 @@ The harness builds the compiler with the .NET 11 SDK selected by `global.json`,
 compiles each sample in `samples/` to LLVM IR, writes the object file through the LLVM C API
 after running the [LLVM optimisation pipeline](features/optimisation-pipeline.md)
 (`-O2` by default; pass `-OptLevel 0` for the unoptimised build, which the
-harness also covers with two samples each run), and uses `clang` to link it
+harness also exercises by omitting the optimisation flag for two samples each
+run), and uses `clang` to link it
 with `runtime/arc_runtime.c` into a native executable,
 runs it, and checks program output, exit status,
 and ARC accounting. It runs every sample with [ARC checking](features/arc-checking-mode.md)
@@ -35,8 +36,9 @@ The numbers depend on the machine.
 
 `tools\verify.ps1` reported **258 passed, 0 failed** with the .NET 11.0.100 SDK.
 Every sample was compiled through the [LLVM optimisation
-pipeline](features/optimisation-pipeline.md) at `-O2`; two further samples ran
-at `-O0` to cover the default unoptimised path. The run used the
+pipeline](features/optimisation-pipeline.md) at `-O2`. The harness ran two
+further samples without an optimisation flag to exercise the compiler's
+default. The run used the
 [LLVM C API object writer](features/llvm-c-api.md) for every
 sample and checked [PDB output and allocation stacks](features/debug-information.md).
 The harness covers 119 sample programs, 5 leak-report checks (`ARC_LEAKS=1`),

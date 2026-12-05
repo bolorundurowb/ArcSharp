@@ -86,12 +86,12 @@ try {
             [string[]] $Sources,
             [int]      $ExpectedExitCode = 0,
             [switch]   $NoBounds,
-            [string]   $Opt = ""
+            [switch]   $UseDefaultOptimisation
         )
         $srcs = @($Sources | ForEach-Object { Join-Path $root "samples/$_.cs" })
         $outBase = Join-Path $build "out/$Name"
-        $opt = if ($Opt) { $Opt } else { $OptLevel }
-        $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--run", "-O$opt")
+        $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--run")
+        if (-not $UseDefaultOptimisation) { $a += "-O$OptLevel" }
         if ($NoBounds) { $a += "--no-bounds" }
         $run = Invoke-Captured -Arguments (@($dll) + $a) -Environment @{ ARC_CHECK = "1" }
         $out = $run.Out
@@ -401,11 +401,9 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
 
     # The samples above are compiled with -O$OptLevel. Keep the default,
     # unoptimised object path covered as well, whatever the harness level is.
-    if ($OptLevel -ne "0") {
-        Write-Host "--- default build without optimisation ---"
-        Invoke-Sample inherit_no_opt "alloc=5 dead=5 freed=5 live=0" "sum=42" @("inherit") -Opt "0"
-        Invoke-Sample finaliser_release_point_no_opt "alloc=17 dead=17 freed=17 live=0" "finaliser release points PASS" @("finaliser_release_point") -Opt "0"
-    }
+    Write-Host "--- default build without optimisation ---"
+    Invoke-Sample inherit_no_opt "alloc=5 dead=5 freed=5 live=0" "sum=42" @("inherit") -UseDefaultOptimisation
+    Invoke-Sample finaliser_release_point_no_opt "alloc=17 dead=17 freed=17 live=0" "finaliser release points PASS" @("finaliser_release_point") -UseDefaultOptimisation
 
     Write-Host "--- leak detector (ARC_LEAKS=1) ---"
     Invoke-LeakCheck leaks 6 "leaks reported" @("leaks") @(
