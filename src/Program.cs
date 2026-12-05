@@ -30,8 +30,7 @@ for (var i = 0; i < args.Length; i++)
         case "--dump-ownership": o.DumpOwnership = true; break;
         case "--run": o.Run = true; break;
         case "--no-bounds": o.BoundsChecks = false; break;
-        case "-Werror":
-        case "--warn-as-error": o.WarnAsError = true; break;
+        case "-Werror": o.WarnAsError = true; break;
         case "--runtime":
         {
             if (!TryTakeValue(args, ref i, a, out var runtime))
@@ -40,26 +39,6 @@ for (var i = 0; i < args.Length; i++)
             }
 
             o.Runtime = runtime;
-            break;
-        }
-        case "--llc":
-        {
-            if (!TryTakeValue(args, ref i, a, out var llc))
-            {
-                return 2;
-            }
-
-            o.Llc = llc;
-            break;
-        }
-        case "--cc":
-        {
-            if (!TryTakeValue(args, ref i, a, out var cc))
-            {
-                return 2;
-            }
-
-            o.Cc = cc;
             break;
         }
         case "--clang":
@@ -79,7 +58,7 @@ for (var i = 0; i < args.Length; i++)
         case "-h":
         case "--help":
             Console.WriteLine(
-                "usage: arcsharp <input.cs> [input2.cs ...] [-o name] [--target windows|linux-x64|linux-arm64|macos-arm64|host] [--emit-llvm] [--dump-ownership] [--run] [--no-bounds] [-O0|-O1|-O2|-O3] [-Werror] [--runtime path] [--llc name] [--cc name] [--clang path]");
+                "usage: arcsharp <input.cs> [input2.cs ...] [-o name] [--target windows|linux-x64|linux-arm64|macos-arm64] [--emit-llvm] [--dump-ownership] [--run] [--no-bounds] [-O0|-O1|-O2|-O3] [-Werror] [--runtime path] [--clang path]");
             return 0;
         default:
             if (a.StartsWith('-'))
@@ -97,12 +76,6 @@ for (var i = 0; i < args.Length; i++)
             o.Inputs.Add(a);
             break;
     }
-}
-
-if (o.Inputs.Count == 0)
-{
-    Console.Error.WriteLine("error: no input file");
-    return 2;
 }
 
 return Compilation.Run(o);

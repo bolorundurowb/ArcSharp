@@ -1,6 +1,5 @@
 using ArcSharp.Binding;
 using ArcSharp.Diagnostics;
-using ArcSharp.Lexing;
 using ArcSharp.Syntax;
 using BinaryOperatorKind = Microsoft.CodeAnalysis.Operations.BinaryOperatorKind;
 using BoundKind = ArcSharp.Binding.TypeKind;
@@ -160,7 +159,7 @@ sealed partial class RoslynLowering
 
     private BoundExpr NotNull(BoundExpr value) => new BoundBinary
     {
-        Op = TokenKind.BangEquals,
+        Op = OperatorKind.BangEquals,
         Kind = BinKind.RefEq,
         Left = value,
         Right = new BoundLiteral { Type = _null, LitKind = LiteralKind.Null },
@@ -328,12 +327,12 @@ sealed partial class RoslynLowering
         switch (binary.OperatorKind)
         {
             case BinaryOperatorKind.Add:
-                return new BoundBinary { Op = TokenKind.Plus, Kind = BinKind.DelegateCombine, Left = left, Right = right, Type = type };
+                return new BoundBinary { Op = OperatorKind.Plus, Kind = BinKind.DelegateCombine, Left = left, Right = right, Type = type };
             case BinaryOperatorKind.Subtract:
-                return new BoundBinary { Op = TokenKind.Minus, Kind = BinKind.DelegateRemove, Left = left, Right = right, Type = type };
+                return new BoundBinary { Op = OperatorKind.Minus, Kind = BinKind.DelegateRemove, Left = left, Right = right, Type = type };
             case BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals:
             {
-                var op = binary.OperatorKind == BinaryOperatorKind.Equals ? TokenKind.EqualsEquals : TokenKind.BangEquals;
+                var op = binary.OperatorKind == BinaryOperatorKind.Equals ? OperatorKind.EqualsEquals : OperatorKind.BangEquals;
                 var againstNull = left is BoundLiteral { LitKind: LiteralKind.Null } || right is BoundLiteral { LitKind: LiteralKind.Null };
                 return new BoundBinary
                 {

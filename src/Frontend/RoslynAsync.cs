@@ -1,6 +1,5 @@
 using ArcSharp.Binding;
 using ArcSharp.Diagnostics;
-using ArcSharp.Lexing;
 using ArcSharp.Syntax;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
@@ -263,7 +262,7 @@ sealed partial class RoslynLowering
 
     private BoundBinary AsyncStateIs(AsyncContext context, int state, bool equal) => new()
     {
-        Op = equal ? TokenKind.EqualsEquals : TokenKind.BangEquals,
+        Op = equal ? OperatorKind.EqualsEquals : OperatorKind.BangEquals,
         Kind = BinKind.IntCmp,
         Left = CaptureField(This(context.Step.Owner), context.State),
         Right = IntLiteral(state),
@@ -319,7 +318,7 @@ sealed partial class RoslynLowering
         prefix.Statements.Add(new BoundIf
         {
             Condition = binary.OperatorKind == BinaryOperatorKind.ConditionalAnd ? local
-                : new BoundUnary { Op = TokenKind.Bang, Operand = local, Type = _bool },
+                : new BoundUnary { Op = OperatorKind.Bang, Operand = local, Type = _bool },
             Then = whenNeeded
         });
         return TakeAsyncValue(local);
@@ -412,7 +411,7 @@ sealed partial class RoslynLowering
         var completed = BindMemberCall(task, FindMethod(task.Type, "get_IsCompleted", 0)!, []);
         wait.Statements.Add(new BoundIf
         {
-            Condition = new BoundUnary { Op = TokenKind.Bang, Operand = completed, Type = _bool },
+            Condition = new BoundUnary { Op = OperatorKind.Bang, Operand = completed, Type = _bool },
             Then = AsyncSuspension(context,
                 BindMemberCall(This(context.Step.Owner), FindMethod(context.Step.Owner.BaseType, "Suspend", 1)!, [task]))
         });

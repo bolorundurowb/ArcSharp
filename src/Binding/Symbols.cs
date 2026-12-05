@@ -192,8 +192,6 @@ public sealed class PropertySymbol
     public required TypeSymbol Type;
     public required TypeSymbol Owner;
     public bool IsStatic;
-    public bool HasGetter;
-    public bool HasSetter;
     public FieldSymbol? BackingField;
     public MethodSymbol? Getter;
     public MethodSymbol? Setter;

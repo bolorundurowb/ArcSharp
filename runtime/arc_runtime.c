@@ -316,7 +316,6 @@ void arc_report(void) {
     }
     if (leaks_on()) arc_report_leaks();
 }
-long long arc_live_count(void) { return g_alloc - g_dead; }
 
 /* ---- core retain / release ------------------------------------------- */
 /* Out of memory ends the program. OutOfMemoryException is not raised, because

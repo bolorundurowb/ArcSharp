@@ -38,8 +38,8 @@ libraries. Do not start work outside that target.
   11 SDK (`rollForward` is `latestMinor`) and does not roll forward to .NET 12
   or later. Do not change the target framework or the pin unless the task asks
   for it.
-- LLVM `clang` and the native C toolchain. On Windows, the default clang path
-  is `C:/Program Files/LLVM/bin/clang.exe`, and clang uses the Microsoft linker.
+- LLVM `clang` and the native C toolchain. On Windows, the examples use the standard path
+  `C:/Program Files/LLVM/bin/clang.exe`, and Clang uses the Microsoft linker.
   On Linux, use the distribution's C development toolchain. On macOS, install
   the Xcode Command Line Tools.
 - PowerShell 7. The harness also runs on Windows PowerShell 5.1.
@@ -50,7 +50,7 @@ libraries. Do not start work outside that target.
 # Build the compiler
 dotnet build -c Release
 
-# Compile and run one program (writes <name>.ll and <name>.exe next to -o)
+# Compile and run one program (writes <name>.ll, <name>.obj, <name>.exe and <name>.pdb)
 dotnet bin/Release/net11.0/arcsharp.dll samples/inherit.cs -o $env:TEMP\inherit `
   --target windows --clang "C:/Program Files/LLVM/bin/clang.exe" `
   --runtime runtime/arc_runtime.c --run
@@ -73,15 +73,14 @@ Compiler command-line options (see `src/Program.cs`):
 |---|---|
 | `<file.cs> [more.cs ...]` | One or more inputs; their types are merged into one program |
 | `-o <base>` | Output base path, without an extension |
-| `--target <name>` | `windows` (default), `linux-x64`, `linux-arm64`, or `macos-arm64`. `host` is a legacy alias for `linux-x64`. |
+| `--target <name>` | `windows` (default), `linux-x64`, `linux-arm64`, or `macos-arm64`. |
 | `--emit-llvm` | Stop after writing the `.ll` file |
 | `--dump-ownership` | Print ownership classifications and moves to stderr |
-| `--clang <path>` | Build the `.exe`: the LLVM C API writes the object, and clang links it with the runtime (the path used in CI) |
+| `--clang <path>` | Select the Clang executable used for linking. Defaults to `clang` on `PATH` |
 | `--run` | Run the produced executable |
 | `--runtime <path>` | C runtime source, default `runtime/arc_runtime.c` |
 | `--no-bounds` | Omit array bounds checks |
-| `-Werror` / `--warn-as-error` | Treat warnings as errors |
-| `--llc <name>`, `--cc <name>` | Tools for the non-clang path (`llc`, then `gcc` on Linux) |
+| `-Werror` | Treat warnings as errors |
 
 The compiler writes progress lines such as `[arcsharp] wrote ...` to **stderr**.
 Program output goes to stdout. The runtime's ARC accounting line also goes to
@@ -93,12 +92,12 @@ how `tools/verify.ps1` captures both streams.
 | Path | Responsibility |
 |---|---|
 | `src/Program.cs` | Command-line parsing |
-| `src/Driver/Compilation.cs` | Orchestrates lowering, emission, and the clang or llc invocation |
+| `src/Driver/Compilation.cs` | Orchestrates lowering, emission, and the Clang invocation |
 | `src/Frontend/` | Roslyn compilation and the lowering into the bound tree |
-| `src/Lexing/Diagnostic.cs`, `src/Lexing/TokenKind.cs` | Diagnostic records and the token kinds the emitter still names |
+| `src/Diagnostics/Diagnostic.cs` | Diagnostic records |
 | `src/Syntax/Kinds.cs` | `LiteralKind` and `RefKind` |
 | `src/Binding/Symbols.cs` | `TypeSymbol`, `FieldSymbol`, `MethodSymbol`, layout and name mangling |
-| `src/Binding/BoundTree.cs` | Typed bound-tree nodes consumed by the emitter |
+| `src/Binding/BoundTree.cs`, `src/Binding/OperatorKind.cs` | Typed bound-tree nodes and operators consumed by the emitter |
 | `src/Binding/DefiniteAssignment.cs` | Conservative read-before-assignment analysis (warning `ARC2100`) |
 | `src/Binding/CycleAnalysis.cs` | Strong-field graph and strongly connected components (warning `ARC3100`) |
 | `src/CodeGen/Emitter.cs` | Bound tree to LLVM IR, with every ARC operation woven in |
@@ -130,7 +129,8 @@ project. Keep it that way.
 ```
 .cs files -> Roslyn -> lowering (bound tree, layouts, vtables)
           -> DefiniteAssignment (warnings) -> Emitter (.ll)
-          -> clang (.ll + arc_runtime.c -> .exe) -> run -> [arc] accounting on stderr
+          -> LLVM C API (.ll -> object) -> clang (object + arc_runtime.c -> executable)
+          -> run -> [arc] accounting on stderr
 ```
 
 Roslyn parses and binds every file against `ref/ArcSharp.References`, and the
@@ -294,7 +294,7 @@ with its chain function `@<Type>__finalisers`.
   `[arc-stats] retain=R release=S` on the following line. That line is not
   part of the harness format.
 - Keep the runtime portable C with only the standard library. It is compiled
-  with clang in CI. The Unix `llc` path can use a target-compatible C compiler.
+  with Clang in CI.
 - Windows x64 uses the LLP64 model: C `long` is 32 bits there, while it is 64
   bits on Linux. Never use `long` or `%ld` for a C# `long` or for a pointer-sized
   value. Use `intptr_t` or `long long`, and format with `%lld` after a cast to
@@ -309,7 +309,7 @@ reason. Do not invent non-standard syntax.
 ### Diagnostics
 
 Each diagnostic has a stable code and a severity (`Diagnostic` in
-`src/Lexing/Diagnostic.cs`). The driver fails compilation when the error count is non-zero;
+`src/Diagnostics/Diagnostic.cs`). The driver fails compilation when the error count is non-zero;
 warnings fail it only with `-Werror`.
 
 | Range | Stage | Codes in use |

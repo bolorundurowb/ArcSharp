@@ -1,5 +1,4 @@
 using ArcSharp.Binding;
-using ArcSharp.Lexing;
 using ArcSharp.Syntax;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
@@ -93,7 +92,7 @@ sealed partial class RoslynLowering
         {
             Type = _bool,
             Kind = BinKind.BoolLogic,
-            Op = TokenKind.AmpAmp,
+            Op = OperatorKind.AmpAmp,
             Left = test,
             Right = LowerExpr(guard)
         };
@@ -102,7 +101,7 @@ sealed partial class RoslynLowering
     private BoundExpr LowerPattern(IPatternOperation pattern, BoundPatternInput input) => pattern switch
     {
         IDiscardPatternOperation => PatternResult(true),
-        IConstantPatternOperation constant => LowerPatternComparison(pattern, input, constant.Value, TokenKind.EqualsEquals),
+        IConstantPatternOperation constant => LowerPatternComparison(pattern, input, constant.Value, OperatorKind.EqualsEquals),
         IRelationalPatternOperation relational => LowerPatternComparison(pattern, input, relational.Value, BinaryToken(relational.OperatorKind)),
         ITypePatternOperation type => LowerPatternTypeCheck(type, input, MapType(type.MatchedType, type.Syntax.GetLocation())),
         IDeclarationPatternOperation declaration => LowerPatternDeclaration(declaration, input),
@@ -110,13 +109,13 @@ sealed partial class RoslynLowering
         IListPatternOperation list => LowerListPattern(list, input),
         INegatedPatternOperation negated => new BoundUnary
         {
-            Type = _bool, Op = TokenKind.Bang, Operand = LowerPattern(negated.Pattern, input)
+            Type = _bool, Op = OperatorKind.Bang, Operand = LowerPattern(negated.Pattern, input)
         },
         IBinaryPatternOperation binary => new BoundBinary
         {
             Type = _bool,
             Kind = BinKind.BoolLogic,
-            Op = binary.OperatorKind == BinaryOperatorKind.And ? TokenKind.AmpAmp : TokenKind.PipePipe,
+            Op = binary.OperatorKind == BinaryOperatorKind.And ? OperatorKind.AmpAmp : OperatorKind.PipePipe,
             Left = LowerPattern(binary.LeftPattern, input),
             Right = LowerPattern(binary.RightPattern, input)
         },
@@ -134,14 +133,14 @@ sealed partial class RoslynLowering
         BoundLiteral Number(int number) => new() { Type = _int, LitKind = LiteralKind.Int, IntValue = number };
         BoundBinary Difference(int number) => new()
         {
-            Op = TokenKind.Minus, Kind = BinKind.IntArith, Left = length, Right = Number(number), Type = _int
+            Op = OperatorKind.Minus, Kind = BinKind.IntArith, Left = length, Right = Number(number), Type = _int
         };
         var count = pattern.Patterns.Length;
         var hasSlice = pattern.Patterns.Any(item => item is ISlicePatternOperation);
         var fixedCount = hasSlice ? count - 1 : count;
         BoundExpr test = new BoundBinary
         {
-            Op = hasSlice ? TokenKind.GreaterEquals : TokenKind.EqualsEquals,
+            Op = hasSlice ? OperatorKind.GreaterEquals : OperatorKind.EqualsEquals,
             Kind = BinKind.IntCmp, Left = length, Right = Number(fixedCount), Type = _bool
         };
 
@@ -183,7 +182,7 @@ sealed partial class RoslynLowering
             test = new BoundPatternBinding { Type = _bool, Test = test, Local = Local(declaration), Value = input };
         }
 
-        return BoolAnd(PatternNullCheck(input, TokenKind.BangEquals),
+        return BoolAnd(PatternNullCheck(input, OperatorKind.BangEquals),
             Capture(new BoundLength { Type = _int, Receiver = input }, length, test));
     }
 
@@ -280,7 +279,7 @@ sealed partial class RoslynLowering
         return null;
     }
 
-    private BoundExpr LowerPatternComparison(IOperation pattern, BoundExpr input, IOperation value, TokenKind op)
+    private BoundExpr LowerPatternComparison(IOperation pattern, BoundExpr input, IOperation value, OperatorKind op)
     {
         var type = input.Type;
         if (!value.ConstantValue.HasValue)
@@ -326,8 +325,8 @@ sealed partial class RoslynLowering
             return new BoundUnary
             {
                 Type = _bool,
-                Op = TokenKind.Bang,
-                Operand = new BoundBinary { Kind = kind.Value, Op = TokenKind.EqualsEquals, Left = input, Right = input, Type = _bool }
+                Op = OperatorKind.Bang,
+                Operand = new BoundBinary { Kind = kind.Value, Op = OperatorKind.EqualsEquals, Left = input, Right = input, Type = _bool }
             };
         }
 
@@ -387,7 +386,7 @@ sealed partial class RoslynLowering
 
         if (type == input.Type || type == _object)
         {
-            return input.Type.IsReferenceType ? PatternNullCheck(input, TokenKind.BangEquals) : PatternResult(true);
+            return input.Type.IsReferenceType ? PatternNullCheck(input, OperatorKind.BangEquals) : PatternResult(true);
         }
 
         if (input.Type.IsReferenceType && type.Kind is BoundKind.Class or BoundKind.Struct or BoundKind.Interface)
@@ -405,7 +404,7 @@ sealed partial class RoslynLowering
         return UnsupportedExpr(pattern);
     }
 
-    private BoundExpr PatternNullCheck(BoundExpr input, TokenKind op) => new BoundBinary
+    private BoundExpr PatternNullCheck(BoundExpr input, OperatorKind op) => new BoundBinary
     {
         Type = _bool,
         Kind = BinKind.RefEq,

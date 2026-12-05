@@ -18,7 +18,7 @@ The Windows walkthrough below uses these tools.
 | Tool | Why | How to get it |
 |---|---|---|
 | .NET 11 SDK | The compiler itself is a .NET 11 program | [Download the .NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) |
-| LLVM `clang` | Turns the generated LLVM IR and the C runtime into an executable | [Download LLVM](https://github.com/llvm/llvm-project/releases), or run `winget install LLVM.LLVM` |
+| LLVM `clang` | Compiles the C runtime and links it with ArcSharp’s object file | [Download LLVM](https://github.com/llvm/llvm-project/releases), or run `winget install LLVM.LLVM` |
 | A Windows linker and C libraries | `clang` hands linking to the Microsoft toolchain | Install [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the "Desktop development with C++" workload |
 
 The repository's `global.json` selects the newest .NET 11 SDK that you have
@@ -61,7 +61,7 @@ but that target is not verified.
 ```sh
 dotnet build -c Release
 dotnet bin/Release/net11.0/arcsharp.dll samples/inherit.cs \
-    -o "${TMPDIR:-/tmp}/inherit" --target linux-x64 --clang clang --run
+    -o "${TMPDIR:-/tmp}/inherit" --target linux-x64 --run
 pwsh -NoProfile -File tools/verify.ps1
 ```
 

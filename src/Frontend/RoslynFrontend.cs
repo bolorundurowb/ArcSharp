@@ -1,5 +1,5 @@
 using ArcSharp.Binding;
-using Diagnostic = ArcSharp.Lexing.Diagnostic;
+using Diagnostic = ArcSharp.Diagnostics.Diagnostic;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -89,6 +89,6 @@ public static class RoslynFrontend
         Column = column,
         Id = id,
         Message = message,
-        Severity = Lexing.DiagnosticSeverity.Error
+        Severity = ArcSharp.Diagnostics.DiagnosticSeverity.Error
     };
 }

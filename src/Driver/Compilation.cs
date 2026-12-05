@@ -3,7 +3,7 @@ using System.Diagnostics;
 using ArcSharp.Binding;
 using ArcSharp.CodeGen;
 using ArcSharp.Frontend;
-using ArcSharp.Lexing;
+using ArcSharp.Diagnostics;
 
 namespace ArcSharp.Driver;
 
@@ -18,10 +18,8 @@ public sealed class Options
     public bool BoundsChecks = true;
     public bool WarnAsError; // treat warnings as errors
     public string Runtime = "runtime/arc_runtime.c";
-    public string Llc = "llc";
-    public string Cc = "gcc";
-    public string Clang = "";
-    public int OptLevel; // 0-3; 0 keeps today's unoptimised output
+    public string Clang = "clang";
+    public int OptLevel;
 }
 
 public static class Compilation
@@ -37,7 +35,7 @@ public static class Compilation
         var triple = o.Target switch
         {
             "windows" => "x86_64-pc-windows-msvc",
-            "linux-x64" or "host" => "x86_64-pc-linux-gnu",
+            "linux-x64" => "x86_64-pc-linux-gnu",
             "linux-arm64" => "aarch64-unknown-linux-gnu",
             "macos-arm64" => "arm64-apple-macosx11.0.0",
             _ => null
@@ -49,7 +47,7 @@ public static class Compilation
         }
 
         var windows = o.Target == "windows";
-        string[] linkLibraries = o.Target is "linux-x64" or "linux-arm64" or "host" ? ["-lm"] : [];
+        string[] linkLibraries = o.Target is "linux-x64" or "linux-arm64" ? ["-lm"] : [];
         var diags = new List<(string file, Diagnostic d)>();
         foreach (var input in o.Inputs)
         {
@@ -97,79 +95,37 @@ public static class Compilation
             return 0;
         }
 
-        // ---- clang path: the LLVM C API writes the object, clang links it with the runtime
-        if (!string.IsNullOrEmpty(o.Clang))
-        {
-            var exe = baseName + (windows ? ".exe" : "");
-            var clangObjPath = baseName + (windows ? ".obj" : ".o");
-            if (!LlvmObjectWriter.TryWriteObject(ir, triple, clangObjPath, o.OptLevel, out var objectError))
-            {
-                Console.Error.WriteLine($"error: could not build {clangObjPath}: {objectError.Trim()}");
-                return 1;
-            }
-
-            Console.Error.WriteLine($"[arcsharp] wrote {clangObjPath}");
-            var pdbPath = baseName + ".pdb";
-            string[] linkArgs = windows
-                ? [$"--target={triple}", clangObjPath, o.Runtime, "-g", "-gcodeview", "-o", exe,
-                    "-Xlinker", "/DEBUG:FULL", "-Xlinker", $"/PDB:{Path.GetFullPath(pdbPath)}"]
-                : [$"--target={triple}", clangObjPath, o.Runtime, "-o", exe, .. linkLibraries];
-            var crc = Exec(o.Clang, linkArgs);
-            if (crc != 0)
-            {
-                Console.Error.WriteLine("error: clang build failed");
-                return crc;
-            }
-
-            Console.Error.WriteLine($"[arcsharp] wrote {exe}");
-            if (windows)
-            {
-                Console.Error.WriteLine($"[arcsharp] wrote {pdbPath}");
-            }
-
-            if (o.Run)
-            {
-                Console.Error.WriteLine($"[arcsharp] running {exe}");
-                return Exec(Path.IsPathRooted(exe) || exe.Contains('/') || exe.Contains('\\') ? exe : "./" + exe, []);
-            }
-
-            return 0;
-        }
-
-        // ---- llc + linker path ---------------------------------------------------
+        var exe = baseName + (windows ? ".exe" : "");
         var objPath = baseName + (windows ? ".obj" : ".o");
-        var rc = Exec(o.Llc, ["-filetype=obj", "-relocation-model=pic", llPath, "-o", objPath]);
-        if (rc != 0)
+        if (!LlvmObjectWriter.TryWriteObject(ir, triple, objPath, o.OptLevel, out var objectError))
         {
-            Console.Error.WriteLine("error: llc failed");
-            return rc;
+            Console.Error.WriteLine($"error: could not build {objPath}: {objectError.Trim()}");
+            return 1;
         }
 
         Console.Error.WriteLine($"[arcsharp] wrote {objPath}");
+        var pdbPath = baseName + ".pdb";
+        string[] linkArgs = windows
+            ? [$"--target={triple}", objPath, o.Runtime, "-g", "-gcodeview", "-o", exe,
+                "-Xlinker", "/DEBUG:FULL", "-Xlinker", $"/PDB:{Path.GetFullPath(pdbPath)}"]
+            : [$"--target={triple}", objPath, o.Runtime, "-o", exe, .. linkLibraries];
+        var linkExitCode = Exec(o.Clang, linkArgs);
+        if (linkExitCode != 0)
+        {
+            Console.Error.WriteLine("error: clang build failed");
+            return linkExitCode;
+        }
 
+        Console.Error.WriteLine($"[arcsharp] wrote {exe}");
         if (windows)
         {
-            Console.Error.WriteLine("[arcsharp] Windows object emitted. Link on Windows with, e.g.:");
-            Console.Error.WriteLine($"           clang --target={triple} \"{objPath}\" \"{o.Runtime}\" -g -gcodeview -o \"{baseName}.exe\" -Xlinker /DEBUG:FULL -Xlinker \"/PDB:{baseName}.pdb\"");
-            Console.Error.WriteLine(
-                "           (or pass --clang \"C:/Program Files/LLVM/bin/clang.exe\" to build the .exe directly)");
-            return 0;
+            Console.Error.WriteLine($"[arcsharp] wrote {pdbPath}");
         }
-
-        var exePath = baseName;
-        rc = Exec(o.Cc, [objPath, o.Runtime, "-o", exePath, .. linkLibraries]);
-        if (rc != 0)
-        {
-            Console.Error.WriteLine("error: link failed");
-            return rc;
-        }
-
-        Console.Error.WriteLine($"[arcsharp] wrote {exePath}");
 
         if (o.Run)
         {
-            Console.Error.WriteLine($"[arcsharp] running {exePath}");
-            return Exec(Path.IsPathRooted(exePath) ? exePath : "./" + exePath, []);
+            Console.Error.WriteLine($"[arcsharp] running {exe}");
+            return Exec(Path.IsPathRooted(exe) || exe.Contains('/') || exe.Contains('\\') ? exe : "./" + exe, []);
         }
 
         return 0;

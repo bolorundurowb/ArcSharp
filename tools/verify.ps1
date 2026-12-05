@@ -564,11 +564,6 @@ Invoke-MustFail lambda_ref_parameter "ARC3001" @("lambda_ref_parameter")
         "--target", $Target,
         "--clang", $missingTool,
         "--runtime", $runtime)
-    Invoke-Usage missing_llc "could not run" @(
-        (Join-Path $root "samples/fib.cs"),
-        "-o", (Join-Path $build "out/missing_llc"),
-        "--target", $Target,
-        "--llc", $missingTool)
 
     Write-Host "--- cycle analysis (ARC3100) ---"
     Invoke-Warns cycle_strong  "ARC3100" $true  @("cycle_strong")

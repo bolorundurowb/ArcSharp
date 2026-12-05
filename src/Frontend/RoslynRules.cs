@@ -1,5 +1,4 @@
 using ArcSharp.Diagnostics;
-using ArcSharp.Lexing;
 using RoslynKind = Microsoft.CodeAnalysis.TypeKind;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -20,8 +19,8 @@ sealed partial class RoslynLowering
             }
 
             var severity = diagnostic.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Warning
-                ? Lexing.DiagnosticSeverity.Warning
-                : Lexing.DiagnosticSeverity.Error;
+                ? ArcSharp.Diagnostics.DiagnosticSeverity.Warning
+                : ArcSharp.Diagnostics.DiagnosticSeverity.Error;
             Report(diagnostic.Location, diagnostic.GetMessage(), diagnostic.Id, severity);
         }
     }

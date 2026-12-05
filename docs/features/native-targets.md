@@ -10,8 +10,7 @@ runs the same verification harness across three platforms.
 | Linux ARM64 | `linux-arm64` | `aarch64-unknown-linux-gnu` | `ubuntu-24.04-arm` | Yes |
 | macOS ARM64 | `macos-arm64` | `arm64-apple-macosx11.0.0` | none | No |
 
-The CLI defaults to `windows`. The legacy `host` name remains an alias for
-`linux-x64`. The verification harness defaults to the native platform so
+The CLI defaults to `windows`. The verification harness defaults to the native platform so
 `pwsh -NoProfile -File tools/verify.ps1` works from the repository root.
 
 The SDK's host runtime identifier selects the native LLVM library that the

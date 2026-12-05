@@ -23,9 +23,8 @@ keep the garbage collector, which is a different comparison.
 
 ArcSharp's executable was linked with `clang -O2`. Link-time optimisation was
 left off, so `arc_retain` and `arc_release` stay real calls into the C
-runtime. That matches the compiler today. The compiler's own `--clang` path
-does not pass an optimisation level; the comparison script passes `-O2` so the
-native program is optimised and the .NET program is a Release build.
+runtime. The comparison script passes `-O2` to Clang when it compiles the
+emitted IR and the C runtime. The .NET program is a Release build.
 
 The .NET process includes `bench/dotnet/GcReport.cs`, which ArcSharp does not
 compile. A background thread polls `GC.GetGCMemoryInfo` once a millisecond and

@@ -9,10 +9,9 @@ location or have no source line.
 
 Roslyn supplies file, line and column information to the bound tree. The
 emitter writes LLVM line tables using CodeView for Windows and DWARF on other
-targets. The LLVM C API or `llc` puts those records in the object file. On
+targets. The LLVM C API puts those records in the object file. On
 Windows, the linker creates the PDB from the CodeView object and the C
-runtime's debug information. `--emit-llvm` stops at the IR, and the Windows
-`llc` route prints the command to link the executable and its PDB.
+runtime's debug information.
 
 Run a program with `ARC_LEAKS=1` to capture allocation stacks. In the
 `cycle_strong` sample, both survivor entries show the call to `Link` from

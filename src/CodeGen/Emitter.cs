@@ -1,5 +1,4 @@
 using System.Text;
-using ArcSharp.Lexing;
 using ArcSharp.Binding;
 using ArcSharp.Syntax;
 
@@ -3002,10 +3001,10 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 if (b.Kind == BinKind.StrEq)
                 {
                     var equal = Inst($"call i32 @arc_str_equal(i8* {l}, i8* {r})");
-                    return Inst($"icmp {(b.Op == TokenKind.EqualsEquals ? "ne" : "eq")} i32 {equal}, 0");
+                    return Inst($"icmp {(b.Op == OperatorKind.EqualsEquals ? "ne" : "eq")} i32 {equal}, 0");
                 }
 
-                return Inst($"icmp {(b.Op == TokenKind.EqualsEquals ? "eq" : "ne")} i8* {l}, {r}");
+                return Inst($"icmp {(b.Op == OperatorKind.EqualsEquals ? "eq" : "ne")} i8* {l}, {r}");
             }
             case BinKind.DelegateCombine:
             case BinKind.DelegateRemove:
@@ -3018,7 +3017,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 if (b.Kind == BinKind.DelegateEq)
                 {
                     var equal = Inst($"call i32 @arc_delegate_equal(i8* {l}, i8* {r})");
-                    return Inst($"icmp {(b.Op == TokenKind.EqualsEquals ? "ne" : "eq")} i32 {equal}, 0");
+                    return Inst($"icmp {(b.Op == OperatorKind.EqualsEquals ? "ne" : "eq")} i32 {equal}, 0");
                 }
 
                 var name = b.Kind == BinKind.DelegateCombine ? "arc_delegate_combine" : "arc_delegate_remove";
@@ -3035,9 +3034,9 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         return EmitIntegerArithmetic(b.Op, b.IsUnsigned, bits, EmitR(b.Left), EmitR(b.Right), b.IsChecked);
     }
 
-    private string EmitIntegerArithmetic(TokenKind op, bool unsigned, int bits, string left, string right, bool isChecked = false)
+    private string EmitIntegerArithmetic(OperatorKind op, bool unsigned, int bits, string left, string right, bool isChecked = false)
     {
-        if (isChecked && op is TokenKind.Plus or TokenKind.Minus or TokenKind.Star)
+        if (isChecked && op is OperatorKind.Plus or OperatorKind.Minus or OperatorKind.Star)
         {
             var narrowType = $"i{bits}";
             var wideType = $"i{bits * 2}";
@@ -3051,7 +3050,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             return result;
         }
 
-        if (op is TokenKind.LeftShift or TokenKind.RightShift or TokenKind.UnsignedRightShift)
+        if (op is OperatorKind.LeftShift or OperatorKind.RightShift or OperatorKind.UnsignedRightShift)
         {
             right = Inst($"and i32 {right}, {bits - 1}");
             if (bits == 64)
@@ -3060,7 +3059,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             }
         }
 
-        if (op is TokenKind.Slash or TokenKind.Percent && !IsSafeDivisor(right))
+        if (op is OperatorKind.Slash or OperatorKind.Percent && !IsSafeDivisor(right))
         {
             // Hardware division traps on zero and on the minimum value divided
             // by -1. The runtime turns both into exceptions.
@@ -3084,51 +3083,51 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     private static bool IsSafeDivisor(string operand) =>
         long.TryParse(operand, out var value) && value is not (0 or -1);
 
-    private static string ArithOp(TokenKind op, bool unsigned) => op switch
+    private static string ArithOp(OperatorKind op, bool unsigned) => op switch
     {
-        TokenKind.Plus => "add",
-        TokenKind.Minus => "sub",
-        TokenKind.Star => "mul",
-        TokenKind.Slash => unsigned ? "udiv" : "sdiv",
-        TokenKind.Percent => unsigned ? "urem" : "srem",
-        TokenKind.Amp => "and",
-        TokenKind.Pipe => "or",
-        TokenKind.Caret => "xor",
-        TokenKind.LeftShift => "shl",
-        TokenKind.RightShift => unsigned ? "lshr" : "ashr",
-        TokenKind.UnsignedRightShift => "lshr",
+        OperatorKind.Plus => "add",
+        OperatorKind.Minus => "sub",
+        OperatorKind.Star => "mul",
+        OperatorKind.Slash => unsigned ? "udiv" : "sdiv",
+        OperatorKind.Percent => unsigned ? "urem" : "srem",
+        OperatorKind.Amp => "and",
+        OperatorKind.Pipe => "or",
+        OperatorKind.Caret => "xor",
+        OperatorKind.LeftShift => "shl",
+        OperatorKind.RightShift => unsigned ? "lshr" : "ashr",
+        OperatorKind.UnsignedRightShift => "lshr",
         _ => "add"
     };
 
-    private static string FloatArithOp(TokenKind op) => op switch
+    private static string FloatArithOp(OperatorKind op) => op switch
     {
-        TokenKind.Plus => "fadd",
-        TokenKind.Minus => "fsub",
-        TokenKind.Star => "fmul",
-        TokenKind.Slash => "fdiv",
-        TokenKind.Percent => "frem",
+        OperatorKind.Plus => "fadd",
+        OperatorKind.Minus => "fsub",
+        OperatorKind.Star => "fmul",
+        OperatorKind.Slash => "fdiv",
+        OperatorKind.Percent => "frem",
         _ => "fadd"
     };
 
-    private static string CmpOp(TokenKind op, bool unsigned) => op switch
+    private static string CmpOp(OperatorKind op, bool unsigned) => op switch
     {
-        TokenKind.EqualsEquals => "eq",
-        TokenKind.BangEquals => "ne",
-        TokenKind.Less => unsigned ? "ult" : "slt",
-        TokenKind.LessEquals => unsigned ? "ule" : "sle",
-        TokenKind.Greater => unsigned ? "ugt" : "sgt",
-        TokenKind.GreaterEquals => unsigned ? "uge" : "sge",
+        OperatorKind.EqualsEquals => "eq",
+        OperatorKind.BangEquals => "ne",
+        OperatorKind.Less => unsigned ? "ult" : "slt",
+        OperatorKind.LessEquals => unsigned ? "ule" : "sle",
+        OperatorKind.Greater => unsigned ? "ugt" : "sgt",
+        OperatorKind.GreaterEquals => unsigned ? "uge" : "sge",
         _ => "eq"
     };
 
-    private static string FloatCmpOp(TokenKind op) => op switch
+    private static string FloatCmpOp(OperatorKind op) => op switch
     {
-        TokenKind.EqualsEquals => "oeq",
-        TokenKind.BangEquals => "une",
-        TokenKind.Less => "olt",
-        TokenKind.LessEquals => "ole",
-        TokenKind.Greater => "ogt",
-        TokenKind.GreaterEquals => "oge",
+        OperatorKind.EqualsEquals => "oeq",
+        OperatorKind.BangEquals => "une",
+        OperatorKind.Less => "olt",
+        OperatorKind.LessEquals => "ole",
+        OperatorKind.Greater => "ogt",
+        OperatorKind.GreaterEquals => "oge",
         _ => "oeq"
     };
 
@@ -3139,7 +3138,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         Do($"store i1 {l}, i1* {slot}");
         var lhsBlock = _block;
         string rhsL = L("logic.rhs"), endL = L("logic.end");
-        if (b.Op == TokenKind.AmpAmp)
+        if (b.Op == OperatorKind.AmpAmp)
         {
             Term($"br i1 {l}, label %{rhsL}, label %{endL}");
         }
@@ -3239,12 +3238,12 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     private string EmitUnary(BoundUnary u)
     {
         var v = EmitR(u.Operand);
-        if (u.Op == TokenKind.Bang)
+        if (u.Op == OperatorKind.Bang)
         {
             return Inst($"xor i1 {v}, true");
         }
 
-        if (u.Op == TokenKind.Tilde)
+        if (u.Op == OperatorKind.Tilde)
         {
             return Inst($"xor {u.Type.LlvmType} {v}, -1");
         }
@@ -3254,7 +3253,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             return Inst($"fneg {u.Type.LlvmType} {v}");
         }
 
-        return EmitIntegerArithmetic(TokenKind.Minus, u.Type.IsUnsignedInteger,
+        return EmitIntegerArithmetic(OperatorKind.Minus, u.Type.IsUnsignedInteger,
             int.Parse(u.Type.LlvmType.AsSpan(1)), "0", v, u.IsChecked);
     }
 
@@ -3364,7 +3363,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var before = Inst($"load {storage.LlvmType}, {storage.LlvmType}* {address}");
         var left = EmitNumericConversion(before, storage, operation);
         var right = EmitR(compound.Right);
-        if (compound.Op is not (TokenKind.LeftShift or TokenKind.RightShift or TokenKind.UnsignedRightShift))
+        if (compound.Op is not (OperatorKind.LeftShift or OperatorKind.RightShift or OperatorKind.UnsignedRightShift))
         {
             right = EmitNumericConversion(right, compound.Right.Type, operation);
         }
@@ -3385,7 +3384,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var address = EmitManagedAddress(increment.Target, pins);
         var type = increment.Type.LlvmType;
         var before = Inst($"load {type}, {type}* {address}");
-        var op = increment.IsDecrement ? TokenKind.Minus : TokenKind.Plus;
+        var op = increment.IsDecrement ? OperatorKind.Minus : OperatorKind.Plus;
         var after = type is "float" or "double"
             ? Inst($"{FloatArithOp(op)} {type} {before}, 1.0")
             : EmitIntegerArithmetic(op, increment.Type.IsUnsignedInteger,

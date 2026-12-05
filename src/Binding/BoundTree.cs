@@ -1,4 +1,3 @@
-using ArcSharp.Lexing;
 using ArcSharp.Syntax;
 
 namespace ArcSharp.Binding;
@@ -173,7 +172,7 @@ public enum BinKind
 
 public sealed class BoundBinary : BoundExpr
 {
-    public TokenKind Op;
+    public OperatorKind Op;
     public BinKind Kind;
     public bool IsUnsigned;
     public bool IsChecked;
@@ -183,7 +182,7 @@ public sealed class BoundBinary : BoundExpr
 
 public sealed class BoundUnary : BoundExpr
 {
-    public TokenKind Op;
+    public OperatorKind Op;
     public bool IsChecked;
     public required BoundExpr Operand;
 }
@@ -223,7 +222,7 @@ public sealed class BoundNumericCompound : BoundExpr
     public required BoundExpr Target;
     public required BoundExpr Right;
     public required TypeSymbol OperationType;
-    public required TokenKind Op;
+    public required OperatorKind Op;
     public bool IsChecked;
 }
 
@@ -404,7 +403,6 @@ public abstract class BoundStmt
 public sealed class BoundBlock : BoundStmt
 {
     public List<BoundStmt> Statements = [];
-    public List<LocalSymbol> Locals = []; // locals declared directly in this block
 }
 
 public sealed class BoundLocalDecl : BoundStmt
@@ -543,7 +541,6 @@ public sealed class BoundProgram
     public int InterfaceSelectorCount;
     public MethodSymbol? Entry;
     public MethodSymbol? ClearAsyncScheduler;
-    public List<Diagnostic> Diagnostics = [];
 }
 
 public sealed record ReflectionTypes(TypeSymbol Type, TypeSymbol Field, TypeSymbol Method,

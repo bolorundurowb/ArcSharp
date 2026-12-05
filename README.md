@@ -206,7 +206,7 @@ the compiler and runtime depend on.
 
 | Path | Contents |
 |---|---|
-| `src/` | The compiler: lexing, syntax, binding, code generation, and the driver |
+| `src/` | The compiler: syntax, binding, code generation, and the driver |
 | `runtime/` | `arc_runtime.c`, the object model and ARC primitives |
 | `samples/` | Test programs, each run by the harness |
 | `analyzers/` | The Roslyn analyser, the shared `ARC3xxx` catalogue, and their xUnit tests |

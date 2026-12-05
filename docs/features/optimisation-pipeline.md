@@ -14,8 +14,7 @@ unoptimised output. The verification harness compiles every sample with
 - `src/CodeGen/LlvmObjectWriter.cs` runs the pipeline through
   `LLVMRunPasses`, the LLVM C API entry to the new pass manager, with the
   pass string `default<O1>`, `default<O2>`, or `default<O3>`. The passes run
-  only on the `--clang` path, where the module is already parsed in-process
-  for the object step.
+  on native builds after parsing the module and before writing the object.
 - The target machine's code generator level follows the requested level
   (`None`, `Less`, `Default`, `Aggressive`), so instruction selection matches
   the IR-level pipeline.
@@ -70,18 +69,9 @@ written, so the readable IR on disk always shows what the emitter produced,
 and `--emit-llvm` is unaffected by `-O`. An optimised `.ll` would remove the
 one artefact that shows the compiler's own output before LLVM touches it.
 
-### The `llc` path does not optimise
-
-The `--llc` path passes the `.ll` file to an external tool. `llc -O2`
-optimises instruction selection only; it does not run the IR-level
-pipeline, so a program built that way stays unoptimised whatever `-O` says.
-The roadmap keeps that path unchanged. To build optimised, use `--clang`.
-
 ### The default stays `-O0`
 
-Existing behaviour does not change unless the level is asked for. The
-harness opts in at `-O2`, which satisfies the milestone's requirement that
-the harness pass with optimisation switched on.
+Native builds default to `-O0`. The verification harness selects `-O2`.
 
 ## Verification
 
