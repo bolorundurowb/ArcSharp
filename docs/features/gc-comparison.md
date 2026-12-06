@@ -365,6 +365,22 @@ Five runs on a 20-logical-processor Windows x64 workstation used .NET SDK
 | churn | ArcSharp | 158.9 ms | 35.8 MiB | 34.7 MiB |
 | churn | .NET | 122.6 ms | 61.0 MiB | 44.2 MiB |
 
+## M12 interim medians (6 December 2026)
+
+Five runs on a 20-logical-processor Windows x64 workstation used .NET SDK
+11.0.100 and Clang 22.1.8. Checksums matched and every ArcSharp run reported
+`live=0`. This run measures the backend with the LLVM C API object writer
+and textual IR emission.
+
+| Workload | Runtime | Median elapsed | Median peak working set | Median peak private commit |
+|---|---|---:|---:|---:|
+| baseline | ArcSharp | 20.7 ms | 3.9 MiB | 0.6 MiB |
+| baseline | .NET | 73.1 ms | 23.1 MiB | 6.3 MiB |
+| retained | ArcSharp | 66.1 ms | 25.1 MiB | 23.3 MiB |
+| retained | .NET | 74.7 ms | 35.4 MiB | 18.6 MiB |
+| churn | ArcSharp | 147.7 ms | 35.8 MiB | 34.7 MiB |
+| churn | .NET | 105.2 ms | 61.0 MiB | 44.1 MiB |
+
 ## What the original numbers support
 
 **The empty process is smaller.** The ArcSharp baseline commits 0.6 MiB and

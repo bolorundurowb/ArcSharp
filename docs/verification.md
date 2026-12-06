@@ -19,7 +19,7 @@ enabled. It also compiles the must-fail samples, checks the `ARC3100` cycle
 warnings, runs the analyser unit tests, and checks the reference assembly
 surface, including the exception, delegate and task APIs from `corelib/`. The
 CI matrix includes Windows x64, Linux x64, Linux ARM64 and macOS ARM64.
-The macOS ARM64 result is pending. The results below record a Windows x64 run.
+All four jobs passed on [PR #57](https://github.com/bolorundurowb/ArcSharp/actions/runs/47576012092). The tables below record a Windows x64 run.
 
 Each run prints `[arc] alloc=A dead=D freed=F live=L` to stderr:
 `alloc` = objects created, `dead` = objects whose strong count hit 0 (destructor
@@ -421,10 +421,15 @@ Each matrix job compiles and runs the full suite on its own architecture. See
 [Native platform targets](features/native-targets.md) for the target triples
 and runner labels.
 
-The Windows x64 harness returned 256 passed and 0 failed with the target matrix
-changes. The Linux x64 and Linux ARM64 jobs passed in CI. The original macOS
-ARM64 job failed to load the native LLVM library from NuGet. The new macOS ARM64
-job uses the Homebrew library described in [Native platform targets](features/native-targets.md#native-llvm-on-macos-arm64).
+The default verification harness, which uses LLVM optimisation level 2,
+reported **262 passed, 0 failed** on each platform in
+the Windows x64, Linux x64, Linux ARM64 and macOS ARM64 matrix on
+[PR #57](https://github.com/bolorundurowb/ArcSharp/actions/runs/47576012092).
+The macOS ARM64 job used Homebrew LLVM 22 on a macOS 26 runner.
+
+On Windows x64, LLDB hit a source breakpoint at line 29 in
+`samples/inherit.cs` and stepped to line 30 in `Program.Main`. The sample was
+built at `-O0` with its matching PDB.
 
 After the CLI cleanup removed the external object writer and the missing-`llc`
 check, the Linux ARM64 harness reported **257 passed, 0 failed** in a .NET

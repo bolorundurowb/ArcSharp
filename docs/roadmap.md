@@ -112,7 +112,7 @@ and threads are not targets.
 
 Each of these was run on Windows x64 with `tools\verify.ps1`. GitHub Actions
 runs the same harness for pull requests targeting `master` on Windows x64,
-Linux x64, Linux ARM64 and macOS ARM64. The macOS ARM64 result is pending.
+Linux x64, Linux ARM64 and macOS ARM64. All four jobs passed on [PR #57](https://github.com/bolorundurowb/ArcSharp/actions/runs/47576012092).
 See [Native platform targets](features/native-targets.md).
 The latest local results are in [Verification](verification.md).
 
@@ -638,8 +638,8 @@ contract.
    the runtime with `-DARC_VERIFY`. Without it the accounting, the checks and
    the leak report are compiled out. See [Verify build mode](features/verify-build-mode.md).
 5. Run native verification on Windows x64, Linux x64, Linux ARM64 and macOS ARM64.
-   **Awaiting CI verification.** The three existing jobs have passed. The new
-   macOS ARM64 job uses Homebrew LLVM 22 on a macOS 26 runner.
+   **Verified.** All four jobs passed on [PR #57](https://github.com/bolorundurowb/ArcSharp/actions/runs/47576012092).
+   The macOS ARM64 job uses Homebrew LLVM 22 on a macOS 26 runner.
    See [Native platform targets](features/native-targets.md).
 
 **Done when.** The harness passes with optimisation switched on. A debugger
