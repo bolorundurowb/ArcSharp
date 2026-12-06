@@ -1,14 +1,14 @@
 # Native platform targets
 
 [M12](../roadmap.md#m12--production-backend) expands the native backend and
-runs the same verification harness across three platforms.
+configures the same verification harness across four platforms.
 
 | Platform | CLI target | LLVM triple | GitHub runner | Verified |
 |---|---|---|---|---|
 | Windows x64 | `windows` | `x86_64-pc-windows-msvc` | `windows-2025` | Yes |
 | Linux x64 | `linux-x64` | `x86_64-pc-linux-gnu` | `ubuntu-24.04` | Yes |
 | Linux ARM64 | `linux-arm64` | `aarch64-unknown-linux-gnu` | `ubuntu-24.04-arm` | Yes |
-| macOS ARM64 | `macos-arm64` | `arm64-apple-macosx11.0.0` | none | No |
+| macOS ARM64 | `macos-arm64` | `arm64-apple-macosx11.0.0` | `macos-26` | Pending CI |
 
 The CLI defaults to `windows`. The verification harness defaults to the native platform so
 `pwsh -NoProfile -File tools/verify.ps1` works from the repository root.
@@ -27,7 +27,7 @@ and [Getting started](../getting-started.md) for native toolchain setup. The
 [GitHub-hosted runner reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
 lists the runner architectures.
 
-## Why macOS ARM64 is not verified
+## Native LLVM on macOS ARM64
 
 `LLVMSharp.Interop` loads its native library from the `libLLVM.runtime.<rid>`
 package. The macOS ARM64 package, `libLLVM.runtime.osx-arm64` 22.1.8, is not
@@ -38,12 +38,9 @@ portable. Its `libLLVM.dylib` links against absolute Homebrew paths:
 /opt/homebrew/opt/zstd/lib/libzstd.1.dylib
 ```
 
-The `macos-15` runner has neither, so `dlopen` fails and every sample crashes
-with exit code 134. The library is also built for macOS 26.0, which is newer
-than the runner's OS. The Windows and Linux packages have no such paths.
-
-The macOS ARM64 target stays in the CLI because the compiler, the emitter and
-`clang` all support the triple. It is unverified until a portable native LLVM
-library is available for it. The candidate fixes are a self-contained
-`LLVM.dylib` built in CI, or loading the Homebrew release on macOS, which would
-couple the macOS object output to a different LLVM version.
+The previous `macos-15` runner lacked those libraries and was older than the
+dylib's macOS 26.0 minimum. The `macos-26` job installs Homebrew's
+[`llvm@22`](https://formulae.brew.sh/formula/llvm@22), which ships LLVM 22.1.8
+with dependencies managed by Homebrew. On macOS,
+`ARCSHARP_LLVM_LIBRARY` selects a dylib for the object writer. The compiler
+uses LLVMSharp's normal library resolution when the variable is unset.

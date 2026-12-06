@@ -4,9 +4,8 @@ ArcSharp is a proof-of-concept compiler for a subset of C# 12. The compiler
 that exists today replaces the .NET garbage collector with **ARC (Automatic
 Reference Counting)**: every heap object has a count, and it is destroyed when
 that count reaches zero. It emits textual **LLVM IR**, links against a small
-**C runtime**, and produces a native executable. The platform matrix covers
-Windows x64, Linux x64 and Linux ARM64; macOS ARM64 is a target the compiler can
-emit for, but it is not verified. The compiler itself is written in
+**C runtime**, and produces a native executable. The CI matrix includes
+Windows x64, Linux x64, Linux ARM64 and macOS ARM64. The compiler itself is written in
 C# (.NET 11, LangVersion 12).
 
 > Status: proof of concept. The compiler uses Roslyn and proves selected

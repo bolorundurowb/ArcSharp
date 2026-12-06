@@ -36,8 +36,10 @@ The CI matrix runs the object writer and Clang on each verified native host.
 The `LLVMSharp.Interop` package depends on `libLLVM` and `libLLVMSharp`. Those
 packages supply a native library for each platform. On Windows x64, the native
 library is `LLVM-C.dll`. The package restores with the compiler, so the
-developer does not need an LLVM install for the object step. `clang` is still
-needed for the link step.
+developer can use it for the object step on Windows and Linux. On macOS ARM64,
+the verification job selects a Homebrew dylib using `ARCSHARP_LLVM_LIBRARY`.
+See [Native LLVM on macOS ARM64](native-targets.md#native-llvm-on-macos-arm64).
+`clang` is needed for the link step on every platform.
 
 A pinned NuGet version also keeps the object output the same on every machine.
 Using whatever `LLVM-C.dll` was installed beside `clang` would tie the output to

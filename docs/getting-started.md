@@ -5,13 +5,19 @@ from C# source. It takes about ten minutes, most of which is installing tools.
 
 ## Before you begin
 
-ArcSharp targets Windows x64, Linux x64, Linux ARM64 and macOS ARM64. Only the
-first three are verified; see
-[Why macOS ARM64 is not verified](features/native-targets.md#why-macos-arm64-is-not-verified).
+ArcSharp targets Windows x64, Linux x64, Linux ARM64 and macOS ARM64.
 Install the native .NET 11 SDK and `clang` for your platform. On Linux, install
 `clang` and the C development toolchain from your distribution. On macOS, install
 the Xcode Command Line Tools with `xcode-select --install`. Use PowerShell 7
 (`pwsh`) to run the verification harness on Linux and macOS.
+
+On macOS ARM64, install Homebrew's LLVM 22 and select its native library before
+running the compiler or the harness. See [Native LLVM on macOS ARM64](features/native-targets.md#native-llvm-on-macos-arm64).
+
+```sh
+brew install llvm@22
+export ARCSHARP_LLVM_LIBRARY="$(brew --prefix llvm@22)/lib/libLLVM.dylib"
+```
 
 The Windows walkthrough below uses these tools.
 
@@ -55,8 +61,7 @@ not load that assembly yet.
 ## Build and run on Linux or macOS
 
 For Linux x64, run the following from the repository root. Use
-`linux-arm64` for Linux ARM64. `macos-arm64` selects the Apple silicon triple,
-but that target is not verified.
+`linux-arm64` for Linux ARM64 or `macos-arm64` for Apple silicon.
 
 ```sh
 dotnet build -c Release

@@ -23,9 +23,9 @@ jobs:
                     - platform: Linux ARM64
                       target: linux-arm64
                       runner: ubuntu-24.04-arm
-                    # macOS ARM64 is not verified. The native LLVM library from the
-                    # libLLVM.runtime.osx-arm64 package links against Homebrew paths
-                    # that the runner does not have, so it cannot be loaded there.
+                    - platform: macOS ARM64
+                      target: macos-arm64
+                      runner: macos-26
         runs-on: ${{ matrix.runner }}
         steps:
             - uses: actions/checkout@v7
@@ -35,6 +35,15 @@ jobs:
             - uses: actions/setup-dotnet@v6
               with:
                   global-json-file: global.json
+
+            - name: Install native LLVM on macOS
+              if: matrix.target == 'macos-arm64'
+              shell: bash
+              run: |
+                  brew install llvm@22
+                  llvm_prefix="$(brew --prefix llvm@22)"
+                  test -f "$llvm_prefix/lib/libLLVM.dylib"
+                  echo "ARCSHARP_LLVM_LIBRARY=$llvm_prefix/lib/libLLVM.dylib" >> "$GITHUB_ENV"
 
             - name: Run verification harness
               shell: pwsh
