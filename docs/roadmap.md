@@ -626,9 +626,10 @@ contract.
 
 1. Build modules through the LLVM C API (LLVMSharp) instead of text, and emit
    object files directly. **In progress.** LLVMSharp builds the native `main`
-   wrapper and writes the object file. Clang links the object with the runtime.
-   Method bodies, declarations, globals and debug metadata still use textual
-   IR. See [LLVM C API object writer](features/llvm-c-api.md).
+   wrapper, the static-root and exception-type tables, and the debug metadata.
+   It writes the object file, which Clang links with the runtime. Method bodies,
+   declarations and the other globals still use textual IR.
+   See [LLVM C API object writer](features/llvm-c-api.md).
 2. Emit debug information, including PDB files on Windows, and allocation
    stacks in the leak report. **Implemented.** See [Debug information and
    allocation stacks](features/debug-information.md).

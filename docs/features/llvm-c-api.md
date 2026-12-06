@@ -1,14 +1,18 @@
 # LLVM C API object writer
 
 This feature is step 1 of [M12, the production backend](../roadmap.md#m12--production-backend).
-The compiler builds the native `main` wrapper with the LLVM C API and parses
-textual IR for the rest of the module. It verifies the assembled module and
-writes the object file. Clang compiles the C runtime and links it with that object.
+The compiler builds the native `main` wrapper, its runtime tables and debug
+information with the LLVM C API. It parses textual IR for the rest of the
+module, verifies the assembled module and writes the object file. Clang
+compiles the C runtime and links it with that object.
 
 ## What changed
 
 - `src/CodeGen/Emitter.Module.cs` parses the remaining IR with
-  `LLVMParseIRInContext` and builds the entry wrapper with LLVMSharp.
+  `LLVMParseIRInContext` and builds the entry wrapper, static-root table and
+  runtime exception-type table with LLVMSharp.
+- `src/CodeGen/Emitter.Debug.cs` creates source locations and line-table metadata
+  with LLVM's debug info builder.
 - `src/CodeGen/LlvmObjectWriter.cs` verifies the assembled module and writes an
   object file with `LLVMTargetMachineEmitToFile`.
 - `src/Driver/Compilation.cs` calls the writer for native builds. The
@@ -24,12 +28,15 @@ library and prints LLVM's canonical syntax, including `ptr` for opaque pointers.
 
 ## Module construction
 
-The entry wrapper uses the parsed module's runtime declarations, program entry
-method, static roots and exception table. Both the `.ll` output and the object
-writer use the assembled module.
+The entry wrapper uses the parsed module's runtime declarations and program
+entry method. Its static-root and exception-type tables reference globals in
+that module. Both the `.ll` output and the object writer use the assembled module.
 
-Method bodies, declarations, globals and debug metadata still originate as
-text. Migrating those parts remains within M12 step 1.
+The textual method bodies carry temporary source-position markers. The debug
+info builder replaces those markers with LLVM debug locations after parsing.
+
+Method bodies, declarations and the other globals still originate as text.
+Migrating those parts remains within M12 step 1.
 
 The CI matrix runs the object writer and Clang on each verified native host.
 

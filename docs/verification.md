@@ -434,6 +434,14 @@ The sample was built at `-O0` with its matching PDB. The emit-only command
 printed the module with the builder-generated `main` and produced only a
 `.ll` file.
 
+The optimised Windows x64 harness again reported **262 passed, 0 failed**
+after moving debug metadata and the entry wrapper's runtime tables to
+LLVMSharp, the Windows x64 inheritance sample still stepped from line 29 to
+line 30 in LLDB. The printed module contained the C# line tables with no
+temporary source-position markers. For a Linux x64 target, Clang compiled the
+printed module into an ELF object and LLDB resolved `Program.Main` to
+`samples/inherit.cs` using the DWARF line table.
+
 After the CLI cleanup removed the external object writer and the missing-`llc`
 check, the Linux ARM64 harness reported **257 passed, 0 failed** in a .NET
 11.0.100 container with Clang 21.1.8. The default harness used `-O2` with two

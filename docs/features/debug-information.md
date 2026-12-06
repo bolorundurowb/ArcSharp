@@ -1,5 +1,10 @@
 # Debug information and allocation stacks
 
+LLVMSharp builds the line tables after parsing the method bodies. The emitter
+carries source positions through parsing as temporary instruction markers and
+replaces them with debug locations before printing the module or writing the
+object file.
+
 Linked Windows builds write `<base>.pdb` alongside `<base>.exe`. Keep the two
 files together and open the executable in a native Windows debugger. The PDB
 maps emitted methods and instructions to C# source files and statement

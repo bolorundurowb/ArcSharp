@@ -89,7 +89,8 @@ What the compiler does today:
 ```
 
 The LLVM C API parses the emitter's IR in-process. The emitter then adds the
-native `main` wrapper with LLVMSharp builder calls. The object writer verifies
+native `main` wrapper, runtime tables and debug metadata with LLVMSharp calls.
+The object writer verifies
 the resulting module before writing the object file. With `-O1` or above, it runs the LLVM optimisation pipeline before
 writing the object. The optimiser treats every retain and release as an
 opaque side effect because the ARC runtime functions are unattributed

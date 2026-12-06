@@ -17,6 +17,7 @@ public sealed partial class Emitter
 
         try
         {
+            EmitDebugMetadata(context, module);
             EmitMain(context, module);
             return true;
         }
@@ -25,6 +26,76 @@ public sealed partial class Emitter
             module.Dispose();
             throw;
         }
+    }
+
+    private LLVMValueRef EmitExceptionTypeTable(LLVMContextRef context, LLVMModuleRef module)
+    {
+        var pointer = context.CreatePointerType(0);
+        var entries = RuntimeExceptionTypes
+            .Select(name => module.GetNamedGlobal($"{name}__ti"))
+            .Select(value => value.Handle == IntPtr.Zero ? LLVMValueRef.CreateConstNull(pointer) : value)
+            .ToArray();
+        return AddPointerTable(module, pointer, "arc_exception_types", entries);
+    }
+
+    private LLVMValueRef EmitStaticRoots(LLVMContextRef context, LLVMModuleRef module, out int count)
+    {
+        var roots = new List<LLVMValueRef>();
+        foreach (var type in _program.Types)
+        {
+            foreach (var field in type.StaticFields)
+            {
+                if (field.IsWeak)
+                {
+                    continue;
+                }
+
+                var address = module.GetNamedGlobal(field.MangledStatic[1..]);
+                if (field.Type.IsReferenceType)
+                {
+                    roots.Add(address);
+                }
+                else if (field.Type.Kind == TypeKind.Struct)
+                {
+                    AddStructRoots(context, roots, field.Type, address, 0);
+                }
+            }
+        }
+
+        count = roots.Count;
+        return count == 0 ? default : AddPointerTable(module, context.CreatePointerType(0), "arc_static_roots", roots.ToArray());
+    }
+
+    private static void AddStructRoots(LLVMContextRef context, List<LLVMValueRef> roots, TypeSymbol type, LLVMValueRef address, int offset)
+    {
+        foreach (var field in type.InstanceFields)
+        {
+            if (field.IsWeak)
+            {
+                continue;
+            }
+
+            var fieldOffset = offset + field.ByteOffset;
+            if (field.Type.IsReferenceType)
+            {
+                var index = LLVMValueRef.CreateConstInt(context.Int64Type, (ulong)fieldOffset);
+                roots.Add(LLVMValueRef.CreateConstGEP2(context.Int8Type, address, [index]));
+            }
+            else if (field.Type.Kind == TypeKind.Struct)
+            {
+                AddStructRoots(context, roots, field.Type, address, fieldOffset);
+            }
+        }
+    }
+
+    private static LLVMValueRef AddPointerTable(LLVMModuleRef module, LLVMTypeRef pointer, string name, LLVMValueRef[] entries)
+    {
+        var initializer = LLVMValueRef.CreateConstArray(pointer, entries);
+        var global = module.AddGlobal(initializer.TypeOf, name);
+        global.Linkage = LLVMLinkage.LLVMPrivateLinkage;
+        global.IsGlobalConstant = true;
+        global.Initializer = initializer;
+        return global;
     }
 
     private void EmitMain(LLVMContextRef context, LLVMModuleRef module)
@@ -43,10 +114,11 @@ public sealed partial class Emitter
         }
 
         // With opaque pointers the array address also denotes its first element.
-        if (_staticRootCount > 0)
+        var roots = EmitStaticRoots(context, module, out var rootCount);
+        if (rootCount > 0)
         {
-            Call("arc_set_roots", module.GetNamedGlobal("arc_static_roots"),
-                LLVMValueRef.CreateConstInt(longType, (ulong)_staticRootCount));
+            Call("arc_set_roots", roots,
+                LLVMValueRef.CreateConstInt(longType, (ulong)rootCount));
         }
 
         if (_program.Entry is not { } entry)
@@ -55,7 +127,7 @@ public sealed partial class Emitter
             return;
         }
 
-        Call("arc_set_exception_types", module.GetNamedGlobal("arc_exception_types"),
+        Call("arc_set_exception_types", EmitExceptionTypeTable(context, module),
             LLVMValueRef.CreateConstInt(longType, (ulong)RuntimeExceptionTypes.Length));
         var result = Call(entry.MangledName);
 

@@ -13,7 +13,6 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     private readonly StringBuilder _mod = new();
     private readonly List<string> _strings = [];
     private readonly Dictionary<string, string> _siteOperands = [];
-    private int _staticRootCount;
 
     private List<string> _entry = [];
     private List<string> _body = [];
@@ -135,8 +134,6 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             }
         }
 
-        EmitStaticRoots();
-        EmitExceptionTypeTable();
         _mod.AppendLine();
 
         foreach (var b in _program.MethodBodies)
@@ -156,7 +153,6 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             _mod.AppendLine(s);
         }
 
-        EmitDebugMetadata();
         return _mod.ToString() + "\n" + fns.ToString();
     }
 
@@ -274,14 +270,6 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         "System.ArgumentException"
     ];
 
-    private void EmitExceptionTypeTable()
-    {
-        var entries = RuntimeExceptionTypes.Select(name => _program.Types.Find(type => type.Name == name))
-            .Select(type => type == null ? "%TypeInfo* null" : $"%TypeInfo* @{type.Name}__ti");
-        _mod.AppendLine(
-            $"@arc_exception_types = private constant [{RuntimeExceptionTypes.Length} x %TypeInfo*] [ {string.Join(", ", entries)} ]");
-    }
-
     private static string ZeroOf(TypeSymbol t) =>
         t.Kind == TypeKind.Struct ? "zeroinitializer" : t.IsReferenceType ? "null" : IsFloatType(t) ? "0.0" : "0";
 
@@ -359,61 +347,6 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         _mod.AppendLine(
             $"@{t.Name}__ti = constant %TypeInfo {{ " +
             $"i8* {name}, i64 {t.HeapSize}, void (i8*)* bitcast (void ({t.LlvmType}*)* @{t.Name}__drop to void (i8*)*), i8** null, i64 0, i8** null, i64 0, i8* null, {slots}, i64 {count}, void (i8*)* null, %ArcReflection* {ReflectionDescriptor(t)} }}");
-    }
-
-    private void EmitStaticRoots()
-    {
-        var roots = new List<string>();
-        foreach (var t in _program.Types)
-        {
-            foreach (var f in t.StaticFields)
-            {
-                if (f.IsWeak)
-                {
-                    continue;
-                }
-
-                if (f.Type.IsReferenceType)
-                {
-                    roots.Add($"i8** {f.MangledStatic}");
-                }
-                else if (f.Type.Kind == TypeKind.Struct)
-                {
-                    var address = $"bitcast ({f.Type.LlvmType}* {f.MangledStatic} to i8*)";
-                    AddStructRoots(roots, f.Type, address, 0);
-                }
-            }
-        }
-
-        _staticRootCount = roots.Count;
-        if (_staticRootCount == 0)
-        {
-            return;
-        }
-
-        _mod.AppendLine(
-            $"@arc_static_roots = private constant [{_staticRootCount} x i8**] [ {string.Join(", ", roots)} ]");
-    }
-
-    private static void AddStructRoots(List<string> roots, TypeSymbol type, string address, int offset)
-    {
-        foreach (var field in type.InstanceFields)
-        {
-            if (field.IsWeak)
-            {
-                continue;
-            }
-
-            var fieldOffset = offset + field.ByteOffset;
-            if (field.Type.IsReferenceType)
-            {
-                roots.Add($"i8** bitcast (i8* getelementptr (i8, i8* {address}, i64 {fieldOffset}) to i8**)");
-            }
-            else if (field.Type.Kind == TypeKind.Struct)
-            {
-                AddStructRoots(roots, field.Type, address, fieldOffset);
-            }
-        }
     }
 
     private string SiteOperand(string site)
@@ -762,7 +695,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         _block = "entry";
 
         var m = b.Method;
-        var debug = BeginMethodDebug(b);
+        BeginMethodDebug(b);
         _entry.Add("  %alloc.frame = alloca %ArcAllocFrame");
         _entry.Add($"  call void @arc_alloc_frame_enter(%ArcAllocFrame* %alloc.frame, i8* {SiteOperand(m.MangledName)}){_debugLocation}");
         var ps = new List<string>();
@@ -950,7 +883,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             Term($"ret {returnType} {r}");
         }
 
-        fns.AppendLine($"define {returnType} @{m.MangledName}({string.Join(", ", ps)}){debug} {{");
+        fns.AppendLine($"define {returnType} @{m.MangledName}({string.Join(", ", ps)}) {{");
         fns.AppendLine("entry:");
         foreach (var l in _entry)
         {
