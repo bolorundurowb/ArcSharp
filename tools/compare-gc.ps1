@@ -181,21 +181,15 @@ try {
             $sources = @(Join-Path $root "bench/types.cs") + $sources
         }
         $arcBase = Join-Path $build "arc/$name"
-        $emit = Invoke-Captured -FileName "dotnet" -Arguments (@($dll) + $sources + @("-o", $arcBase, "--emit-llvm"))
-        if ($emit.ExitCode -ne 0) {
-            Write-Host $emit.Out
-            Write-Host $emit.Err
-            Write-Host "emit failed for $name"
+        $arcBuild = Invoke-Captured -FileName "dotnet" -Arguments (@($dll) + $sources +
+            @("-o", $arcBase, "-O2", "--verify", "--clang", $Clang, "--runtime", $runtime))
+        if ($arcBuild.ExitCode -ne 0) {
+            Write-Host $arcBuild.Out
+            Write-Host $arcBuild.Err
+            Write-Host "ArcSharp build failed for $name"
             exit 1
         }
-        $ll = $arcBase + ".ll"
         $arcExe = $arcBase + ".exe"
-        $clangRun = Invoke-Captured -FileName $Clang -Arguments @("-O2", "-DARC_VERIFY", $ll, $runtime, "-o", $arcExe)
-        if ($clangRun.ExitCode -ne 0) {
-            Write-Host $clangRun.Err
-            Write-Host "clang failed for $name"
-            exit 1
-        }
 
         foreach ($runtimeName in @("arcsharp", "dotnet")) {
             $times = @()

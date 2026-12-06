@@ -94,17 +94,16 @@ public static class Compilation
         var baseName = string.IsNullOrEmpty(o.Output)
             ? Path.GetFileNameWithoutExtension(o.Inputs[0])
             : o.Output;
-        var llPath = baseName + ".ll";
-        if (!module.TryPrintToFile(llPath, out var printError))
-        {
-            Console.Error.WriteLine($"error: could not write {llPath}: {printError.Trim()}");
-            return 1;
-        }
-
-        Console.Error.WriteLine($"[arcsharp] wrote {llPath}");
-
         if (o.EmitLlvmOnly)
         {
+            var llPath = baseName + ".ll";
+            if (!module.TryPrintToFile(llPath, out var printError))
+            {
+                Console.Error.WriteLine($"error: could not write {llPath}: {printError.Trim()}");
+                return 1;
+            }
+
+            Console.Error.WriteLine($"[arcsharp] wrote {llPath}");
             return 0;
         }
 

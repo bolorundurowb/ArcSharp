@@ -3,7 +3,7 @@ using LLVMSharp.Interop;
 
 namespace ArcSharp.CodeGen;
 
-// The LLVM C API verifies the module and writes the object file.
+// The LLVM C API optimises the module and writes the object file.
 public static class LlvmObjectWriter
 {
     private static bool _x86Initialised;
@@ -51,11 +51,6 @@ public static class LlvmObjectWriter
 
     private static bool TryEmit(LLVMModuleRef module, string triple, bool arm64, string objectPath, int optLevel, out string error)
     {
-        if (!module.TryVerify(LLVMVerifierFailureAction.LLVMReturnStatusAction, out error))
-        {
-            return false;
-        }
-
         if (!LLVMTargetRef.TryGetTargetFromTriple(triple, out var target, out error))
         {
             return false;

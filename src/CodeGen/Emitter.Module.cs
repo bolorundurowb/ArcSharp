@@ -1,4 +1,3 @@
-using System.Text;
 using ArcSharp.Binding;
 using LLVMSharp.Interop;
 
@@ -8,23 +7,44 @@ public sealed partial class Emitter
 {
     public bool TryEmitModule(LLVMContextRef context, out LLVMModuleRef module, out string error)
     {
-        // LLVMParseIRInContext takes ownership of the buffer.
-        var input = LLVMMemoryBufferRef.CreateWithMemoryRangeCopy(Encoding.UTF8.GetBytes(EmitText()), "arcsharp.ll");
-        if (!context.TryParseIR(input, out module, out error))
-        {
-            return false;
-        }
-
+        module = context.CreateModuleWithName("arcsharp");
+        module.Target = _triple;
+        _context = context;
+        _module = module;
+        _builder = context.CreateBuilder();
+        _entryBuilder = context.CreateBuilder();
+        var success = false;
         try
         {
-            EmitDebugMetadata(context, module);
+            EmitProgram();
+            if (_debugBuilder.Handle != IntPtr.Zero)
+            {
+                _debugBuilder.DIBuilderFinalize();
+            }
+
             EmitMain(context, module);
-            return true;
+            success = module.TryVerify(LLVMVerifierFailureAction.LLVMReturnStatusAction, out error);
+            return success;
         }
-        catch
+        catch (InvalidOperationException exception)
         {
-            module.Dispose();
-            throw;
+            error = exception.Message;
+            return false;
+        }
+        finally
+        {
+            if (_debugBuilder.Handle != IntPtr.Zero)
+            {
+                _debugBuilder.Dispose();
+            }
+
+            _entryBuilder.Dispose();
+            _builder.Dispose();
+            if (!success)
+            {
+                module.Dispose();
+                module = default;
+            }
         }
     }
 

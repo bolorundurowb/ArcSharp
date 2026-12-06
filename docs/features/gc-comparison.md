@@ -369,8 +369,7 @@ Five runs on a 20-logical-processor Windows x64 workstation used .NET SDK
 
 Five runs on a 20-logical-processor Windows x64 workstation used .NET SDK
 11.0.100 and Clang 22.1.8. Checksums matched and every ArcSharp run reported
-`live=0`. This run measures the backend with the LLVM C API object writer
-and textual IR emission.
+`live=0`. The benchmark at this point compiled the emitted text with Clang.
 
 | Workload | Runtime | Median elapsed | Median peak working set | Median peak private commit |
 |---|---|---:|---:|---:|
@@ -380,6 +379,24 @@ and textual IR emission.
 | retained | .NET | 74.7 ms | 35.4 MiB | 18.6 MiB |
 | churn | ArcSharp | 147.7 ms | 35.8 MiB | 34.7 MiB |
 | churn | .NET | 105.2 ms | 61.0 MiB | 44.1 MiB |
+
+## M12 direct backend medians (6 December 2026)
+
+Five runs on the same Windows x64 workstation used .NET SDK 11.0.100 and
+Clang 22.1.8. The benchmark built ArcSharp executables with the native driver
+at `-O2 --verify`. The driver uses Clang's default optimisation level for
+the C runtime. The interim run used `clang -O2` for the runtime too, so the
+elapsed times reflect different build settings. Checksums matched and every
+ArcSharp run reported `live=0`.
+
+| Workload | Runtime | Median elapsed | Median peak working set | Median peak private commit |
+|---|---|---:|---:|---:|
+| baseline | ArcSharp | 17.9 ms | 4.0 MiB | 0.6 MiB |
+| baseline | .NET | 59.1 ms | 23.1 MiB | 6.3 MiB |
+| retained | ArcSharp | 75.3 ms | 25.2 MiB | 23.4 MiB |
+| retained | .NET | 74.6 ms | 35.4 MiB | 18.6 MiB |
+| churn | ArcSharp | 183.5 ms | 35.9 MiB | 34.7 MiB |
+| churn | .NET | 104.6 ms | 61.0 MiB | 44.1 MiB |
 
 ## What the original numbers support
 
@@ -451,7 +468,7 @@ powershell -ExecutionPolicy Bypass -File tools\compare-gc.ps1 -Runs 5
 
 `-Workload baseline`, `retained`, or `churn` runs one program. The script
 needs the .NET 11 SDK and `clang`. It builds the compiler, builds each .NET
-program, emits LLVM IR, and links with `clang -O2`.
+program, and runs the native ArcSharp driver with `-O2 --verify`.
 
 At the end of every milestone in the [roadmap](../roadmap.md), run the same
 command and record the new medians beside the table above. A slower result does not

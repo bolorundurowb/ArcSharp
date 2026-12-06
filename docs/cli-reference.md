@@ -42,7 +42,7 @@ folder to `PATH` if it exists.
 | Command | Files written |
 |---|---|
 | `--emit-llvm` | `<base>.ll` |
-| Native build | `<base>.ll`, then `<base>.obj`, `<base>.exe` and `<base>.pdb` on Windows, or `<base>.o` and `<base>` on Linux and macOS |
+| Native build | `<base>.obj`, `<base>.exe` and `<base>.pdb` on Windows, or `<base>.o` and `<base>` on Linux and macOS |
 
 The compiler passes the target triple to `clang`. Native runs
 use the platform's C toolchain and libraries. Building for another platform
@@ -51,7 +51,7 @@ requires its linker, headers and libraries.
 ## Output streams
 
 The compiler writes diagnostics and progress lines, such as
-`[arcsharp] wrote hello.ll`, to **standard error**. A program run with `--run`
+`[arcsharp] wrote hello.obj`, to **standard error**. A program run with `--run`
 writes its own output to standard output. A program built with `--verify`
 also writes its accounting line, `[arc] alloc=... live=...`, to standard error.
 A program built without `--verify` writes nothing extra.

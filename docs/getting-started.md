@@ -119,7 +119,6 @@ program prints only `Hello, ArcSharp!`. See [Verify build mode](features/verify-
 You should see:
 
 ```text
-[arcsharp] wrote hello.ll
 [arcsharp] wrote hello.obj
 [arcsharp] wrote hello.exe
 [arcsharp] wrote hello.pdb

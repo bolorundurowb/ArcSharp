@@ -1,6 +1,7 @@
 using System.Text;
 using ArcSharp.Binding;
 using ArcSharp.Syntax;
+using LLVMSharp.Interop;
 
 namespace ArcSharp.CodeGen;
 
@@ -10,12 +11,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     private readonly string _triple = triple;
     private readonly bool _boundsChecks = boundsChecks;
 
-    private readonly StringBuilder _mod = new();
-    private readonly List<string> _strings = [];
     private readonly Dictionary<string, string> _siteOperands = [];
 
-    private List<string> _entry = [];
-    private List<string> _body = [];
     private readonly List<string> _stmtTemps = [];
     // Struct temporaries live in allocas and need __drop, not arc_release.
     private readonly List<(TypeSymbol Type, string Addr)> _stmtStructTemps = [];
@@ -54,208 +51,174 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     private string T() => "%t" + (_tmp++);
     private string L(string p) => p + (_lbl++);
 
-    private string Inst(string rhs)
-    {
-        EnsureBlock();
-        var t = T();
-        _body.Add($"  {t} = {rhs}{_debugLocation}");
-        return t;
-    }
-
-    private void Do(string s)
-    {
-        EnsureBlock();
-        _body.Add($"  {s}{_debugLocation}");
-    }
-
-    private void Term(string s)
-    {
-        EnsureBlock();
-        _body.Add($"  {s}{_debugLocation}");
-        _terminated = true;
-    }
-
-    private void Lbl(string l)
-    {
-        _block = l;
-        _body.Add($"{l}:");
-        _terminated = false;
-    }
-
     private void EnsureBlock()
     {
         if (_terminated)
         {
             var l = L("dead");
-            Lbl(l);
+            Label(l);
         }
     }
 
-    private string EmitText()
+    private void EmitProgram()
     {
-        _genTmp = 0;
-        _mod.AppendLine("; ArcSharp generated module");
-        _mod.AppendLine($"target triple = \"{_triple}\"");
-        _mod.AppendLine();
-        _mod.AppendLine("%ManagedRef = type { i8*, i8* }");
-        _mod.AppendLine("%ArcAllocFrame = type { i8*, %ArcAllocFrame* }");
-        _mod.AppendLine("%ArcSlot = type { i64, i32, i32, i8* }");
-        _mod.AppendLine("%TypeInfo = type { i8*, i64, void (i8*)*, i8**, i64, i8**, i64, i8*, %ArcSlot*, i64, void (i8*)*, %ArcReflection* }");
-        _mod.AppendLine("%ArcReflection = type { i8*, %ArcReflection*, %ArcMember*, i64, %ArcMember*, i64, i8*, %ArcReflection* }");
-        _mod.AppendLine("%ArcMember = type { i8*, %ArcReflection*, %ArcReflection*, i32 }");
-        _mod.AppendLine();
+        DefineStruct("%ManagedRef", "ptr", "ptr");
+        DefineStruct("%ArcAllocFrame", "ptr", "ptr");
+        DefineStruct("%ArcSlot", "i64", "i32", "i32", "ptr");
+        DefineStruct("%TypeInfo", "ptr", "i64", "ptr", "ptr", "i64", "ptr", "i64", "ptr", "ptr", "i64", "ptr", "ptr");
+        DefineStruct("%ArcReflection", "ptr", "ptr", "ptr", "i64", "ptr", "i64", "ptr", "ptr");
+        DefineStruct("%ArcMember", "ptr", "ptr", "ptr", "i32");
         EmitRuntimeDecls();
         if (_program.Reflection != null)
         {
             EmitReflectionDeclarations();
         }
-        _mod.AppendLine();
 
-        var fns = new StringBuilder();
-
-        foreach (var t in _program.Types)
+        foreach (var body in _program.MethodBodies)
         {
-            if (t.Kind == TypeKind.Class)
-            {
-                EmitTypeInfo(t, fns);
-            }
-            else if (t.Kind == TypeKind.Struct)
-            {
-                EmitStructTypeInfo(t);
-                EmitStructHelpers(t, fns);
-            }
+            Declare(body.Method.MangledName, ReturnAbiType(body.Method), MethodParameters(body.Method).Select(p => p.Type).ToArray());
         }
 
         foreach (var t in _program.Types)
         {
             foreach (var f in t.StaticFields)
             {
-                _mod.AppendLine($"{f.MangledStatic} = global {f.Type.LlvmType} {ZeroOf(f.Type)}");
+                DefineGlobal(f.MangledStatic, Type(f.Type.LlvmType), Value(f.Type.LlvmType, ZeroOf(f.Type)));
+            }
+
+            if (t.Kind is TypeKind.Class or TypeKind.Struct)
+            {
+                Global($"@{t.Name}__ti", Type("%TypeInfo"));
+            }
+
+            if (t.Kind == TypeKind.Class)
+            {
+                Declare($"{t.Name}__deinit", "void", "ptr");
+                if (t.Finaliser != null)
+                {
+                    Declare($"{t.Name}__finalisers", "void", "ptr");
+                }
+            }
+            else if (t.Kind == TypeKind.Struct)
+            {
+                Declare($"{t.Name}__copy", "void", "ptr", "ptr");
+                Declare($"{t.Name}__drop", "void", "ptr");
             }
         }
 
-        _mod.AppendLine();
+        foreach (var t in _program.Types)
+        {
+            if (t.Kind == TypeKind.Class)
+            {
+                EmitTypeInfo(t);
+            }
+            else if (t.Kind == TypeKind.Struct)
+            {
+                EmitStructTypeInfo(t);
+                EmitStructHelpers(t);
+            }
+        }
 
         foreach (var b in _program.MethodBodies)
         {
-            EmitMethod(b, fns);
+            EmitMethod(b);
         }
 
         EmitReflectionMetadata();
-
-        foreach (var identity in _arrayElementIdentities.Values)
-        {
-            _mod.AppendLine($"{identity} = private global i8 0");
-        }
-
-        foreach (var s in _strings)
-        {
-            _mod.AppendLine(s);
-        }
-
-        return _mod.ToString() + "\n" + fns.ToString();
     }
 
     private void EmitRuntimeDecls()
     {
-        foreach (var d in new[]
-                 {
-                     "declare i8* @arc_alloc(%TypeInfo*, i8*)",
-                     "declare void @arc_alloc_frame_enter(%ArcAllocFrame*, i8*)",
-                     "declare void @arc_alloc_frame_leave(%ArcAllocFrame*)",
-                     "declare void @arc_retain(i8*)",
-                     "declare void @arc_release(i8*)",
-                     "declare void @arc_assign_take(i8**, i8*)",
-                     "declare void @arc_store_strong(i8**, i8*)",
-                     "declare void @arc_store_weak(i8**, i8*)",
-                     "declare i8* @arc_load_weak(i8**)",
-                     "declare i8* @arc_weakref_new(i8*, i8*, %TypeInfo*)",
-                     "declare i8* @arc_weakref_try_get(i8*)",
-                     "declare void @arc_weakref_set(i8*, i8*)",
-            "declare i8* @arc_array_new(i64, i32, %TypeInfo*, i8*, i8*)",
-            "declare void @arc_array_require_exact_type(i8*, i8*)",
-            "declare i64 @arc_stack_array_size(i64, i64)",
-            "declare void @arc_stack_array_init(i8*, i64, i64, i8*)",
-            "declare i8* @arc_array_slice_new(i8*, i64, i8*)",
-            "declare i64 @arc_array_length(i8*)",
-            "declare void @arc_bounds_check(i8*, i64)",
-            "declare void @arc_array_store_check(i8*, i64, i8*)",
-                     "declare i8* @arc_str_lit(i8*, i64, i8*)",
-                     "declare i8* @arc_str_literal(i16*, i64, i8*)",
-                     "declare i64 @arc_str_length(i8*)",
-                     "declare i8* @arc_str_concat(i8*, i8*)",
-                     "declare i32 @arc_str_equal(i8*, i8*)",
-                     "declare i32 @arc_str_hash(i8*)",
-                     "declare i32 @arc_str_compare(i8*, i8*)",
-                     "declare i32 @arc_identity_hash(i8*)",
-                     "declare i32 @arc_str_index(i8*, i32)",
-                     "declare i8* @arc_str_substring(i8*, i32, i32, i32)",
-                     "declare i32 @arc_str_find(i8*, i8*, i32)",
-                     "declare i32 @arc_str_find_char(i8*, i32)",
-                     "declare i8* @arc_str_trim(i8*)",
-                     "declare i8* @arc_str_replace(i8*, i8*, i8*)",
-                     "declare i8* @arc_str_replace_char(i8*, i32, i32)",
-                     "declare i8* @arc_str_newline()",
-                     "declare i32 @arc_str_is_blank(i8*)",
-                     "declare i8* @arc_str_align(i8*, i32)",
-                     "declare i8* @arc_str_format_value(i64, i32, i8*)",
-                     "declare i8* @arc_str_composite(i8*, i64*, i64)",
-                     "declare i8* @arc_str_from_int(i64)",
-                     "declare i8* @arc_str_from_uint(i64)",
-                     "declare i8* @arc_str_from_char(i32)",
-                     "declare i8* @arc_str_from_bool(i32)",
-                     "declare i8* @arc_str_from_float(float)",
-                     "declare i8* @arc_str_from_double(double)",
-                     "declare void @arc_console_write(i8*, i32)",
-                     "declare void @arc_console_write_int(i64, i32)",
-                     "declare void @arc_console_write_uint(i64, i32)",
-                     "declare void @arc_console_write_char(i32, i32)",
-                     "declare void @arc_console_write_bool(i32, i32)",
-                     "declare void @arc_console_write_float(float, i32)",
-                     "declare void @arc_console_write_double(double, i32)",
-            "declare void @arc_console_newline()",
-            "declare i32 @arc_is_instance(i8*, %TypeInfo*)",
-            "declare i32 @arc_has_interface(i8*, i64)",
-            "declare void @arc_suppress_finalize(i8*)",
-            "declare i8* @arc_delegate_combine(i8*, i8*)",
-            "declare i8* @arc_delegate_remove(i8*, i8*)",
-            "declare i32 @arc_delegate_equal(i8*, i8*)",
-            "declare void @arc_set_roots(i8***, i64)",
-            "declare void @arc_report()",
-            "declare void @arc_set_exception_types(%TypeInfo**, i64)",
-            "declare void @arc_throw(i8*)",
-            "declare void @arc_unhandled()",
-            "declare void @arc_finaliser_exception(i8*)",
-            "declare void @arc_null_check(i8*)",
-            "declare void @arc_cast_check(i8*, %TypeInfo*)",
-            "declare void @arc_div_check(i64, i64, i32)",
-            "declare void @arc_overflow_check(i32)",
-            "declare void @arc_dec_set(i8*, i64, i64)",
-            "declare void @arc_dec_add(i8*, i8*, i8*)",
-            "declare void @arc_dec_sub(i8*, i8*, i8*)",
-            "declare void @arc_dec_mul(i8*, i8*, i8*)",
-            "declare void @arc_dec_div(i8*, i8*, i8*)",
-            "declare void @arc_dec_rem(i8*, i8*, i8*)",
-            "declare void @arc_dec_neg(i8*, i8*)",
-            "declare i32 @arc_dec_cmp(i8*, i8*)",
-            "declare void @arc_dec_from_i64(i64, i8*)",
-            "declare void @arc_dec_from_u64(i64, i8*)",
-            "declare void @arc_dec_from_double(double, i8*)",
-            "declare i64 @arc_dec_to_i64(i8*, i64, i64)",
-            "declare i64 @arc_dec_to_u64(i8*)",
-            "declare double @arc_dec_to_double(i8*)",
-            "declare i8* @arc_dec_to_str(i8*)",
-            "declare float @llvm.trunc.f32(float)",
-            "declare double @llvm.trunc.f64(double)",
-            "@arc_exception = external global i8*",
-                 })
-        {
-            _mod.AppendLine(d);
-        }
+        Declare("arc_alloc", "ptr", "ptr", "ptr");
+        Declare("arc_alloc_frame_enter", "void", "ptr", "ptr");
+        Declare("arc_alloc_frame_leave", "void", "ptr");
+        Declare("arc_retain", "void", "ptr");
+        Declare("arc_release", "void", "ptr");
+        Declare("arc_assign_take", "void", "ptr", "ptr");
+        Declare("arc_store_strong", "void", "ptr", "ptr");
+        Declare("arc_store_weak", "void", "ptr", "ptr");
+        Declare("arc_load_weak", "ptr", "ptr");
+        Declare("arc_weakref_new", "ptr", "ptr", "ptr", "ptr");
+        Declare("arc_weakref_try_get", "ptr", "ptr");
+        Declare("arc_weakref_set", "void", "ptr", "ptr");
+        Declare("arc_array_new", "ptr", "i64", "i32", "ptr", "ptr", "ptr");
+        Declare("arc_array_require_exact_type", "void", "ptr", "ptr");
+        Declare("arc_stack_array_size", "i64", "i64", "i64");
+        Declare("arc_stack_array_init", "void", "ptr", "i64", "i64", "ptr");
+        Declare("arc_array_slice_new", "ptr", "ptr", "i64", "ptr");
+        Declare("arc_array_length", "i64", "ptr");
+        Declare("arc_bounds_check", "void", "ptr", "i64");
+        Declare("arc_array_store_check", "void", "ptr", "i64", "ptr");
+        Declare("arc_str_lit", "ptr", "ptr", "i64", "ptr");
+        Declare("arc_str_literal", "ptr", "ptr", "i64", "ptr");
+        Declare("arc_str_length", "i64", "ptr");
+        Declare("arc_str_concat", "ptr", "ptr", "ptr");
+        Declare("arc_str_equal", "i32", "ptr", "ptr");
+        Declare("arc_str_hash", "i32", "ptr");
+        Declare("arc_str_compare", "i32", "ptr", "ptr");
+        Declare("arc_identity_hash", "i32", "ptr");
+        Declare("arc_str_index", "i32", "ptr", "i32");
+        Declare("arc_str_substring", "ptr", "ptr", "i32", "i32", "i32");
+        Declare("arc_str_find", "i32", "ptr", "ptr", "i32");
+        Declare("arc_str_find_char", "i32", "ptr", "i32");
+        Declare("arc_str_trim", "ptr", "ptr");
+        Declare("arc_str_replace", "ptr", "ptr", "ptr", "ptr");
+        Declare("arc_str_replace_char", "ptr", "ptr", "i32", "i32");
+        Declare("arc_str_newline", "ptr");
+        Declare("arc_str_is_blank", "i32", "ptr");
+        Declare("arc_str_align", "ptr", "ptr", "i32");
+        Declare("arc_str_format_value", "ptr", "i64", "i32", "ptr");
+        Declare("arc_str_composite", "ptr", "ptr", "ptr", "i64");
+        Declare("arc_str_from_int", "ptr", "i64");
+        Declare("arc_str_from_uint", "ptr", "i64");
+        Declare("arc_str_from_char", "ptr", "i32");
+        Declare("arc_str_from_bool", "ptr", "i32");
+        Declare("arc_str_from_float", "ptr", "float");
+        Declare("arc_str_from_double", "ptr", "double");
+        Declare("arc_console_write", "void", "ptr", "i32");
+        Declare("arc_console_write_int", "void", "i64", "i32");
+        Declare("arc_console_write_uint", "void", "i64", "i32");
+        Declare("arc_console_write_char", "void", "i32", "i32");
+        Declare("arc_console_write_bool", "void", "i32", "i32");
+        Declare("arc_console_write_float", "void", "float", "i32");
+        Declare("arc_console_write_double", "void", "double", "i32");
+        Declare("arc_console_newline", "void");
+        Declare("arc_is_instance", "i32", "ptr", "ptr");
+        Declare("arc_has_interface", "i32", "ptr", "i64");
+        Declare("arc_suppress_finalize", "void", "ptr");
+        Declare("arc_delegate_combine", "ptr", "ptr", "ptr");
+        Declare("arc_delegate_remove", "ptr", "ptr", "ptr");
+        Declare("arc_delegate_equal", "i32", "ptr", "ptr");
+        Declare("arc_set_roots", "void", "ptr", "i64");
+        Declare("arc_report", "void");
+        Declare("arc_set_exception_types", "void", "ptr", "i64");
+        Declare("arc_throw", "void", "ptr");
+        Declare("arc_unhandled", "void");
+        Declare("arc_finaliser_exception", "void", "ptr");
+        Declare("arc_null_check", "void", "ptr");
+        Declare("arc_cast_check", "void", "ptr", "ptr");
+        Declare("arc_div_check", "void", "i64", "i64", "i32");
+        Declare("arc_overflow_check", "void", "i32");
+        Declare("arc_dec_set", "void", "ptr", "i64", "i64");
+        Declare("arc_dec_add", "void", "ptr", "ptr", "ptr");
+        Declare("arc_dec_sub", "void", "ptr", "ptr", "ptr");
+        Declare("arc_dec_mul", "void", "ptr", "ptr", "ptr");
+        Declare("arc_dec_div", "void", "ptr", "ptr", "ptr");
+        Declare("arc_dec_rem", "void", "ptr", "ptr", "ptr");
+        Declare("arc_dec_neg", "void", "ptr", "ptr");
+        Declare("arc_dec_cmp", "i32", "ptr", "ptr");
+        Declare("arc_dec_from_i64", "void", "i64", "ptr");
+        Declare("arc_dec_from_u64", "void", "i64", "ptr");
+        Declare("arc_dec_from_double", "void", "double", "ptr");
+        Declare("arc_dec_to_i64", "i64", "ptr", "i64", "i64");
+        Declare("arc_dec_to_u64", "i64", "ptr");
+        Declare("arc_dec_to_double", "double", "ptr");
+        Declare("arc_dec_to_str", "ptr", "ptr");
+        Declare("llvm.trunc.f32", "float", "float");
+        Declare("llvm.trunc.f64", "double", "double");
+        Global("@arc_exception", Type("ptr"));
     }
 
-    // The classes the runtime raises itself. The order is the ARC_EXC_* order in
-    // the runtime. They come from corelib/Exceptions.cs and are always compiled.
     private static readonly string[] RuntimeExceptionTypes =
     [
         "System.NullReferenceException",
@@ -275,78 +238,45 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
 
     private static bool IsFloatType(TypeSymbol t) => t.LlvmType is "float" or "double";
 
-    private static string LlvmBytes(string text, out int byteLength)
+    private string EmitTypeName(TypeSymbol type) => DefineUtf8($"@{type.Name}__name", type.ToString());
+
+    // ArcSlot kinds are shared with the runtime. Weak fields do not own their targets.
+    private string EmitSlots(TypeSymbol type, out int count)
     {
-        var bytes = Encoding.UTF8.GetBytes(text);
-        byteLength = bytes.Length;
-        var sb = new StringBuilder();
-        foreach (var bt in bytes)
+        var entries = new List<LLVMValueRef>();
+        foreach (var field in type.InstanceFields)
         {
-            if (bt >= 0x20 && bt < 0x7f && bt != (byte)'"' && bt != (byte)'\\')
-            {
-                sb.Append((char)bt);
-            }
-            else
-            {
-                sb.Append("\\" + bt.ToString("X2"));
-            }
-        }
-
-        return sb.ToString();
-    }
-
-    private string EmitTypeName(TypeSymbol t)
-    {
-        var escaped = LlvmBytes(t.ToString(), out var nbytes);
-        _mod.AppendLine($"@{t.Name}__name = private constant [{nbytes + 1} x i8] c\"{escaped}\\00\"");
-        return $"getelementptr ([{nbytes + 1} x i8], [{nbytes + 1} x i8]* @{t.Name}__name, i64 0, i64 0)";
-    }
-
-    // kind matches ArcSlot in the runtime: 1 is a strong reference, 2 is an
-    // inline struct whose nested TypeInfo continues the walk. Weak fields are
-    // left out because they do not keep their target alive.
-    private string EmitSlots(TypeSymbol t, out int count)
-    {
-        var parts = new List<string>();
-        foreach (var f in t.InstanceFields)
-        {
-            if (f.IsWeak)
+            if (field.IsWeak)
             {
                 continue;
             }
 
-            if (f.IsManagedReference)
+            if (field.IsManagedReference)
             {
-                parts.Add($"%ArcSlot {{ i64 {f.ByteOffset + 8}, i32 1, i32 0, i8* null }}");
+                entries.Add(RecordConstant("%ArcSlot", $"{field.ByteOffset + 8}", "1", "0", "null"));
             }
-            else if (f.Type.Kind == TypeKind.Struct)
+            else if (field.Type.Kind == TypeKind.Struct)
             {
-                parts.Add($"%ArcSlot {{ i64 {f.ByteOffset}, i32 2, i32 0, i8* bitcast (%TypeInfo* @{f.Type.Name}__ti to i8*) }}");
+                entries.Add(RecordConstant("%ArcSlot", $"{field.ByteOffset}", "2", "0", $"@{field.Type.Name}__ti"));
             }
-            else if (f.Type.IsReferenceType)
+            else if (field.Type.IsReferenceType)
             {
-                parts.Add($"%ArcSlot {{ i64 {f.ByteOffset}, i32 1, i32 {(t.IsLocalFunctionEnvironment ? 1 : 0)}, i8* null }}");
+                entries.Add(RecordConstant("%ArcSlot", $"{field.ByteOffset}", "1",
+                    type.IsLocalFunctionEnvironment ? "1" : "0", "null"));
             }
         }
 
-        count = parts.Count;
-        if (count == 0)
-        {
-            return "%ArcSlot* null";
-        }
-
-        var sym = $"@{t.Name}__slots";
-        _mod.AppendLine($"{sym} = private constant [{count} x %ArcSlot] [ {string.Join(", ", parts)} ]");
-        return $"%ArcSlot* getelementptr ([{count} x %ArcSlot], [{count} x %ArcSlot]* {sym}, i64 0, i64 0)";
+        count = entries.Count;
+        return EmitConstantTable($"@{type.Name}__slots", "%ArcSlot", entries);
     }
 
     private void EmitStructTypeInfo(TypeSymbol t)
     {
         var name = EmitTypeName(t);
         var slots = EmitSlots(t, out var count);
-        _mod.AppendLine(
-            $"@{t.Name}__ti = constant %TypeInfo {{ " +
-            $"i8* {name}, i64 {t.HeapSize}, void (i8*)* bitcast (void ({t.LlvmType}*)* @{t.Name}__drop to void (i8*)*), i8** null, i64 0, i8** null, i64 0, i8* null, {slots}, i64 {count}, void (i8*)* null, %ArcReflection* {ReflectionDescriptor(t)} }}");
+        DefineRecord($"@{t.Name}__ti", "%TypeInfo", false, true,
+            name, $"{t.HeapSize}", $"@{t.Name}__drop", "null", "0", "null", "0", "null",
+            slots, $"{count}", "null", ReflectionDescriptor(t));
     }
 
     private string SiteOperand(string site)
@@ -356,92 +286,53 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             return "null";
         }
 
-        if (_siteOperands.TryGetValue(site, out var existing))
+        if (!_siteOperands.TryGetValue(site, out var operand))
         {
-            return existing;
+            operand = DefineUtf8($"@.site.{_siteOperands.Count}", site);
+            _siteOperands.Add(site, operand);
         }
 
-        var escaped = LlvmBytes(site, out var nbytes);
-        var g = $"@.site.{_siteOperands.Count}";
-        _strings.Add($"{g} = private constant [{nbytes + 1} x i8] c\"{escaped}\\00\"");
-        var operand = $"getelementptr ([{nbytes + 1} x i8], [{nbytes + 1} x i8]* {g}, i64 0, i64 0)";
-        _siteOperands[site] = operand;
         return operand;
     }
 
-    private void EmitTypeInfo(TypeSymbol t, StringBuilder fns)
+    private void EmitTypeInfo(TypeSymbol t)
     {
         var name = EmitTypeName(t);
+        var vtable = t.Vtable
+            .Select(m => Value("ptr", m.IsAbstract ? "null" : $"@{m.MangledName}"))
+            .ToArray();
+        var vt = EmitConstantTable($"@{t.Name}__vtable", "ptr", vtable);
 
-        var k = t.Vtable.Count;
-        if (k > 0)
+        var itable = new LLVMValueRef[_program.InterfaceSelectorCount];
+        for (var selector = 0; selector < itable.Length; selector++)
         {
-            var entries = t.Vtable.Select(m => m.IsAbstract
-                ? "i8* null"
-                : $"i8* bitcast ({FnPtrType(m)} @{m.MangledName} to i8*)");
-            _mod.AppendLine($"@{t.Name}__vtable = private constant [{k} x i8*] [ {string.Join(", ", entries)} ]");
+            var target = t.InterfaceImpl.TryGetValue(selector, out var method) && !method.IsAbstract
+                ? $"@{method.MangledName}"
+                : t.InterfaceMembership.Contains(selector) ? $"@{t.Name}__ti" : "null";
+            itable[selector] = Value("ptr", target);
         }
 
-        var s = _program.InterfaceSelectorCount;
-        if (s > 0)
-        {
-            var entries = new List<string>();
-            for (var sel = 0; sel < s; sel++)
-            {
-                if (t.InterfaceImpl.TryGetValue(sel, out var m) && !m.IsAbstract)
-                {
-                    entries.Add($"i8* bitcast ({FnPtrType(m)} @{m.MangledName} to i8*)");
-                }
-                else if (t.InterfaceMembership.Contains(sel))
-                {
-                    entries.Add($"i8* bitcast (%TypeInfo* @{t.Name}__ti to i8*)");
-                }
-                else
-                {
-                    entries.Add("i8* null");
-                }
-            }
-
-            _mod.AppendLine($"@{t.Name}__itable = private constant [{s} x i8*] [ {string.Join(", ", entries)} ]");
-        }
-
-        var size = t.HeapSize;
-        var vtExpr = k > 0
-            ? $"i8** getelementptr ([{k} x i8*], [{k} x i8*]* @{t.Name}__vtable, i64 0, i64 0)"
-            : "i8** null";
-        var itExpr = s > 0
-            ? $"i8** getelementptr ([{s} x i8*], [{s} x i8*]* @{t.Name}__itable, i64 0, i64 0)"
-            : "i8** null";
-        var baseExpr = t.BaseType != null
-            ? $"i8* bitcast (%TypeInfo* @{t.BaseType.Name}__ti to i8*)"
-            : "i8* null";
+        var it = EmitConstantTable($"@{t.Name}__itable", "ptr", itable);
         var slots = EmitSlots(t, out var slotCount);
-
         var chainOwner = NearestFinaliser(t);
-        var finaliserExpr = chainOwner != null
-            ? $"void (i8*)* @{chainOwner.Name}__finalisers"
-            : "void (i8*)* null";
-
-        _mod.AppendLine(
-            $"@{t.Name}__ti = constant %TypeInfo {{ " +
-            $"i8* {name}, " +
-            $"i64 {size}, void (i8*)* @{t.Name}__deinit, {vtExpr}, i64 {k}, {itExpr}, i64 {s}, {baseExpr}, {slots}, i64 {slotCount}, {finaliserExpr}, %ArcReflection* {ReflectionDescriptor(t)} }}");
+        DefineRecord($"@{t.Name}__ti", "%TypeInfo", false, true,
+            name, $"{t.HeapSize}", $"@{t.Name}__deinit", vt, $"{vtable.Length}", it, $"{itable.Length}",
+            t.BaseType != null ? $"@{t.BaseType.Name}__ti" : "null",
+            slots, $"{slotCount}", chainOwner != null ? $"@{chainOwner.Name}__finalisers" : "null", ReflectionDescriptor(t));
 
         if (t.Finaliser != null)
         {
-            EmitFinaliserChain(t, fns);
+            EmitFinaliserChain(t);
         }
 
-        fns.AppendLine($"define void @{t.Name}__deinit(i8* %self) {{");
-        fns.AppendLine("entry:");
-        foreach (var f in t.InstanceFields)
+        BeginFunction($"{t.Name}__deinit", [new("ptr", "%self")]);
+        foreach (var field in t.InstanceFields)
         {
-            EmitFieldTeardown(fns, $"%self", f);
+            EmitFieldTeardown("%self", field);
         }
 
-        fns.AppendLine("  ret void");
-        fns.AppendLine("}");
-        fns.AppendLine();
+        Return();
+        EndFunction();
     }
 
     private static TypeSymbol? NearestFinaliser(TypeSymbol? type)
@@ -459,33 +350,31 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     // inherited one. That is the derived-before-base order the contract gives.
     // The runtime runs it before __deinit releases any field, so a finaliser
     // can still use its children.
-    private void EmitFinaliserChain(TypeSymbol t, StringBuilder fns)
+    private void EmitFinaliserChain(TypeSymbol t)
     {
-        fns.AppendLine($"define void @{t.Name}__finalisers(i8* %self) {{");
-        fns.AppendLine("entry:");
+        BeginFunction($"{t.Name}__finalisers", [new("ptr", "%self")]);
         // A finaliser that throws is reported and cleared before the next one
         // runs, so the inherited finaliser never starts with an exception in flight.
-        fns.AppendLine($"  call void @{t.Finaliser!.MangledName}(i8* %self)");
-        fns.AppendLine("  call void @arc_finaliser_exception(i8* %self)");
+        Call(t.Finaliser!.MangledName, [new("ptr", "%self")]);
+        Call("arc_finaliser_exception", [new("ptr", "%self")]);
         var inherited = NearestFinaliser(t.BaseType);
         if (inherited != null)
         {
-            fns.AppendLine($"  call void @{inherited.Name}__finalisers(i8* %self)");
+            Call($"{inherited.Name}__finalisers", [new("ptr", "%self")]);
         }
 
-        fns.AppendLine("  ret void");
-        fns.AppendLine("}");
-        fns.AppendLine();
+        Return();
+        EndFunction();
     }
 
     // Teardown of one field inside a generated function: reference fields are
     // released, weak fields zeroed, struct fields dropped recursively.
-    private void EmitFieldTeardown(StringBuilder into, string selfPtr, FieldSymbol f)
+    private void EmitFieldTeardown(string selfPtr, FieldSymbol f)
     {
-        var slot = FieldAddrFromBytes(into, selfPtr, f);
+        var slot = FieldAddr(selfPtr, f.Owner, f);
         if (f.Type.Kind == TypeKind.Struct)
         {
-            into.AppendLine($"  call void @{f.Type.Name}__drop({f.Type.LlvmType}* {slot})");
+            Call($"{f.Type.Name}__drop", [new("ptr", slot)]);
             return;
         }
 
@@ -496,36 +385,11 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
 
         if (f.IsWeak)
         {
-            into.AppendLine($"  call void @arc_store_weak(i8** {slot}, i8* null)");
+            Call("arc_store_weak", [new("ptr", slot), new("ptr", "null")]);
             return;
         }
 
-        var n = NextGen();
-        into.AppendLine($"  %v{n} = load i8*, i8** {slot}");
-        into.AppendLine($"  call void @arc_release(i8* %v{n})");
-    }
-
-    // Unique names for generated (non-_body) code, which bypasses Inst.
-    private int _genTmp;
-    private int NextGen() => ++_genTmp;
-
-    // Byte-offset field address in generated (non-_body) code. Classes address
-    // fields by byte offset; structs are blobs of 8-byte slots, and a nested struct field spans several.
-    // Every access is emitted as its own instruction so that the result is a
-    // plain local value, usable as any pointer operand.
-    private string FieldAddrFromBytes(StringBuilder into, string basePtr, FieldSymbol f)
-    {
-        var n = NextGen();
-        if (f.Owner.Kind == TypeKind.Struct)
-        {
-            into.AppendLine($"  %gp{n} = getelementptr {f.Owner.LlvmType}, {f.Owner.LlvmType}* {basePtr}, i64 0, i64 {f.ByteOffset / 8}");
-            into.AppendLine($"  %fp{n} = bitcast i64* %gp{n} to {(f.IsManagedReference ? "%ManagedRef" : f.Type.LlvmType)}*");
-            return $"%fp{n}";
-        }
-
-        into.AppendLine($"  %gp{n} = getelementptr i8, i8* {basePtr}, i64 {f.ByteOffset}");
-        into.AppendLine($"  %fp{n} = bitcast i8* %gp{n} to {(f.IsManagedReference ? "%ManagedRef" : f.Type.LlvmType)}*");
-        return $"%fp{n}";
+        Call("arc_release", [new("ptr", Load("ptr", slot))]);
     }
 
     // Per-struct helpers. __copy gives value semantics: value fields are
@@ -535,152 +399,118 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     // __drop releases the reference fields of a struct value whose storage is
     // about to be reused or abandoned. Neither ever frees the struct itself:
     // structs are inline values in locals, fields, or parameters.
-    private void EmitStructHelpers(TypeSymbol t, StringBuilder fns)
+    private void EmitStructHelpers(TypeSymbol t)
     {
-        var ty = t.LlvmType;
-
-        fns.AppendLine($"define void @{t.Name}__copy({ty}* %dst, {ty}* %src) {{");
+        BeginFunction($"{t.Name}__copy", [new("ptr", "%dst"), new("ptr", "%src")]);
         foreach (var f in t.InstanceFields)
         {
-            var dst = FieldAddrFromGep(fns, "%dst", t, f);
-            var src = FieldAddrFromGep(fns, "%src", t, f);
-            var n = NextGen();
+            var dst = FieldAddr("%dst", t, f);
+            var src = FieldAddr("%src", t, f);
             if (f.IsManagedReference)
             {
-                fns.AppendLine($"  %r{n} = load %ManagedRef, %ManagedRef* {src}");
-                fns.AppendLine($"  %addr{n} = extractvalue %ManagedRef %r{n}, 0");
-                fns.AppendLine($"  %owner{n} = extractvalue %ManagedRef %r{n}, 1");
-                fns.AppendLine($"  %addrSlot{n} = getelementptr %ManagedRef, %ManagedRef* {dst}, i32 0, i32 0");
-                fns.AppendLine($"  %ownerSlot{n} = getelementptr %ManagedRef, %ManagedRef* {dst}, i32 0, i32 1");
-                fns.AppendLine($"  store i8* %addr{n}, i8** %addrSlot{n}");
-                fns.AppendLine($"  call void @arc_store_strong(i8** %ownerSlot{n}, i8* %owner{n})");
+                var reference = Load("%ManagedRef", src);
+                var address = Extract("%ManagedRef", reference, 0);
+                var owner = Extract("%ManagedRef", reference, 1);
+                var addressSlot = Gep("%ManagedRef", dst, [new("i32", 0), new("i32", 0)]);
+                var ownerSlot = Gep("%ManagedRef", dst, [new("i32", 0), new("i32", 1)]);
+                Store("ptr", address, addressSlot);
+                Call("arc_store_strong", [new("ptr", ownerSlot), new("ptr", owner)]);
                 continue;
             }
 
             switch (f.Type.Kind)
             {
                 case TypeKind.Struct:
-                    fns.AppendLine($"  call void @{f.Type.Name}__copy({f.Type.LlvmType}* {dst}, {f.Type.LlvmType}* {src})");
+                    Call($"{f.Type.Name}__copy", [new("ptr", dst), new("ptr", src)]);
                     break;
                 case TypeKind.Primitive or TypeKind.Enum when !f.IsWeak:
                 {
-                    fns.AppendLine($"  %v{n} = load {f.Type.LlvmType}, {f.Type.LlvmType}* {src}");
-                    fns.AppendLine($"  store {f.Type.LlvmType} %v{n}, {f.Type.LlvmType}* {dst}");
+                    var value = Load(f.Type.LlvmType, src);
+                    Store(f.Type.LlvmType, value, dst);
                     break;
                 }
                 default:
                 {
-                    fns.AppendLine($"  %v{n} = load i8*, i8** {src}");
-                    if (f.IsWeak)
-                    {
-                        // A weak field slot copies weakly.
-                        fns.AppendLine($"  call void @arc_store_weak(i8** {dst}, i8* %v{n})");
-                    }
-                    else
-                    {
-                        // Strong reference field (including WeakReference<T>
-                        // fields: the copy owns the weak-ref object itself).
-                        fns.AppendLine($"  call void @arc_store_strong(i8** {dst}, i8* %v{n})");
-                    }
-
+                    var value = Load("ptr", src);
+                    Call(f.IsWeak ? "arc_store_weak" : "arc_store_strong", [new("ptr", dst), new("ptr", value)]);
                     break;
                 }
             }
         }
 
-        fns.AppendLine("  ret void");
-        fns.AppendLine("}");
-        fns.AppendLine();
+        Return();
+        EndFunction();
 
-        fns.AppendLine($"define void @{t.Name}__drop({ty}* %p) {{");
-        fns.AppendLine($"  %missing = icmp eq {ty}* %p, null");
-        fns.AppendLine("  br i1 %missing, label %exit, label %drop");
-        fns.AppendLine("drop:");
+        BeginFunction($"{t.Name}__drop", [new("ptr", "%p")]);
+        var missing = Compare(LLVMIntPredicate.LLVMIntEQ, "ptr", "%p", "null");
+        Branch(missing, "exit", "drop");
+        Label("drop");
         foreach (var f in t.InstanceFields)
         {
-            var slot = FieldAddrFromGep(fns, "%p", t, f);
+            var slot = FieldAddr("%p", t, f);
             if (f.IsManagedReference)
             {
-                var n = NextGen();
-                fns.AppendLine($"  %r{n} = load %ManagedRef, %ManagedRef* {slot}");
-                fns.AppendLine($"  %owner{n} = extractvalue %ManagedRef %r{n}, 1");
-                fns.AppendLine($"  call void @arc_release(i8* %owner{n})");
+                var reference = Load("%ManagedRef", slot);
+                Call("arc_release", [new("ptr", Extract("%ManagedRef", reference, 1))]);
             }
             else if (f.Type.Kind == TypeKind.Struct)
             {
-                fns.AppendLine($"  call void @{f.Type.Name}__drop({f.Type.LlvmType}* {slot})");
+                Call($"{f.Type.Name}__drop", [new("ptr", slot)]);
             }
             else if (f.IsWeak)
             {
-                fns.AppendLine($"  call void @arc_store_weak(i8** {slot}, i8* null)");
+                Call("arc_store_weak", [new("ptr", slot), new("ptr", "null")]);
             }
             else if (f.Type.IsReferenceType)
             {
-                var n = NextGen();
-                fns.AppendLine($"  %v{n} = load i8*, i8** {slot}");
-                fns.AppendLine($"  call void @arc_release(i8* %v{n})");
+                Call("arc_release", [new("ptr", Load("ptr", slot))]);
             }
         }
 
-        fns.AppendLine("  br label %exit");
-        fns.AppendLine("exit:");
-        fns.AppendLine("  ret void");
-        fns.AppendLine("}");
-        fns.AppendLine();
+        Jump("exit");
+        Label("exit");
+        Return();
+        EndFunction();
     }
 
-    // Field address inside a generated struct helper: typed GEP on the blob.
-    private string FieldAddrFromGep(StringBuilder fns, string basePtr, TypeSymbol owner, FieldSymbol f)
+    private static Argument[] MethodParameters(MethodSymbol method)
     {
-        var n = NextGen();
-        fns.AppendLine($"  %gp{n} = getelementptr {owner.LlvmType}, {owner.LlvmType}* {basePtr}, i64 0, i64 {f.ByteOffset / 8}");
-        fns.AppendLine($"  %fp{n} = bitcast i64* %gp{n} to {(f.IsManagedReference ? "%ManagedRef" : f.Type.LlvmType)}*");
-        return $"%fp{n}";
-    }
-
-    // The type of a pointer to the method's definition. An instance method
-    // takes its receiver first; a static method, such as a delegate thunk,
-    // already lists everything it takes.
-    private static string FnPtrType(MethodSymbol m, bool receiver = true)
-    {
-        var ps = new List<string>();
-        if (receiver)
+        var parameters = new List<Argument>();
+        if (!method.IsStatic)
         {
-            ps.Add("i8*");
+            parameters.Add(new("ptr", "%this"));
         }
 
-        foreach (var p in m.Parameters)
+        foreach (var parameter in method.Parameters)
         {
-            ps.Add(ParameterAbiType(p));
-            if (p.RefKind != RefKind.None)
+            parameters.Add(new(ParameterAbiType(parameter), $"%a{parameter.Index}"));
+            if (parameter.RefKind != RefKind.None)
             {
-                ps.Add("i8*");
+                parameters.Add(new("ptr", $"%a{parameter.Index}.owner"));
             }
         }
 
-        if (m.ReturnType.Kind == TypeKind.Struct && !m.ReturnsManagedReference)
+        if (method.ReturnType.Kind == TypeKind.Struct && !method.ReturnsManagedReference)
         {
-            ps.Add(m.ReturnType.LlvmType + "*");
+            parameters.Add(new("ptr", "%struct.result"));
         }
 
-        return $"{ReturnAbiType(m)} ({string.Join(", ", ps)})*";
+        return parameters.ToArray();
     }
 
     private static string ParameterAbiType(ParamSymbol parameter) =>
         parameter.RefKind != RefKind.None || parameter.Type.Kind == TypeKind.Struct
-            ? parameter.Type.LlvmType + "*"
+            ? "ptr"
             : parameter.Type.LlvmType;
 
     private static string ReturnAbiType(MethodSymbol method) =>
         method.ReturnsManagedReference ? "%ManagedRef"
         : method.ReturnType.Kind == TypeKind.Struct ? "void" : method.ReturnType.LlvmType;
 
-    private void EmitMethod(BoundMethodBody b, StringBuilder fns)
+    private void EmitMethod(BoundMethodBody b)
     {
         var argumentOwners = lifetime.ArgumentOwners(b).ToHashSet();
         _curMethod = b.Method;
-        _entry = [];
-        _body = [];
         _stmtTemps.Clear();
         _stmtStructTemps.Clear();
         _regions.Clear();
@@ -695,28 +525,10 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         _block = "entry";
 
         var m = b.Method;
+        BeginFunction(m.MangledName, MethodParameters(m), prologue: true);
         BeginMethodDebug(b);
-        _entry.Add("  %alloc.frame = alloca %ArcAllocFrame");
-        _entry.Add($"  call void @arc_alloc_frame_enter(%ArcAllocFrame* %alloc.frame, i8* {SiteOperand(m.MangledName)}){_debugLocation}");
-        var ps = new List<string>();
-        if (!m.IsStatic)
-        {
-            ps.Add(m.Owner.Kind == TypeKind.Struct ? $"{m.Owner.LlvmType}* %this" : "i8* %this");
-        }
-
-        foreach (var p in m.Parameters)
-        {
-            ps.Add($"{ParameterAbiType(p)} %a{p.Index}");
-            if (p.RefKind != RefKind.None)
-            {
-                ps.Add($"i8* %a{p.Index}.owner");
-            }
-        }
-
-        if (m.ReturnType.Kind == TypeKind.Struct && !m.ReturnsManagedReference)
-        {
-            ps.Add($"{m.ReturnType.LlvmType}* %struct.result");
-        }
+        Name("%alloc.frame", EntryAlloca("%ArcAllocFrame"));
+        EntryCall("arc_alloc_frame_enter", [new("ptr", "%alloc.frame"), new("ptr", SiteOperand(m.MangledName))]);
 
         if (!m.IsStatic)
         {
@@ -724,14 +536,13 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             {
                 // Struct methods borrow their instance; this is a pointer to
                 // the caller's storage, never a +1 reference.
-                var ty = m.Owner.LlvmType;
-                _entry.Add($"  %this.addr = alloca {ty}*");
-                _entry.Add($"  store {ty}* %this, {ty}** %this.addr");
+                Name("%this.addr", EntryAlloca("ptr"));
+                EntryStore("ptr", "%this", "%this.addr");
             }
             else
             {
-                _entry.Add("  %this.addr = alloca i8*");
-                _entry.Add("  store i8* %this, i8** %this.addr");
+                Name("%this.addr", EntryAlloca("ptr"));
+                EntryStore("ptr", "%this", "%this.addr");
             }
         }
 
@@ -739,13 +550,13 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         {
             if (p.RefKind != RefKind.None)
             {
-                _entry.Add($"  %arg{p.Index} = alloca {p.Type.LlvmType}*");
-                _entry.Add($"  store {p.Type.LlvmType}* %a{p.Index}, {p.Type.LlvmType}** %arg{p.Index}");
+                Name($"%arg{p.Index}", EntryAlloca("ptr"));
+                EntryStore("ptr", $"%a{p.Index}", $"%arg{p.Index}");
             }
             else if (p.Type.Kind != TypeKind.Struct)
             {
-                _entry.Add($"  %arg{p.Index} = alloca {p.Type.LlvmType}");
-                _entry.Add($"  store {p.Type.LlvmType} %a{p.Index}, {p.Type.LlvmType}* %arg{p.Index}");
+                Name($"%arg{p.Index}", EntryAlloca(p.Type.LlvmType));
+                EntryStore(p.Type.LlvmType, $"%a{p.Index}", $"%arg{p.Index}");
             }
         }
 
@@ -755,37 +566,37 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             _localSlot[loc.Id] = slot;
             if (loc.ManagedOwner != null)
             {
-                _entry.Add($"  {slot} = alloca {loc.Type.LlvmType}*");
+                Name(slot, EntryAlloca("ptr"));
                 continue;
             }
 
-            _entry.Add($"  {slot} = alloca {loc.Type.LlvmType}");
+            Name(slot, EntryAlloca(loc.Type.LlvmType));
             if (loc.Type.Kind == TypeKind.Struct && loc.Type.InstanceFields.Count > 0)
             {
                 // Struct storage must start zeroed so a first drop sees null
                 // reference fields; re-declaration drops the previous value.
-                _entry.Add($"  store {loc.Type.LlvmType} zeroinitializer, {loc.Type.LlvmType}* {slot}");
+                EntryStore(loc.Type.LlvmType, "zeroinitializer", slot);
             }
             else if (loc.Type.IsReferenceType)
             {
-                _entry.Add($"  store i8* null, i8** {slot}");
+                EntryStore("ptr", "null", slot);
             }
         }
 
         foreach (var owner in argumentOwners)
         {
-            _entry.Add($"  %moved.arg{owner.Id} = alloca i8*");
-            _entry.Add($"  store i8* null, i8** %moved.arg{owner.Id}");
+            Name($"%moved.arg{owner.Id}", EntryAlloca("ptr"));
+            EntryStore("ptr", "null", $"%moved.arg{owner.Id}");
         }
 
         var returnType = ReturnAbiType(m);
         var isVoid = returnType == "void";
         if (!isVoid)
         {
-            _entry.Add($"  %retval = alloca {returnType}");
+            Name("%retval", EntryAlloca(returnType));
             if (m.ReturnsManagedReference || m.ReturnType.IsReferenceType)
             {
-                _entry.Add($"  store {returnType} zeroinitializer, {returnType}* %retval");
+                EntryStore(returnType, "zeroinitializer", "%retval");
             }
         }
 
@@ -799,12 +610,12 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             }
 
             var guard = $"@{m.MangledName}.started";
-            _mod.AppendLine($"{guard} = private global i1 false");
-            var started = Inst($"load i1, i1* {guard}");
-            Term($"br i1 {started}, label %func.exit, label %field.init");
-            Lbl("field.init");
+            DefineGlobal(guard, Type("i1"), Value("i1", "false"), isPrivate: true);
+            var started = Load("i1", guard);
+            Branch(started, "func.exit", "field.init");
+            Label("field.init");
             // Recursive access sees fields that have already been initialised.
-            Do($"store i1 true, i1* {guard}");
+            Store("i1", "true", guard);
         }
         else if (m.Owner.HasExplicitStaticConstructor
             && (m.IsStatic || m.IsConstructor || m.Owner.Kind == TypeKind.Struct))
@@ -822,7 +633,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             }
         }
 
-        Term("br label %func.exit");
+        Jump("func.exit");
 
         if (_funcUnwindUsed)
         {
@@ -830,16 +641,16 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             // hidden slots are released at func.exit as on a normal return. A
             // return statement stores %retval only after its cleanups have
             // run, so nothing is left in it here.
-            Lbl("func.unwind");
+            Label("func.unwind");
             if (explicitInitialiser)
             {
                 EmitTypeFailure(m);
             }
 
-            Term("br label %func.exit");
+            Jump("func.exit");
         }
 
-        Lbl("func.exit");
+        Label("func.exit");
         foreach (var loc in b.AllLocals)
         {
             if (loc.ManagedOwner != null)
@@ -849,54 +660,41 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
 
             if (loc.Type.IsReferenceType)
             {
-                var v = Inst($"load i8*, i8** %loc{loc.Id}");
+                var v = Load("ptr", $"%loc{loc.Id}");
                 if (argumentOwners.Contains(loc))
                 {
                     // Earlier exits still own the value in the original slot.
-                    var moved = Inst($"load i8*, i8** %moved.arg{loc.Id}");
-                    var empty = Inst($"icmp eq i8* {v}, null");
-                    v = Inst($"select i1 {empty}, i8* {moved}, i8* {v}");
+                    var moved = Load("ptr", $"%moved.arg{loc.Id}");
+                    var empty = Compare(LLVMIntPredicate.LLVMIntEQ, "ptr", v, "null");
+                    v = Select(empty, "ptr", moved, v);
                 }
 
-                Do($"call void @arc_release(i8* {v})");
+                Call("arc_release", [new("ptr", v)]);
             }
             else if (loc.Type.Kind == TypeKind.Struct)
             {
-                Do($"call void @{loc.Type.Name}__drop({loc.Type.LlvmType}* %loc{loc.Id})");
+                Call($"{loc.Type.Name}__drop", [new("ptr", $"%loc{loc.Id}")]);
             }
         }
 
         foreach (var slot in _hiddenSlots)
         {
-            var held = Inst($"load i8*, i8** {slot}");
-            Do($"call void @arc_release(i8* {held})");
+            var held = Load("ptr", slot);
+            Call("arc_release", [new("ptr", held)]);
         }
 
-        Do("call void @arc_alloc_frame_leave(%ArcAllocFrame* %alloc.frame)");
+        Call("arc_alloc_frame_leave", [new("ptr", "%alloc.frame")]);
         if (isVoid)
         {
-            Term("ret void");
+            Return();
         }
         else
         {
-            var r = Inst($"load {returnType}, {returnType}* %retval");
-            Term($"ret {returnType} {r}");
+            var r = Load(returnType, "%retval");
+            Return(returnType, r);
         }
 
-        fns.AppendLine($"define {returnType} @{m.MangledName}({string.Join(", ", ps)}) {{");
-        fns.AppendLine("entry:");
-        foreach (var l in _entry)
-        {
-            fns.AppendLine(l);
-        }
-
-        foreach (var l in _body)
-        {
-            fns.AppendLine(l);
-        }
-
-        fns.AppendLine("}");
-        fns.AppendLine();
+        EndFunction();
     }
 
     private static string DefaultVal(TypeSymbol t) =>
@@ -907,18 +705,18 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     private static string FormatFloatConstant(double value) =>
         "0x" + BitConverter.DoubleToInt64Bits(value).ToString("X16");
 
-    private void StoreRet(string val, TypeSymbol t) => Do($"store {t.LlvmType} {val}, {t.LlvmType}* %retval");
+    private void StoreRet(string val, TypeSymbol t) => Store(t.LlvmType, val, "%retval");
 
     private void EmitStmt(BoundStmt s)
     {
-        var previous = _debugLocation;
+        var previous = _builder.CurrentDebugLocation2;
         if (_debugFile.Length > 0 && s.Source is { } source)
         {
-            _debugLocation = DebugStatementLocation(source);
+            _builder.CurrentDebugLocation2 = DebugStatementLocation(source);
         }
 
         EmitStatement(s);
-        _debugLocation = previous;
+        _builder.CurrentDebugLocation2 = previous;
     }
 
     private void EmitStatement(BoundStmt s)
@@ -955,7 +753,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
 
                 if (!_terminated)
                 {
-                    Term($"br label %{UserLabel(jump.Name)}");
+                    Jump(UserLabel(jump.Name));
                 }
 
                 break;
@@ -973,10 +771,10 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             var tempMark = _stmtTemps.Count;
             var structMark = _stmtStructTemps.Count;
             var address = EmitManagedAddress(target, pins, allowCovariant: d.Symbol.IsReadOnlyAlias);
-            Do($"store {d.Symbol.Type.LlvmType}* {address}, {d.Symbol.Type.LlvmType}** {_localSlot[d.Symbol.Id]}");
+            Store("ptr", address, _localSlot[d.Symbol.Id]);
 
             var pinnedOwner = pins.Count == 0 ? "null" : pins[0];
-            Do($"call void @arc_assign_take(i8** {_localSlot[owner.Id]}, i8* {pinnedOwner})");
+            Call("arc_assign_take", [new("ptr", _localSlot[owner.Id]), new("ptr", pinnedOwner)]);
             pins.Clear();
             EndPins(pins);
             ReleaseTemps(tempMark);
@@ -1001,11 +799,11 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var slot = _localSlot[d.Symbol.Id];
         if (d.Symbol.Type.IsReferenceType)
         {
-            Do($"call void @arc_assign_take(i8** {slot}, i8* {v})");
+            Call("arc_assign_take", [new("ptr", slot), new("ptr", v)]);
         }
         else
         {
-            Do($"store {d.Symbol.Type.LlvmType} {v}, {d.Symbol.Type.LlvmType}* {slot}");
+            Store(d.Symbol.Type.LlvmType, v, slot);
         }
 
         ReleaseTemps(mark);
@@ -1022,8 +820,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         // the storage is reused; the first drop sees the zeroed storage.
         if (d.Symbol.Type.InstanceFields.Count > 0)
         {
-            Do($"call void @{d.Symbol.Type.Name}__drop({ty}* {slot})");
-            Do($"store {ty} zeroinitializer, {ty}* {slot}");
+            Call($"{d.Symbol.Type.Name}__drop", [new("ptr", slot)]);
+            Store(ty, "zeroinitializer", slot);
         }
 
         if (!fresh)
@@ -1036,7 +834,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             var mark = _stmtTemps.Count;
             var smark = _stmtStructTemps.Count;
             var src = EmitR(d.Initializer);
-            Do($"call void @{d.Symbol.Type.Name}__copy({ty}* {slot}, {ty}* {src})");
+            Call($"{d.Symbol.Type.Name}__copy", [new("ptr", slot), new("ptr", src)]);
             ReleaseTemps(mark);
             ReleaseStructTemps(smark);
             return;
@@ -1050,8 +848,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         {
             var pins = BeginPins();
             var (argVals, _, copies) = EmitArguments(n.Arguments, n.Ctor.Parameters, pins);
-            var args = string.Join(", ", new[] { $"{ty}* {slot}" }.Concat(argVals));
-            Do($"call void @{n.Ctor.MangledName}({args})");
+            Argument[] args = [new("ptr", slot), ..argVals];
+            Call(n.Ctor.MangledName, args);
             EmitPendingCheck();
             ReleaseArgumentCopies(copies);
             EndPins(pins);
@@ -1095,32 +893,32 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         ReleaseStructTemps(smark);
         string thenL = L("then"), endL = L("endif");
         var elseL = s.Else != null ? L("else") : endL;
-        Term($"br i1 {c}, label %{thenL}, label %{elseL}");
-        Lbl(thenL);
+        Branch(c, thenL, elseL);
+        Label(thenL);
         EmitStmt(s.Then);
         if (!_terminated)
         {
-            Term($"br label %{endL}");
+            Jump(endL);
         }
 
         if (s.Else != null)
         {
-            Lbl(elseL);
+            Label(elseL);
             EmitStmt(s.Else);
             if (!_terminated)
             {
-                Term($"br label %{endL}");
+                Jump(endL);
             }
         }
 
-        Lbl(endL);
+        Label(endL);
     }
 
     private void EmitWhile(BoundWhile s)
     {
         string condL = L("while.cond"), bodyL = L("while.body"), endL = L("while.end");
-        Term($"br label %{(s.ConditionIsTop ? condL : bodyL)}");
-        Lbl(condL);
+        Jump(s.ConditionIsTop ? condL : bodyL);
+        Label(condL);
         if (s.ConditionPrelude != null)
         {
             EmitStmt(s.ConditionPrelude);
@@ -1131,10 +929,10 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var c = EmitR(s.Condition);
         ReleaseTemps(mark);
         ReleaseStructTemps(smark);
-        Term($"br i1 {c}, label %{bodyL}, label %{endL}");
+        Branch(c, $"{bodyL}", $"{endL}");
         EmitLoopBody(s.Body, bodyL, condL, endL);
 
-        Lbl(endL);
+        Label(endL);
     }
 
     private void EmitFor(BoundFor s)
@@ -1145,8 +943,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         }
 
         string condL = L("for.cond"), bodyL = L("for.body"), stepL = L("for.step"), endL = L("for.end");
-        Term($"br label %{condL}");
-        Lbl(condL);
+        Jump(condL);
+        Label(condL);
         if (s.Condition != null)
         {
             if (s.ConditionPrelude != null)
@@ -1159,16 +957,16 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             var c = EmitR(s.Condition);
             ReleaseTemps(mark);
             ReleaseStructTemps(smark);
-            Term($"br i1 {c}, label %{bodyL}, label %{endL}");
+            Branch(c, $"{bodyL}", $"{endL}");
         }
         else
         {
-            Term($"br label %{bodyL}");
+            Jump(bodyL);
         }
 
         EmitLoopBody(s.Body, bodyL, stepL, endL);
 
-        Lbl(stepL);
+        Label(stepL);
         if (s.Update != null)
         {
             if (s.UpdatePrelude != null)
@@ -1179,8 +977,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             EmitExprStmt(new BoundExprStmt { Expression = s.Update });
         }
 
-        Term($"br label %{condL}");
-        Lbl(endL);
+        Jump(condL);
+        Label(endL);
     }
 
     private void EmitSwitch(BoundSwitch selection)
@@ -1201,13 +999,13 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 ReleaseTemps(inputMark);
                 ReleaseStructTemps(inputStructMark);
                 var next = L("switch.next");
-                Term($"br i1 {matched}, label %{labels[i]}, label %{next}");
-                Lbl(next);
+                Branch(matched, $"{labels[i]}", next);
+                Label(next);
             }
         }
 
         var fallback = selection.Sections.FindIndex(section => section.IsDefault);
-        Term($"br label %{(fallback >= 0 ? labels[fallback] : noMatch)}");
+        Jump(fallback >= 0 ? labels[fallback] : noMatch);
         _patternInputs.Remove(selection.Input);
 
         var references = _stmtTemps.GetRange(mark, inputMark - mark);
@@ -1218,37 +1016,37 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         {
             for (var i = references.Count - 1; i >= 0; i--)
             {
-                Do($"call void @arc_release(i8* {references[i]})");
+                Call("arc_release", [new("ptr", references[i])]);
             }
 
             for (var i = values.Count - 1; i >= 0; i--)
             {
                 var (type, address) = values[i];
-                Do($"call void @{type.Name}__drop({type.LlvmType}* {address})");
+                Call($"{type.Name}__drop", [new("ptr", address)]);
             }
         }
 
         _branchTargets.Push((end, null, _regions.Count));
         for (var i = 0; i < labels.Length; i++)
         {
-            Lbl(labels[i]);
+            Label(labels[i]);
             DropInput();
             EmitStmt(selection.Sections[i].Body);
             if (!_terminated)
             {
-                Term($"br label %{end}");
+                Jump(end);
             }
         }
 
         _branchTargets.Pop();
         if (fallback < 0)
         {
-            Lbl(noMatch);
+            Label(noMatch);
             DropInput();
-            Term($"br label %{end}");
+            Jump(end);
         }
 
-        Lbl(end);
+        Label(end);
     }
 
     private void EmitBranch(BoundBranch branch)
@@ -1259,19 +1057,19 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         EmitRegionCleanups(target.RegionDepth);
         if (!_terminated)
         {
-            Term($"br label %{(branch.IsContinue ? target.Continue : target.Break)}");
+            Jump(branch.IsContinue ? target.Continue! : target.Break);
         }
     }
 
     private void EmitLoopBody(BoundStmt body, string bodyLabel, string continueLabel, string breakLabel)
     {
-        Lbl(bodyLabel);
+        Label(bodyLabel);
         _branchTargets.Push((breakLabel, continueLabel, _regions.Count));
         EmitStmt(body);
         _branchTargets.Pop();
         if (!_terminated)
         {
-            Term($"br label %{continueLabel}");
+            Jump(continueLabel);
         }
     }
 
@@ -1289,12 +1087,12 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             var pins = BeginPins();
             var address = EmitManagedAddress(target, pins, allowCovariant: _curMethod.ReturnsReadOnlyReference);
             var owner = pins.Count == 0 ? "null" : pins[0];
-            var rawAddress = Inst($"bitcast {type.LlvmType}* {address} to i8*");
-            var pair = Inst($"insertvalue %ManagedRef zeroinitializer, i8* {rawAddress}, 0");
-            managedReference = Inst($"insertvalue %ManagedRef {pair}, i8* {owner}, 1");
+            var rawAddress = address;
+            var pair = Insert("%ManagedRef", "zeroinitializer", new("ptr", rawAddress), 0);
+            managedReference = Insert("%ManagedRef", pair, new("ptr", owner), 1);
             pins.Clear();
             EndPins(pins);
-            abandonReturn = () => Do($"call void @arc_release(i8* {owner})");
+            abandonReturn = () => Call("arc_release", [new("ptr", owner)]);
         }
         else if (r.Value != null)
         {
@@ -1304,14 +1102,14 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 CopyStruct(type, "%struct.result", v);
                 abandonReturn = () =>
                 {
-                    Do($"call void @{type.Name}__drop({type.LlvmType}* %struct.result)");
-                    Do($"store {type.LlvmType} zeroinitializer, {type.LlvmType}* %struct.result");
+                    Call($"{type.Name}__drop", [new("ptr", "%struct.result")]);
+                    Store(type.LlvmType, "zeroinitializer", "%struct.result");
                 };
             }
             else if (type.IsReferenceType)
             {
                 reference = v;
-                abandonReturn = () => Do($"call void @arc_release(i8* {v})");
+                abandonReturn = () => Call("arc_release", [new("ptr", v)]);
             }
             else
             {
@@ -1333,14 +1131,14 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
 
         if (managedReference != null)
         {
-            Do($"store %ManagedRef {managedReference}, %ManagedRef* %retval");
+            Store("%ManagedRef", managedReference, "%retval");
         }
         else if (reference != null)
         {
             StoreRet(reference, type);
         }
 
-        Term("br label %func.exit");
+        Jump("func.exit");
     }
 
     // The prefix keeps a label named by the bound tree apart from the labels the
@@ -1351,10 +1149,10 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     {
         if (!_terminated)
         {
-            Term($"br label %{UserLabel(label.Name)}");
+            Jump(UserLabel(label.Name));
         }
 
-        Lbl(UserLabel(label.Name));
+        Label(UserLabel(label.Name));
     }
 
     // Regions still open run their cleanup on the way out, innermost first,
@@ -1390,15 +1188,15 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                     var resume = _terminated ? null : L("return.resume");
                     if (resume != null)
                     {
-                        Term($"br label %{resume}");
+                        Jump(resume);
                     }
 
-                    Lbl(failure.Label);
+                    Label(failure.Label);
                     abandonReturn();
-                    Term($"br label %{UnwindTarget()}");
+                    Jump(UnwindTarget());
                     if (resume != null)
                     {
-                        Lbl(resume);
+                        Label(resume);
                     }
                 }
             }
@@ -1409,8 +1207,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     private string NewHiddenSlot()
     {
         var slot = $"%hidden{_hiddenSlots.Count}";
-        _entry.Add($"  {slot} = alloca i8*");
-        _entry.Add($"  store i8* null, i8** {slot}");
+        Name(slot, EntryAlloca("ptr"));
+        EntryStore("ptr", "null", slot);
         _hiddenSlots.Add(slot);
         return slot;
     }
@@ -1433,16 +1231,16 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     // 'extra' lists owned values that are not yet in _stmtTemps.
     private void EmitPendingCheck(IEnumerable<string>? extra = null)
     {
-        var pending = Inst("load i8*, i8** @arc_exception");
-        var has = Inst($"icmp ne i8* {pending}, null");
+        var pending = Load("ptr", "@arc_exception");
+        var has = Compare(LLVMIntPredicate.LLVMIntNE, "ptr", pending, "null");
         string unwindL = L("exc"), continueL = L("cont");
-        Term($"br i1 {has}, label %{unwindL}, label %{continueL}");
-        Lbl(unwindL);
+        Branch(has, unwindL, continueL);
+        Label(unwindL);
         if (extra != null)
         {
             foreach (var value in extra)
             {
-                Do($"call void @arc_release(i8* {value})");
+                Call("arc_release", [new("ptr", value)]);
             }
         }
 
@@ -1453,17 +1251,17 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
 
         for (var i = _stmtTemps.Count - 1; i >= 0; i--)
         {
-            Do($"call void @arc_release(i8* {_stmtTemps[i]})");
+            Call("arc_release", [new("ptr", _stmtTemps[i])]);
         }
 
         for (var i = _stmtStructTemps.Count - 1; i >= 0; i--)
         {
             var (type, addr) = _stmtStructTemps[i];
-            Do($"call void @{type.Name}__drop({type.LlvmType}* {addr})");
+            Call($"{type.Name}__drop", [new("ptr", addr)]);
         }
 
-        Term($"br label %{UnwindTarget()}");
-        Lbl(continueL);
+        Jump(UnwindTarget());
+        Label(continueL);
     }
 
     private bool NeedsNullCheck(BoundExpr receiver) =>
@@ -1477,7 +1275,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             return;
         }
 
-        Do($"call void @arc_null_check(i8* {value})");
+        Call("arc_null_check", [new("ptr", value)]);
         EmitPendingCheck();
     }
 
@@ -1508,8 +1306,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         else if (_catchSlots.Count > 0)
         {
             // 'throw;' passes on the exception the enclosing catch block holds.
-            exception = Inst($"load i8*, i8** {_catchSlots[^1]}");
-            Do($"call void @arc_retain(i8* {exception})");
+            exception = Load("ptr", _catchSlots[^1]);
+            Call("arc_retain", [new("ptr", exception)]);
         }
         else
         {
@@ -1517,8 +1315,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         }
 
         // arc_throw takes the reference. Throwing null raises NullReferenceException.
-        Do($"call void @arc_throw(i8* {exception})");
-        Term($"br label %{UnwindTarget()}");
+        Call("arc_throw", [new("ptr", exception)]);
+        Jump(UnwindTarget());
     }
 
     private void EmitTry(BoundTry t)
@@ -1557,25 +1355,25 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             cleanup();
             if (!_terminated)
             {
-                Term($"br label %{endL}");
+                Jump(endL);
             }
         }
 
         if (region.Used)
         {
-            Lbl(region.Label);
+            Label(region.Label);
             var saved = NewHiddenSlot();
-            var pending = Inst("load i8*, i8** @arc_exception");
-            Do("store i8* null, i8** @arc_exception");
-            Do($"call void @arc_assign_take(i8** {saved}, i8* {pending})");
+            var pending = Load("ptr", "@arc_exception");
+            Store("ptr", "null", "@arc_exception");
+            Call("arc_assign_take", [new("ptr", saved), new("ptr", pending)]);
             cleanup();
-            var restored = Inst($"load i8*, i8** {saved}");
-            Do($"store i8* null, i8** {saved}");
-            Do($"store i8* {restored}, i8** @arc_exception");
-            Term($"br label %{UnwindTarget()}");
+            var restored = Load("ptr", saved);
+            Store("ptr", "null", saved);
+            Store("ptr", restored, "@arc_exception");
+            Jump(UnwindTarget());
         }
 
-        Lbl(endL);
+        Label(endL);
     }
 
     private void EmitTryCatch(BoundBlock body, List<BoundCatch> catches, BoundTry? statement = null)
@@ -1588,15 +1386,15 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var endL = L("try.end");
         if (!_terminated)
         {
-            Term($"br label %{endL}");
+            Jump(endL);
         }
 
         if (region.Used || statement?.PreserveCatchLabels == true)
         {
             // The catch clauses are outside the region: an exception thrown in
             // one goes to the enclosing handler.
-            Lbl(region.Label);
-            var pending = Inst("load i8*, i8** @arc_exception");
+            Label(region.Label);
+            var pending = Load("ptr", "@arc_exception");
             var caughtAll = false;
             foreach (var clause in catches)
             {
@@ -1605,33 +1403,33 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 if (clause.ExceptionType == null)
                 {
                     caughtAll = true;
-                    Term($"br label %{bodyL}");
+                    Jump(bodyL);
                 }
                 else
                 {
                     nextL = L("catch.next");
-                    var test = Inst($"call i32 @arc_is_instance(i8* {pending}, %TypeInfo* @{clause.ExceptionType.Name}__ti)");
-                    var matches = Inst($"icmp ne i32 {test}, 0");
-                    Term($"br i1 {matches}, label %{bodyL}, label %{nextL}");
+                    var test = Call("arc_is_instance", [new("ptr", pending), new("ptr", $"@{clause.ExceptionType.Name}__ti")]);
+                    var matches = Compare(LLVMIntPredicate.LLVMIntNE, "i32", test, "0");
+                    Branch(matches, $"{bodyL}", $"{nextL}");
                 }
 
-                Lbl(bodyL);
+                Label(bodyL);
                 EmitCatchBody(clause, endL);
                 if (caughtAll)
                 {
                     break;
                 }
 
-                Lbl(nextL!);
+                Label(nextL!);
             }
 
             if (!caughtAll)
             {
-                Term($"br label %{UnwindTarget()}");
+                Jump(UnwindTarget());
             }
         }
 
-        Lbl(endL);
+        Label(endL);
     }
 
     // The catch block owns the exception from here on. It holds one reference
@@ -1641,15 +1439,15 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     private void EmitCatchBody(BoundCatch clause, string endL)
     {
         var held = NewHiddenSlot();
-        var exception = Inst("load i8*, i8** @arc_exception");
-        Do("store i8* null, i8** @arc_exception");
-        Do($"call void @arc_assign_take(i8** {held}, i8* {exception})");
+        var exception = Load("ptr", "@arc_exception");
+        Store("ptr", "null", "@arc_exception");
+        Call("arc_assign_take", [new("ptr", held), new("ptr", exception)]);
         string? variableSlot = null;
         if (clause.Variable != null)
         {
             variableSlot = _localSlot[clause.Variable.Id];
-            Do($"call void @arc_retain(i8* {exception})");
-            Do($"call void @arc_assign_take(i8** {variableSlot}, i8* {exception})");
+            Call("arc_retain", [new("ptr", exception)]);
+            Call("arc_assign_take", [new("ptr", variableSlot), new("ptr", exception)]);
         }
 
         _catchSlots.Add(held);
@@ -1662,11 +1460,11 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
 
         if (variableSlot != null)
         {
-            Do($"call void @arc_assign_take(i8** {variableSlot}, i8* null)");
+            Call("arc_assign_take", [new("ptr", variableSlot), new("ptr", "null")]);
         }
 
-        Do($"call void @arc_assign_take(i8** {held}, i8* null)");
-        Term($"br label %{endL}");
+        Call("arc_assign_take", [new("ptr", held), new("ptr", "null")]);
+        Jump(endL);
     }
 
     private void EmitUsing(BoundUsing u)
@@ -1681,11 +1479,11 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             var slot = _localSlot[u.Resource.Id];
             if (u.Resource.Type.IsReferenceType)
             {
-                Do($"call void @arc_assign_take(i8** {slot}, i8* {v})");
+                Call("arc_assign_take", [new("ptr", slot), new("ptr", v)]);
             }
             else
             {
-                Do($"store {u.Resource.Type.LlvmType} {v}, {u.Resource.Type.LlvmType}* {slot}");
+                Store(u.Resource.Type.LlvmType, v, slot);
             }
 
             ReleaseTemps(mark);
@@ -1706,11 +1504,11 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             // the resource is null. The receiver is read (+1) for the call and
             // released again as a temporary, so the read is balanced; the
             // slot's own +1 is released below.
-            var cur = Inst($"load i8*, i8** {slot}");
-            var notNull = Inst($"icmp ne i8* {cur}, null");
+            var cur = Load("ptr", slot);
+            var notNull = Compare(LLVMIntPredicate.LLVMIntNE, "ptr", cur, "null");
             string callL = L("using.call"), endL = L("using.end");
-            Term($"br i1 {notNull}, label %{callL}, label %{endL}");
-            Lbl(callL);
+            Branch(notNull, $"{callL}", $"{endL}");
+            Label(callL);
             var mark = _stmtTemps.Count;
             EmitCall(new BoundCall
             {
@@ -1723,22 +1521,22 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 Selector = u.DisposeSelector
             });
             ReleaseTemps(mark);
-            Term($"br label %{endL}");
-            Lbl(endL);
+            Jump(endL);
+            Label(endL);
         }
 
         // release the resource and clear the slot, so the func.exit release of
         // this local becomes a no-op on paths that reach here
-        var v = Inst($"load i8*, i8** {slot}");
-        Do($"call void @arc_release(i8* {v})");
-        Do($"store i8* null, i8** {slot}");
+        var v = Load("ptr", slot);
+        Call("arc_release", [new("ptr", v)]);
+        Store("ptr", "null", slot);
     }
 
     private void ReleaseTemps(int mark)
     {
         for (var i = _stmtTemps.Count - 1; i >= mark; i--)
         {
-            Do($"call void @arc_release(i8* {_stmtTemps[i]})");
+            Call("arc_release", [new("ptr", _stmtTemps[i])]);
         }
 
         _stmtTemps.RemoveRange(mark, _stmtTemps.Count - mark);
@@ -1749,7 +1547,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         for (var i = _stmtStructTemps.Count - 1; i >= mark; i--)
         {
             var (type, addr) = _stmtStructTemps[i];
-            Do($"call void @{type.Name}__drop({type.LlvmType}* {addr})");
+            Call($"{type.Name}__drop", [new("ptr", addr)]);
         }
 
         _stmtStructTemps.RemoveRange(mark, _stmtStructTemps.Count - mark);
@@ -1777,33 +1575,33 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 var slot = _localSlot[lo.Symbol.Id];
                 if (lifetime.IsMove(lo) || lifetime.IsArgumentMove(lo))
                 {
-                    var moved = Inst($"load i8*, i8** {slot}");
-                    Do($"store i8* null, i8** {slot}");
+                    var moved = Load("ptr", slot);
+                    Store("ptr", "null", slot);
                     if (lifetime.IsArgumentMove(lo))
                     {
-                        Do($"store i8* {moved}, i8** %moved.arg{lo.Symbol.Id}");
+                        Store("ptr", moved, $"%moved.arg{lo.Symbol.Id}");
                     }
 
                     return moved;
                 }
 
                 return lifetime.IsBorrowed(lo)
-                    ? Inst($"load i8*, i8** {slot}")
+                    ? Load("ptr", slot)
                     : EmitLoadSlot(slot, lo.Type);
             case BoundParam p:
                 return lifetime.IsBorrowed(p)
-                    ? Inst($"load i8*, i8** %arg{p.Symbol.Index}")
+                    ? Load("ptr", $"%arg{p.Symbol.Index}")
                     : EmitLoadParam(p);
             case BoundThis:
             {
                 if (_curMethod.Owner.Kind == TypeKind.Struct)
                 {
                     var ty = _curMethod.Owner.LlvmType;
-                    return Inst($"load {ty}*, {ty}** %this.addr");
+                    return Load("ptr", "%this.addr");
                 }
 
-                Do("call void @arc_retain(i8* %this)");
-                return Inst("load i8*, i8** %this.addr");
+                Call("arc_retain", [new("ptr", "%this")]);
+                return Load("ptr", "%this.addr");
             }
             case BoundFieldAccess fa: return EmitFieldAccess(fa);
             case BoundLength len: return EmitLength(len);
@@ -1814,7 +1612,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             {
                 var array = EmitR(check.Array);
                 TrackReferenceTemp(check.Array, array);
-                Do($"call void @arc_array_require_exact_type(i8* {array}, i8* {ArrayElementIdentity(check.ElementType)})");
+                Call("arc_array_require_exact_type", [new("ptr", array), new("ptr", ArrayElementIdentity(check.ElementType))]);
                 EmitPendingCheck();
                 return "";
             }
@@ -1832,7 +1630,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             case BoundStringCompound compound: return EmitStringCompound(compound);
             case BoundDelegateCompound compound: return EmitDelegateCompound(compound);
             case BoundFunctionAddress address:
-                return $"ptrtoint ({FnPtrType(address.Method, receiver: false)} @{address.Method.MangledName} to i64)";
+                return Record(LLVMValueRef.CreateConstPtrToInt(_module.GetNamedFunction(address.Method.MangledName), Type("i64")));
             case BoundConversion cv: return EmitConversion(cv);
             case BoundIs i: return EmitIs(i);
             case BoundUnbox unbox: return EmitUnbox(unbox);
@@ -1859,17 +1657,17 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     {
         var type = taken.Type;
         var slot = _localSlot[taken.Symbol.Id];
-        var value = Inst($"load {type.LlvmType}, {type.LlvmType}* {slot}");
+        var value = Load(type.LlvmType, slot);
         if (type.IsReferenceType)
         {
-            Do($"store i8* null, i8** {slot}");
+            Store("ptr", "null", slot);
             return value;
         }
 
         // Transfer ownership of the fields to a statement temporary.
         var temporary = NewStructTemp(type);
-        Do($"store {type.LlvmType} zeroinitializer, {type.LlvmType}* {slot}");
-        Do($"store {type.LlvmType} {value}, {type.LlvmType}* {temporary}");
+        Store(type.LlvmType, "zeroinitializer", slot);
+        Store(type.LlvmType, value, temporary);
         return temporary;
     }
 
@@ -1885,7 +1683,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             case Syntax.LiteralKind.Float:
             {
                 var d = FormatFloatConstant((double)l.FloatValue);
-                return Inst($"fptrunc double {d} to float");
+                return Cast(LLVMOpcode.LLVMFPTrunc, "double", d, "float");
             }
             case Syntax.LiteralKind.Double:
                 return FormatFloatConstant(l.FloatValue);
@@ -1894,11 +1692,11 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             case Syntax.LiteralKind.String:
             {
                 var len = l.StringValue.Length;
-                var units = string.Join(", ", l.StringValue.Select(unit => $"i16 {(int)unit}"));
+                var units = l.StringValue.Select(unit => LLVMValueRef.CreateConstInt(_context.Int16Type, unit)).ToArray();
                 var g = $"@.str.{_strId++}";
-                _strings.Add($"{g} = private constant [{len} x i16] [{units}]");
-                var ptr = Inst($"getelementptr [{len} x i16], [{len} x i16]* {g}, i64 0, i64 0");
-                return Inst($"call i8* @arc_str_literal(i16* {ptr}, i64 {len}, i8* {SiteOperand(l.Site)})");
+                var data = LLVMValueRef.CreateConstArray(_context.Int16Type, units);
+                DefineGlobal(g, data.TypeOf, data, isPrivate: true, isConstant: true);
+                return Call("arc_str_literal", [new("ptr", g), new("i64", $"{len}"), new("ptr", SiteOperand(l.Site))]);
             }
         }
 
@@ -1907,10 +1705,10 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
 
     private string EmitLoadSlot(string slot, TypeSymbol type)
     {
-        var v = Inst($"load {type.LlvmType}, {type.LlvmType}* {slot}");
+        var v = Load(type.LlvmType, slot);
         if (type.IsReferenceType)
         {
-            Do($"call void @arc_retain(i8* {v})");
+            Call("arc_retain", [new("ptr", v)]);
         }
 
         return v;
@@ -1928,7 +1726,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 return $"%a{p.Symbol.Index}";
             }
 
-            return Inst($"load {p.Type.LlvmType}*, {p.Type.LlvmType}** %arg{p.Symbol.Index}");
+            return Load("ptr", $"%arg{p.Symbol.Index}");
         }
 
         if (!p.ByRef)
@@ -1936,11 +1734,11 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             return EmitLoadSlot($"%arg{p.Symbol.Index}", p.Type);
         }
 
-        var ptr = Inst($"load {p.Type.LlvmType}*, {p.Type.LlvmType}** %arg{p.Symbol.Index}");
-        var v = Inst($"load {p.Type.LlvmType}, {p.Type.LlvmType}* {ptr}");
+        var ptr = Load("ptr", $"%arg{p.Symbol.Index}");
+        var v = Load(p.Type.LlvmType, ptr);
         if (p.Type.IsReferenceType)
         {
-            Do($"call void @arc_retain(i8* {v})");
+            Call("arc_retain", [new("ptr", v)]);
         }
 
         return v;
@@ -1950,7 +1748,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     // object is pinned for the rest of the call: stack locals, static fields,
     // and by-ref parameters borrowed from the caller already outlive it.
     private string AliasAddress(BoundLocal alias) =>
-        Inst($"load {alias.Type.LlvmType}*, {alias.Type.LlvmType}** {_localSlot[alias.Symbol.Id]}");
+        Load("ptr", _localSlot[alias.Symbol.Id]);
 
     private string EmitManagedAddress(BoundExpr lval, List<string> pins, bool allowCovariant = false)
     {
@@ -1961,7 +1759,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             case BoundChoice { IsRef: true } choice:
                 return EmitManagedChoice(choice, pins, allowCovariant);
             case BoundLocal { Symbol.ManagedOwner: { } owner } alias:
-                PinOwner(pins, Inst($"load i8*, i8** {_localSlot[owner.Id]}"));
+                PinOwner(pins, Load("ptr", _localSlot[owner.Id]));
                 return AliasAddress(alias);
             case BoundLocal lo:
                 return _localSlot[lo.Symbol.Id];
@@ -1969,25 +1767,25 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 if (p.ByRef)
                 {
                     PinOwner(pins, $"%a{p.Symbol.Index}.owner");
-                    return Inst($"load {p.Type.LlvmType}*, {p.Type.LlvmType}** %arg{p.Symbol.Index}");
+                    return Load("ptr", $"%arg{p.Symbol.Index}");
                 }
 
                 return p.Type.Kind == TypeKind.Struct ? $"%a{p.Symbol.Index}" : $"%arg{p.Symbol.Index}";
             case BoundThis th when th.Type.Kind == TypeKind.Struct:
             {
                 var ty = th.Type.LlvmType;
-                return Inst($"load {ty}*, {ty}** %this.addr");
+                return Load("ptr", "%this.addr");
             }
             case BoundFieldAccess { Field.IsManagedReference: true } field:
             {
                 var slot = RefFieldSlot(field);
-                var pair = Inst($"load %ManagedRef, %ManagedRef* {slot}");
-                var address = Inst($"extractvalue %ManagedRef {pair}, 0");
-                var owner = Inst($"extractvalue %ManagedRef {pair}, 1");
+                var pair = Load("%ManagedRef", slot);
+                var address = Extract("%ManagedRef", pair, 0);
+                var owner = Extract("%ManagedRef", pair, 1);
                 PinOwner(pins, owner);
-                Do($"call void @arc_null_check(i8* {address})");
+                Call("arc_null_check", [new("ptr", address)]);
                 EmitPendingCheck();
-                return Inst($"bitcast i8* {address} to {field.Type.LlvmType}*");
+                return address;
             }
             case BoundFieldAccess { Field.IsStatic: true } fa:
                 return StaticFieldAddress(fa.Field);
@@ -2022,7 +1820,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 var address = ElemAddr(arr, idx, ix.Type, forceBounds: ix.RequiresBoundsCheck);
                 if (ix.Type.IsReferenceType && !allowCovariant)
                 {
-                    Do($"call void @arc_array_require_exact_type(i8* {arr}, i8* {ArrayElementIdentity(ix.Type)})");
+                    Call("arc_array_require_exact_type", [new("ptr", arr), new("ptr", ArrayElementIdentity(ix.Type))]);
                     EmitPendingCheck();
                 }
 
@@ -2039,11 +1837,11 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var no = L("ref.no");
         var end = L("ref.end");
         var condition = EmitR(choice.Condition);
-        Term($"br i1 {condition}, label %{yes}, label %{no}");
+        Branch(condition, yes, no);
 
         (string Address, string Owner, string Block) Arm(string label, BoundExpr expression)
         {
-            Lbl(label);
+            Label(label);
             var mark = _stmtTemps.Count;
             var structMark = _stmtStructTemps.Count;
             var armPins = BeginPins();
@@ -2054,21 +1852,21 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             ReleaseTemps(mark);
             ReleaseStructTemps(structMark);
             var block = _block;
-            Term($"br label %{end}");
+            Jump(end);
             return (address, owner, block);
         }
 
         var whenTrue = Arm(yes, choice.WhenTrue);
         var whenFalse = Arm(no, choice.WhenFalse);
-        Lbl(end);
-        var result = Inst($"phi {choice.Type.LlvmType}* [{whenTrue.Address}, %{whenTrue.Block}], [{whenFalse.Address}, %{whenFalse.Block}]");
-        pins.Add(Inst($"phi i8* [{whenTrue.Owner}, %{whenTrue.Block}], [{whenFalse.Owner}, %{whenFalse.Block}]"));
+        Label(end);
+        var result = Phi("ptr", [(whenTrue.Address, whenTrue.Block), (whenFalse.Address, whenFalse.Block)]);
+        pins.Add(Phi("ptr", [(whenTrue.Owner, whenTrue.Block), (whenFalse.Owner, whenFalse.Block)]));
         return result;
     }
 
     private void PinOwner(List<string> pins, string owner)
     {
-        Do($"call void @arc_retain(i8* {owner})");
+        Call("arc_retain", [new("ptr", owner)]);
         pins.Add(owner);
     }
 
@@ -2076,7 +1874,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     {
         for (var i = pins.Count - 1; i >= 0; i--)
         {
-            Do($"call void @arc_release(i8* {pins[i]})");
+            Call("arc_release", [new("ptr", pins[i])]);
         }
     }
 
@@ -2086,12 +1884,12 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         {
             // Struct storage is an opaque blob of 8-byte slots: address the
             // field by its slot index, then cast to the field's type.
-            var sp = Inst($"getelementptr {recvType.LlvmType}, {recvType.LlvmType}* {basePtr}, i64 0, i64 {f.ByteOffset / 8}");
-            return Inst($"bitcast i64* {sp} to {(f.IsManagedReference ? "%ManagedRef" : f.Type.LlvmType)}*");
+            var sp = Gep(recvType.LlvmType, basePtr, [new("i64", "0"), new("i64", $"{f.ByteOffset / 8}")]);
+            return sp;
         }
 
-        var p = Inst($"getelementptr i8, i8* {basePtr}, i64 {f.ByteOffset}");
-        return Inst($"bitcast i8* {p} to {(f.IsManagedReference ? "%ManagedRef" : f.Type.LlvmType)}*");
+        var p = Gep("i8", basePtr, [new("i64", $"{f.ByteOffset}")]);
+        return p;
     }
 
     private string RefFieldSlot(BoundFieldAccess field)
@@ -2150,7 +1948,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     {
         if (owner.StaticFieldInitialiser is { } initialiser && _curMethod != initialiser)
         {
-            Do($"call void @{initialiser.MangledName}()");
+            Call(initialiser.MangledName, []);
             EmitPendingCheck();
         }
     }
@@ -2160,32 +1958,32 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     private void EmitCachedTypeFailure(MethodSymbol initialiser)
     {
         var slot = TypeFailureSlot(initialiser);
-        _mod.AppendLine($"{slot} = private global i8* null");
-        var cached = Inst($"load i8*, i8** {slot}");
-        var hasFailure = Inst($"icmp ne i8* {cached}, null");
-        Term($"br i1 {hasFailure}, label %type.failed, label %type.check");
-        Lbl("type.failed");
-        Do($"call void @arc_retain(i8* {cached})");
-        Do($"store i8* {cached}, i8** @arc_exception");
-        Term("br label %func.exit");
-        Lbl("type.check");
+        DefineGlobal(slot, Type("ptr"), Value("ptr", "null"), isPrivate: true);
+        var cached = Load("ptr", slot);
+        var hasFailure = Compare(LLVMIntPredicate.LLVMIntNE, "ptr", cached, "null");
+        Branch(hasFailure, "type.failed", "type.check");
+        Label("type.failed");
+        Call("arc_retain", [new("ptr", cached)]);
+        Store("ptr", cached, "@arc_exception");
+        Jump("func.exit");
+        Label("type.check");
     }
 
     private void EmitTypeFailure(MethodSymbol initialiser)
     {
         var type = _program.Types.Single(candidate => candidate.Name == "System.TypeInitializationException");
         var constructor = type.Methods.Single(candidate => candidate.IsConstructor && candidate.Parameters.Count == 2);
-        var cause = Inst("load i8*, i8** @arc_exception");
-        Do("store i8* null, i8** @arc_exception");
+        var cause = Load("ptr", "@arc_exception");
+        Store("ptr", "null", "@arc_exception");
         var site = SiteOperand(initialiser.Owner.Name);
-        var wrapper = Inst($"call i8* @arc_alloc(%TypeInfo* @{type.Name}__ti, i8* {site})");
+        var wrapper = Call("arc_alloc", [new("ptr", $"@{type.Name}__ti"), new("ptr", site)]);
         var length = Encoding.UTF8.GetByteCount(initialiser.Owner.Name);
-        var name = Inst($"call i8* @arc_str_lit(i8* {site}, i64 {length}, i8* {site})");
-        Do($"call void @{constructor.MangledName}(i8* {wrapper}, i8* {name}, i8* {cause})");
-        Do($"call void @arc_release(i8* {name})");
-        Do($"call void @arc_release(i8* {cause})");
-        Do($"call void @arc_store_strong(i8** {TypeFailureSlot(initialiser)}, i8* {wrapper})");
-        Do($"store i8* {wrapper}, i8** @arc_exception");
+        var name = Call("arc_str_lit", [new("ptr", site), new("i64", length), new("ptr", site)]);
+        Call(constructor.MangledName, [new("ptr", wrapper), new("ptr", name), new("ptr", cause)]);
+        Call("arc_release", [new("ptr", name)]);
+        Call("arc_release", [new("ptr", cause)]);
+        Call("arc_store_strong", [new("ptr", TypeFailureSlot(initialiser)), new("ptr", wrapper)]);
+        Store("ptr", wrapper, "@arc_exception");
     }
 
     private string EmitFieldRead(BoundFieldAccess fa)
@@ -2195,13 +1993,13 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             var g = StaticFieldAddress(fa.Field);
             if (fa.Field.IsWeak)
             {
-                return Inst($"call i8* @arc_load_weak(i8** {g})");
+                return Call("arc_load_weak", [new("ptr", g)]);
             }
 
-            var v = Inst($"load {fa.Field.Type.LlvmType}, {fa.Field.Type.LlvmType}* {g}");
+            var v = Load(fa.Field.Type.LlvmType, g);
             if (fa.Field.Type.IsReferenceType)
             {
-                Do($"call void @arc_retain(i8* {v})");
+                Call("arc_retain", [new("ptr", v)]);
             }
 
             return v;
@@ -2215,14 +2013,14 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var addr = FieldAddr(recv, receiver.Type, fa.Field);
         if (fa.Field.IsWeak)
         {
-            var pp = Inst($"bitcast {fa.Field.Type.LlvmType}* {addr} to i8**");
-            return Inst($"call i8* @arc_load_weak(i8** {pp})");
+            var pp = addr;
+            return Call("arc_load_weak", [new("ptr", pp)]);
         }
 
-        var val = Inst($"load {fa.Field.Type.LlvmType}, {fa.Field.Type.LlvmType}* {addr}");
+        var val = Load(fa.Field.Type.LlvmType, addr);
         if (fa.Field.Type.IsReferenceType)
         {
-            Do($"call void @arc_retain(i8* {val})");
+            Call("arc_retain", [new("ptr", val)]);
         }
 
         return val;
@@ -2234,8 +2032,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         TrackReferenceTemp(len.Receiver, recv);
         EmitNullCheck(len.Receiver, recv);
         var function = len.IsString ? "arc_str_length" : "arc_array_length";
-        var l = Inst($"call i64 @{function}(i8* {recv})");
-        return Inst($"trunc i64 {l} to i32");
+        var l = Call(function, [new("ptr", recv)]);
+        return Cast(LLVMOpcode.LLVMTrunc, "i64", l, "i32");
     }
 
     private string EmitStringOp(BoundStringOp text)
@@ -2250,7 +2048,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             var value = EmitStringOperand(text.Receiver!);
             _stmtTemps.Add(value);
             var width = EmitR(text.Arguments[0]);
-            return Inst($"call i8* @arc_str_align(i8* {value}, i32 {width})");
+            return Call("arc_str_align", [new("ptr", value), new("i32", $"{width}")]);
         }
 
         if (text.Op == StringOp.Format)
@@ -2258,7 +2056,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             var (value, kind) = EmitFormatValue(text.Receiver!);
             var pattern = EmitR(text.Arguments[0]);
             TrackReferenceTemp(text.Arguments[0], pattern);
-            var result = Inst($"call i8* @arc_str_format_value(i64 {value}, i32 {kind}, i8* {pattern})");
+            var result = Call("arc_str_format_value", [new("i64", value), new("i32", kind), new("ptr", pattern)]);
             EmitPendingCheck();
             return result;
         }
@@ -2299,11 +2097,11 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         switch (text.Op)
         {
             case StringOp.ToString:
-                Do($"call void @arc_retain(i8* {receiver})");
+                Call("arc_retain", [new("ptr", receiver!)]);
                 return receiver!;
             case StringOp.Index:
             {
-                var unit = Inst($"call i32 @arc_str_index(i8* {receiver}, i32 {arguments[0]})");
+                var unit = Call("arc_str_index", [new("ptr", receiver!), new("i32", arguments[0])]);
                 EmitPendingCheck();
                 return unit;
             }
@@ -2311,44 +2109,44 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             {
                 var left = receiver ?? arguments[0];
                 var right = arguments[^1];
-                var equal = Inst($"call i32 @arc_str_equal(i8* {left}, i8* {right})");
-                return Inst($"icmp ne i32 {equal}, 0");
+                var equal = Call("arc_str_equal", [new("ptr", left), new("ptr", right)]);
+                return Compare(LLVMIntPredicate.LLVMIntNE, "i32", equal, "0");
             }
             case StringOp.Hash:
-                return Inst($"call i32 @arc_str_hash(i8* {arguments[0]})");
+                return Call("arc_str_hash", [new("ptr", arguments[0])]);
             case StringOp.Compare:
-                return Inst($"call i32 @arc_str_compare(i8* {arguments[0]}, i8* {arguments[1]})");
+                return Call("arc_str_compare", [new("ptr", arguments[0]), new("ptr", arguments[1])]);
             case StringOp.Substring:
             {
                 var count = arguments.Length == 2 ? arguments[1] : "0";
                 var hasCount = arguments.Length == 2 ? 1 : 0;
-                var slice = Inst($"call i8* @arc_str_substring(i8* {receiver}, i32 {arguments[0]}, i32 {count}, i32 {hasCount})");
+                var slice = Call("arc_str_substring", [new("ptr", receiver!), new("i32", arguments[0]), new("i32", $"{count}"), new("i32", hasCount)]);
                 EmitPendingCheck();
                 return slice;
             }
             case StringOp.IsNullOrEmpty:
             {
-                var length = Inst($"call i64 @arc_str_length(i8* {arguments[0]})");
-                return Inst($"icmp eq i64 {length}, 0");
+                var length = Call("arc_str_length", [new("ptr", arguments[0])]);
+                return Compare(LLVMIntPredicate.LLVMIntEQ, "i64", length, "0");
             }
             case StringOp.Trim:
-                return Inst($"call i8* @arc_str_trim(i8* {receiver})");
+                return Call("arc_str_trim", [new("ptr", receiver!)]);
             case StringOp.NewLine:
-                return Inst("call i8* @arc_str_newline()");
+                return Call("arc_str_newline", []);
             case StringOp.Replace:
             {
-                var replaced = Inst($"call i8* @arc_str_replace(i8* {receiver}, i8* {arguments[0]}, i8* {arguments[1]})");
+                var replaced = Call("arc_str_replace", [new("ptr", receiver!), new("ptr", arguments[0]), new("ptr", arguments[1])]);
                 EmitPendingCheck();
                 return replaced;
             }
             case StringOp.ReplaceChar:
-                return Inst($"call i8* @arc_str_replace_char(i8* {receiver}, i32 {arguments[0]}, i32 {arguments[1]})");
+                return Call("arc_str_replace_char", [new("ptr", receiver!), new("i32", arguments[0]), new("i32", arguments[1])]);
             case StringOp.Concat:
             {
                 var result = arguments[0];
                 for (var i = 1; i < arguments.Length; i++)
                 {
-                    result = Inst($"call i8* @arc_str_concat(i8* {result}, i8* {arguments[i]})");
+                    result = Call("arc_str_concat", [new("ptr", result), new("ptr", arguments[i])]);
                     if (i < arguments.Length - 1)
                     {
                         _stmtTemps.Add(result);
@@ -2359,14 +2157,14 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             }
             case StringOp.IsNullOrWhiteSpace:
             {
-                var blank = Inst($"call i32 @arc_str_is_blank(i8* {arguments[0]})");
-                return Inst($"icmp ne i32 {blank}, 0");
+                var blank = Call("arc_str_is_blank", [new("ptr", arguments[0])]);
+                return Compare(LLVMIntPredicate.LLVMIntNE, "i32", blank, "0");
             }
             case StringOp.IndexOfChar:
             case StringOp.ContainsChar:
             {
-                var index = Inst($"call i32 @arc_str_find_char(i8* {receiver}, i32 {arguments[0]})");
-                return text.Op == StringOp.IndexOfChar ? index : Inst($"icmp sge i32 {index}, 0");
+                var index = Call("arc_str_find_char", [new("ptr", receiver!), new("i32", arguments[0])]);
+                return text.Op == StringOp.IndexOfChar ? index : Compare(LLVMIntPredicate.LLVMIntSGE, "i32", index, "0");
             }
             case StringOp.Contains:
             case StringOp.IndexOf:
@@ -2374,9 +2172,9 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             case StringOp.EndsWith:
             {
                 var mode = text.Op == StringOp.StartsWith ? 1 : text.Op == StringOp.EndsWith ? 2 : 0;
-                var index = Inst($"call i32 @arc_str_find(i8* {receiver}, i8* {arguments[0]}, i32 {mode})");
+                var index = Call("arc_str_find", [new("ptr", receiver!), new("ptr", arguments[0]), new("i32", mode)]);
                 EmitPendingCheck();
-                return text.Op == StringOp.IndexOf ? index : Inst($"icmp sge i32 {index}, 0");
+                return text.Op == StringOp.IndexOf ? index : Compare(LLVMIntPredicate.LLVMIntSGE, "i32", index, "0");
             }
             default:
                 throw new InvalidOperationException($"Unknown string operation {text.Op}");
@@ -2389,7 +2187,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         {
             var text = EmitStringOperand(operand);
             _stmtTemps.Add(text);
-            return (Inst($"ptrtoint i8* {text} to i64"), 0);
+            return (Cast(LLVMOpcode.LLVMPtrToInt, "ptr", text, "i64"), 0);
         }
 
         var value = EmitR(operand);
@@ -2397,13 +2195,13 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         if (type is "float" or "double")
         {
             var single = type == "float";
-            var real = single ? Inst($"fpext float {value} to double") : value;
-            return (Inst($"bitcast double {real} to i64"), single ? 1 : 2);
+            var real = single ? Cast(LLVMOpcode.LLVMFPExt, "float", value, "double") : value;
+            return (Cast(LLVMOpcode.LLVMBitCast, "double", real, "i64"), single ? 1 : 2);
         }
 
         var unsigned = operand.Type.IsUnsignedInteger;
         var width = int.Parse(type.AsSpan(1), System.Globalization.CultureInfo.InvariantCulture);
-        var integer = width == 64 ? value : Inst($"{(unsigned ? "zext" : "sext")} {type} {value} to i64");
+        var integer = width == 64 ? value : Cast(unsigned ? LLVMOpcode.LLVMZExt : LLVMOpcode.LLVMSExt, type, value, "i64");
         return (integer, unsigned ? width : -width);
     }
 
@@ -2411,7 +2209,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     {
         var count = arguments.Count - 1;
         var slots = T();
-        _entry.Add($"  {slots} = alloca i64, i64 {2 * count}");
+        Name(slots, EntryAlloca("i64", $"{2 * count}"));
         var pattern = "null";
         foreach (var argument in arguments.Cast<BoundNamedArgument>())
         {
@@ -2424,13 +2222,13 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
 
             var (value, kind) = EmitFormatValue(argument.Value);
             var index = 2 * (argument.Ordinal - 1);
-            var payload = Inst($"getelementptr i64, i64* {slots}, i64 {index}");
-            var tag = Inst($"getelementptr i64, i64* {slots}, i64 {index + 1}");
-            Do($"store i64 {value}, i64* {payload}");
-            Do($"store i64 {kind}, i64* {tag}");
+            var payload = Gep("i64", slots, [new("i64", index)]);
+            var tag = Gep("i64", slots, [new("i64", $"{index + 1}")]);
+            Store("i64", value, payload);
+            Store("i64", kind.ToString(System.Globalization.CultureInfo.InvariantCulture), tag);
         }
 
-        var result = Inst($"call i8* @arc_str_composite(i8* {pattern}, i64* {slots}, i64 {count})");
+        var result = Call("arc_str_composite", [new("ptr", pattern), new("ptr", slots), new("i64", $"{count}")]);
         EmitPendingCheck();
         return result;
     }
@@ -2469,7 +2267,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         if (m.ReturnType.Kind == TypeKind.Struct && !m.ReturnsManagedReference)
         {
             structResult = NewStructTemp(m.ReturnType);
-            argVals = [..argVals, $"{m.ReturnType.LlvmType}* {structResult}"];
+            argVals = [..argVals, new("ptr", structResult)];
         }
 
         string result;
@@ -2484,56 +2282,54 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 // node keeps both alive for the whole call, so neither is retained.
                 var delegateType = c.Receiver!.Type;
                 var targetSlot = FieldAddr(recv!, delegateType, delegateType.DelegateTarget!);
-                receiverArgument = Inst($"load i8*, i8** {targetSlot}");
+                receiverArgument = Load("ptr", targetSlot);
                 var functionSlot = FieldAddr(recv!, delegateType, delegateType.DelegateFunction!);
-                var function = Inst($"load i64, i64* {functionSlot}");
-                fn = Inst($"inttoptr i64 {function} to {FnPtrType(m)}");
+                var function = Load("i64", functionSlot);
+                fn = Cast(LLVMOpcode.LLVMIntToPtr, "i64", function, "ptr");
             }
             else
             {
-                var tip = Inst($"getelementptr i8, i8* {recv}, i64 16");
-                var tipp = Inst($"bitcast i8* {tip} to %TypeInfo**");
-                var ti = Inst($"load %TypeInfo*, %TypeInfo** {tipp}");
+                var tip = Gep("i8", recv!, [new("i64", "16")]);
+                var tipp = tip;
+                var ti = Load("ptr", tipp);
                 var tableField = c.Interface ? 5 : 3;
                 var slot = c.Interface ? c.Selector : m.VtableSlot;
-                var tabp = Inst($"getelementptr %TypeInfo, %TypeInfo* {ti}, i32 0, i32 {tableField}");
-                var tab = Inst($"load i8**, i8*** {tabp}");
-                var fpp = Inst($"getelementptr i8*, i8** {tab}, i64 {slot}");
-                var fp = Inst($"load i8*, i8** {fpp}");
-                fn = Inst($"bitcast i8* {fp} to {FnPtrType(m)}");
+                var tabp = Gep("%TypeInfo", ti, [new("i32", "0"), new("i32", $"{tableField}")]);
+                var tab = Load("ptr", tabp);
+                var fpp = Gep("ptr", tab, [new("i64", slot)]);
+                var fp = Load("ptr", fpp);
+                fn = fp;
             }
 
-            var callArgs = string.Join(", ", new[] { $"i8* {receiverArgument}" }.Concat(argVals));
+            Argument[] callArgs = [new("ptr", receiverArgument!), ..argVals];
             if (isVoid)
             {
-                Do($"call void {fn}({callArgs})");
+                IndirectCall("void", fn, callArgs);
                 result = "";
             }
             else
             {
-                result = Inst($"call {ret} {fn}({callArgs})");
+                result = IndirectCall(ret, fn, callArgs);
             }
         }
         else
         {
-            var parts = new List<string>();
+            var parts = new List<Argument>();
             if (!m.IsStatic)
             {
-                parts.Add(m.Owner.Kind == TypeKind.Struct
-                    ? $"{m.Owner.LlvmType}* {recv}"
-                    : $"i8* {recv}");
+                parts.Add(new("ptr", recv!));
             }
 
             parts.AddRange(argVals);
-            var args = string.Join(", ", parts);
+            var args = parts.ToArray();
             if (isVoid)
             {
-                Do($"call void @{m.MangledName}({args})");
+                Call(m.MangledName, args);
                 result = "";
             }
             else
             {
-                result = Inst($"call {ret} @{m.MangledName}({args})");
+                result = Call(m.MangledName, args);
             }
         }
 
@@ -2544,7 +2340,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         {
             if (c.Type.IsReferenceType)
             {
-                Do($"call void @arc_retain(i8* {lastValue})");
+                Call("arc_retain", [new("ptr", lastValue)]);
             }
 
             return lastValue;
@@ -2552,9 +2348,9 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
 
         if (m.ReturnsManagedReference)
         {
-            var rawAddress = Inst($"extractvalue %ManagedRef {result}, 0");
-            var owner = Inst($"extractvalue %ManagedRef {result}, 1");
-            var address = Inst($"bitcast i8* {rawAddress} to {m.ReturnType.LlvmType}*");
+            var rawAddress = Extract("%ManagedRef", result, 0);
+            var owner = Extract("%ManagedRef", result, 1);
+            var address = rawAddress;
             if (addressOwners != null)
             {
                 addressOwners.Add(owner);
@@ -2568,12 +2364,12 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         return structResult ?? result;
     }
 
-    private (string[] Values, string LastValue, List<(TypeSymbol Type, string Addr)> Copies)
+    private (Argument[] Values, string LastValue, List<(TypeSymbol Type, string Addr)> Copies)
         EmitArguments(List<BoundExpr> args, List<ParamSymbol> parameters, List<string> pins, bool returnsAssignedValue = false)
     {
         var lastValue = "";
         var copies = new List<(TypeSymbol Type, string Addr)>();
-        var argVals = new string[args.Count];
+        var argVals = new Argument[args.Count][];
         for (var i = 0; i < args.Count; i++)
         {
             var a = args[i];
@@ -2590,7 +2386,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 var pinMark = pins.Count;
                 var addr = bra.Kind == RefKind.In ? EmitInAddress(bra.Lvalue, pins) : EmitManagedAddress(bra.Lvalue, pins);
                 var owner = pins.Count == pinMark ? "null" : pins[^1];
-                argVals[ordinal] = $"{p.Type.LlvmType}* {addr}, i8* {owner}";
+                argVals[ordinal] = [new("ptr", addr), new("ptr", owner)];
             }
             else if (p?.Type.Kind == TypeKind.Struct)
             {
@@ -2598,7 +2394,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 var copy = NewStructTemp(p.Type);
                 CopyStruct(p.Type, copy, source);
                 copies.Add((p.Type, copy));
-                argVals[ordinal] = $"{p.Type.LlvmType}* {copy}";
+                argVals[ordinal] = [new("ptr", copy)];
                 if (returnsAssignedValue && ordinal == args.Count - 1)
                 {
                     lastValue = NewStructTemp(p.Type);
@@ -2610,7 +2406,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 var v = EmitR(a);
                 TrackReferenceTemp(a, v);
 
-                argVals[ordinal] = $"{a.Type.LlvmType} {v}";
+                argVals[ordinal] = [new(a.Type.LlvmType, v)];
                 if (ordinal == args.Count - 1)
                 {
                     lastValue = v;
@@ -2618,15 +2414,15 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             }
         }
 
-        return (argVals, lastValue, copies);
+        return (argVals.SelectMany(args => args).ToArray(), lastValue, copies);
     }
 
     private string NewStructTemp(TypeSymbol type)
     {
         var address = T();
         var ty = type.LlvmType;
-        _entry.Add($"  {address} = alloca {ty}");
-        Do($"store {ty} zeroinitializer, {ty}* {address}");
+        Name(address, EntryAlloca(ty));
+        Store(ty, "zeroinitializer", address);
         _stmtStructTemps.Add((type, address));
         return address;
     }
@@ -2634,7 +2430,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     private void CopyStruct(TypeSymbol type, string destination, string source)
     {
         var ty = type.LlvmType;
-        Do($"call void @{type.Name}__copy({ty}* {destination}, {ty}* {source})");
+        Call($"{type.Name}__copy", [new("ptr", destination), new("ptr", source)]);
     }
 
     private void ReleaseArgumentCopies(List<(TypeSymbol Type, string Addr)> copies)
@@ -2642,7 +2438,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         for (var i = copies.Count - 1; i >= 0; i--)
         {
             var (type, address) = copies[i];
-            Do($"call void @{type.Name}__drop({type.LlvmType}* {address})");
+            Call($"{type.Name}__drop", [new("ptr", address)]);
             _stmtStructTemps.Remove(copies[i]);
         }
     }
@@ -2664,8 +2460,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         TrackReferenceTemp(value, result);
         var address = T();
         var type = value.Type.LlvmType;
-        _entry.Add($"  {address} = alloca {type}");
-        Do($"store {type} {result}, {type}* {address}");
+        Name(address, EntryAlloca(type));
+        Store(type, result, address);
         return address;
     }
 
@@ -2697,22 +2493,22 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
 
         var pins = BeginPins();
         var (argVals, _, copies) = n.Ctor == null
-            ? (Array.Empty<string>(), "", new List<(TypeSymbol Type, string Addr)>())
+            ? (Array.Empty<Argument>(), "", new List<(TypeSymbol Type, string Addr)>())
             : EmitArguments(n.Arguments, n.Ctor.Parameters, pins);
         if (n.Type.HasExplicitStaticConstructor)
         {
             EmitTypeInitialiserCall(n.Type);
         }
 
-        var obj = Inst($"call i8* @arc_alloc(%TypeInfo* @{n.Type.Name}__ti, i8* {SiteOperand(n.Site)})");
+        var obj = Call("arc_alloc", [new("ptr", $"@{n.Type.Name}__ti"), new("ptr", SiteOperand(n.Site))]);
         if (n.Ctor != null)
         {
             // While its constructor runs, the new object belongs to the
             // statement and is released if the constructor throws.
             var objIndex = _stmtTemps.Count;
             _stmtTemps.Add(obj);
-            var args = string.Join(", ", new[] { $"i8* {obj}" }.Concat(argVals));
-            Do($"call void @{n.Ctor.MangledName}({args})");
+            Argument[] args = [new("ptr", obj), ..argVals];
+            Call(n.Ctor.MangledName, args);
             EmitPendingCheck();
             ReleaseArgumentCopies(copies);
             _stmtTemps.RemoveAt(objIndex);
@@ -2734,8 +2530,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         {
             var pins = BeginPins();
             var (argVals, _, copies) = EmitArguments(n.Arguments, n.Ctor.Parameters, pins);
-            var args = string.Join(", ", new[] { $"{ty}* {temp}" }.Concat(argVals));
-            Do($"call void @{n.Ctor.MangledName}({args})");
+            Argument[] args = [new("ptr", temp), ..argVals];
+            Call(n.Ctor.MangledName, args);
             EmitPendingCheck();
             ReleaseArgumentCopies(copies);
             EndPins(pins);
@@ -2748,13 +2544,14 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     {
         if (_program.Reflection != null)
         {
-            return $"bitcast (%ArcReflection* {ReflectionArrayDescriptor(element)} to i8*)";
+            return ReflectionArrayDescriptor(element);
         }
 
         if (!_arrayElementIdentities.TryGetValue(element, out var identity))
         {
             identity = $"@arc.array.element.{_arrayElementIdentities.Count}";
             _arrayElementIdentities.Add(element, identity);
+            DefineGlobal(identity, Type("i8"), Value("i8", "0"), isPrivate: true);
         }
 
         return identity;
@@ -2765,20 +2562,20 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var s64 = EmitArrayIndex(a.Size);
         var elementKind = a.ElementType.IsReferenceType ? 1 : a.ElementType.Kind == TypeKind.Struct ? 2 : 0;
         var elemTi = a.ElementType.Name != "object" && a.ElementType.Kind is TypeKind.Class or TypeKind.Struct
-            ? $"%TypeInfo* @{a.ElementType.Name}__ti"
-            : "%TypeInfo* null";
+            ? $"@{a.ElementType.Name}__ti"
+            : "null";
         var identity = ArrayElementIdentity(a.ElementType);
         string array;
         if (a.IsStackAllocated)
         {
-            var size = Inst($"call i64 @arc_stack_array_size(i64 {s64}, i64 {Math.Max(8, a.ElementType.SlotSize)})");
+            var size = Call("arc_stack_array_size", [new("i64", s64), new("i64", $"{Math.Max(8, a.ElementType.SlotSize)}")]);
             EmitPendingCheck();
-            array = Inst($"alloca i8, i64 {size}, align 8");
-            Do($"call void @arc_stack_array_init(i8* {array}, i64 {size}, i64 {s64}, i8* {identity})");
+            array = Alloca("i8", size, 8);
+            Call("arc_stack_array_init", [new("ptr", array), new("i64", size), new("i64", s64), new("ptr", identity)]);
         }
         else
         {
-            array = Inst($"call i8* @arc_array_new(i64 {s64}, i32 {elementKind}, {elemTi}, i8* {identity}, i8* {SiteOperand(a.Site)})");
+            array = Call("arc_array_new", [new("i64", s64), new("i32", $"{elementKind}"), new("ptr", elemTi), new("ptr", identity), new("ptr", SiteOperand(a.Site))]);
             EmitPendingCheck();
         }
         if (a.Initializers.Count == 0)
@@ -2795,7 +2592,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 a.ElementType, checkBounds: false);
             if (a.ElementType.IsReferenceType)
             {
-                Do($"call void @arc_assign_take(i8** {address}, i8* {element})");
+                Call("arc_assign_take", [new("ptr", address), new("ptr", element)]);
             }
             else if (a.ElementType.Kind == TypeKind.Struct)
             {
@@ -2804,7 +2601,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             else
             {
                 var type = a.ElementType.LlvmType;
-                Do($"store {type} {element}, {type}* {address}");
+                Store(type, element, address);
             }
         }
 
@@ -2818,25 +2615,25 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         TrackReferenceTemp(slice.Receiver, array);
         var start = EmitR(slice.Start);
         var length = EmitR(slice.Length);
-        var wideLength = Inst($"sext i32 {length} to i64");
-        var result = Inst($"call i8* @arc_array_slice_new(i8* {array}, i64 {wideLength}, i8* {SiteOperand(slice.Site)})");
+        var wideLength = Cast(LLVMOpcode.LLVMSExt, "i32", length, "i64");
+        var result = Call("arc_array_slice_new", [new("ptr", array), new("i64", wideLength), new("ptr", SiteOperand(slice.Site))]);
 
         var slot = T();
-        _entry.Add($"  {slot} = alloca i32");
-        Do($"store i32 0, i32* {slot}");
+        Name(slot, EntryAlloca("i32"));
+        Store("i32", "0", slot);
         var condition = L("slice.cond");
         var body = L("slice.body");
         var end = L("slice.end");
-        Term($"br label %{condition}");
-        Lbl(condition);
-        var index = Inst($"load i32, i32* {slot}");
-        var more = Inst($"icmp slt i32 {index}, {length}");
-        Term($"br i1 {more}, label %{body}, label %{end}");
-        Lbl(body);
-        var sourceIndex = Inst($"add i32 {start}, {index}");
+        Jump(condition);
+        Label(condition);
+        var index = Load("i32", slot);
+        var more = Compare(LLVMIntPredicate.LLVMIntSLT, "i32", index, length);
+        Branch(more, body, end);
+        Label(body);
+        var sourceIndex = Binary(LLVMOpcode.LLVMAdd, "i32", start, index);
         var element = slice.ElementType;
-        var source = ElemAddr(array, Inst($"sext i32 {sourceIndex} to i64"), element, checkBounds: false);
-        var destination = ElemAddr(result, Inst($"sext i32 {index} to i64"), element, checkBounds: false);
+        var source = ElemAddr(array, Cast(LLVMOpcode.LLVMSExt, "i32", sourceIndex, "i64"), element, checkBounds: false);
+        var destination = ElemAddr(result, Cast(LLVMOpcode.LLVMSExt, "i32", index, "i64"), element, checkBounds: false);
         if (element.Kind == TypeKind.Struct)
         {
             CopyStruct(element, destination, source);
@@ -2844,21 +2641,21 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         else
         {
             var type = element.LlvmType;
-            var value = Inst($"load {type}, {type}* {source}");
+            var value = Load(type, source);
             if (element.IsReferenceType)
             {
-                Do($"call void @arc_store_strong(i8** {destination}, i8* {value})");
+                Call("arc_store_strong", [new("ptr", destination), new("ptr", value)]);
             }
             else
             {
-                Do($"store {type} {value}, {type}* {destination}");
+                Store(type, value, destination);
             }
         }
 
-        var next = Inst($"add i32 {index}, 1");
-        Do($"store i32 {next}, i32* {slot}");
-        Term($"br label %{condition}");
-        Lbl(end);
+        var next = Binary(LLVMOpcode.LLVMAdd, "i32", index, "1");
+        Store("i32", next, slot);
+        Jump(condition);
+        Label(end);
         return result;
     }
 
@@ -2870,21 +2667,21 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             return value;
         }
 
-        return Inst($"{(index.Type.IsUnsignedInteger ? "zext" : "sext")} {index.Type.LlvmType} {value} to i64");
+        return Cast(index.Type.IsUnsignedInteger ? LLVMOpcode.LLVMZExt : LLVMOpcode.LLVMSExt, index.Type.LlvmType, value, "i64");
     }
 
     private string ElemAddr(string arr, string i64, TypeSymbol elem, bool checkBounds = true, bool forceBounds = false)
     {
         if (forceBounds || (checkBounds && _boundsChecks))
         {
-            Do($"call void @arc_bounds_check(i8* {arr}, i64 {i64})");
+            Call("arc_bounds_check", [new("ptr", arr), new("i64", i64)]);
             EmitPendingCheck();
         }
 
-        var mul = Inst($"mul i64 {i64}, {Math.Max(8, elem.SlotSize)}");
-        var off = Inst($"add i64 {mul}, 48");
-        var p = Inst($"getelementptr i8, i8* {arr}, i64 {off}");
-        return Inst($"bitcast i8* {p} to {elem.LlvmType}*");
+        var mul = Binary(LLVMOpcode.LLVMMul, "i64", i64, $"{Math.Max(8, elem.SlotSize)}");
+        var off = Binary(LLVMOpcode.LLVMAdd, "i64", mul, "48");
+        var p = Gep("i8", arr, [new("i64", off)]);
+        return p;
     }
 
     private string EmitIndexRead(BoundIndex ix)
@@ -2898,10 +2695,10 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             return addr;
         }
 
-        var v = Inst($"load {ix.Type.LlvmType}, {ix.Type.LlvmType}* {addr}");
+        var v = Load(ix.Type.LlvmType, addr);
         if (ix.Type.IsReferenceType)
         {
-            Do($"call void @arc_retain(i8* {v})");
+            Call("arc_retain", [new("ptr", v)]);
         }
 
         return v;
@@ -2912,15 +2709,15 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         switch (b.Kind)
         {
             case BinKind.BoolArith: return EmitIntegerArithmetic(b, 1);
-            case BinKind.BoolCmp: return Inst($"icmp {CmpOp(b.Op, false)} i1 {EmitR(b.Left)}, {EmitR(b.Right)}");
+            case BinKind.BoolCmp: return Compare(CmpOp(b.Op, false), "i1", EmitR(b.Left), EmitR(b.Right));
             case BinKind.IntArith: return EmitIntegerArithmetic(b, int.Parse(b.Left.Type.LlvmType.AsSpan(1)));
             case BinKind.LongArith: return EmitIntegerArithmetic(b, 64);
-            case BinKind.FloatArith: return Inst($"{FloatArithOp(b.Op)} float {EmitR(b.Left)}, {EmitR(b.Right)}");
-            case BinKind.DoubleArith: return Inst($"{FloatArithOp(b.Op)} double {EmitR(b.Left)}, {EmitR(b.Right)}");
-            case BinKind.IntCmp: return Inst($"icmp {CmpOp(b.Op, b.IsUnsigned)} {b.Left.Type.LlvmType} {EmitR(b.Left)}, {EmitR(b.Right)}");
-            case BinKind.LongCmp: return Inst($"icmp {CmpOp(b.Op, b.IsUnsigned)} i64 {EmitR(b.Left)}, {EmitR(b.Right)}");
-            case BinKind.FloatCmp: return Inst($"fcmp {FloatCmpOp(b.Op)} float {EmitR(b.Left)}, {EmitR(b.Right)}");
-            case BinKind.DoubleCmp: return Inst($"fcmp {FloatCmpOp(b.Op)} double {EmitR(b.Left)}, {EmitR(b.Right)}");
+            case BinKind.FloatArith: return Binary(FloatArithOp(b.Op), "float", EmitR(b.Left), EmitR(b.Right));
+            case BinKind.DoubleArith: return Binary(FloatArithOp(b.Op), "double", EmitR(b.Left), EmitR(b.Right));
+            case BinKind.IntCmp: return Compare(CmpOp(b.Op, b.IsUnsigned), b.Left.Type.LlvmType, EmitR(b.Left), EmitR(b.Right));
+            case BinKind.LongCmp: return Compare(CmpOp(b.Op, b.IsUnsigned), "i64", EmitR(b.Left), EmitR(b.Right));
+            case BinKind.FloatCmp: return FloatCompare(FloatCmpOp(b.Op), "float", EmitR(b.Left), EmitR(b.Right));
+            case BinKind.DoubleCmp: return FloatCompare(FloatCmpOp(b.Op), "double", EmitR(b.Left), EmitR(b.Right));
             case BinKind.StrEq:
             case BinKind.RefEq:
             {
@@ -2932,11 +2729,11 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
 
                 if (b.Kind == BinKind.StrEq)
                 {
-                    var equal = Inst($"call i32 @arc_str_equal(i8* {l}, i8* {r})");
-                    return Inst($"icmp {(b.Op == OperatorKind.EqualsEquals ? "ne" : "eq")} i32 {equal}, 0");
+                    var equal = Call("arc_str_equal", [new("ptr", l), new("ptr", r)]);
+                    return Compare(b.Op == OperatorKind.EqualsEquals ? LLVMIntPredicate.LLVMIntNE : LLVMIntPredicate.LLVMIntEQ, "i32", equal, "0");
                 }
 
-                return Inst($"icmp {(b.Op == OperatorKind.EqualsEquals ? "eq" : "ne")} i8* {l}, {r}");
+                return Compare(b.Op == OperatorKind.EqualsEquals ? LLVMIntPredicate.LLVMIntEQ : LLVMIntPredicate.LLVMIntNE, "ptr", l, r);
             }
             case BinKind.DelegateCombine:
             case BinKind.DelegateRemove:
@@ -2948,12 +2745,12 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 TrackReferenceTemp(b.Right, r);
                 if (b.Kind == BinKind.DelegateEq)
                 {
-                    var equal = Inst($"call i32 @arc_delegate_equal(i8* {l}, i8* {r})");
-                    return Inst($"icmp {(b.Op == OperatorKind.EqualsEquals ? "ne" : "eq")} i32 {equal}, 0");
+                    var equal = Call("arc_delegate_equal", [new("ptr", l), new("ptr", r)]);
+                    return Compare(b.Op == OperatorKind.EqualsEquals ? LLVMIntPredicate.LLVMIntNE : LLVMIntPredicate.LLVMIntEQ, "i32", equal, "0");
                 }
 
                 var name = b.Kind == BinKind.DelegateCombine ? "arc_delegate_combine" : "arc_delegate_remove";
-                return Inst($"call i8* @{name}(i8* {l}, i8* {r})");
+                return Call(name, [new("ptr", l), new("ptr", r)]);
             }
             case BinKind.BoolLogic: return EmitLogic(b);
             case BinKind.StrConcat: return EmitConcat(b);
@@ -2972,22 +2769,22 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         {
             var narrowType = $"i{bits}";
             var wideType = $"i{bits * 2}";
-            var extend = unsigned ? "zext" : "sext";
-            var wideLeft = Inst($"{extend} {narrowType} {left} to {wideType}");
-            var wideRight = Inst($"{extend} {narrowType} {right} to {wideType}");
-            var wideResult = Inst($"{ArithOp(op, unsigned)} {wideType} {wideLeft}, {wideRight}");
-            var result = Inst($"trunc {wideType} {wideResult} to {narrowType}");
-            var restored = Inst($"{extend} {narrowType} {result} to {wideType}");
-            EmitOverflowCheck(Inst($"icmp ne {wideType} {wideResult}, {restored}"));
+            var extend = unsigned ? LLVMOpcode.LLVMZExt : LLVMOpcode.LLVMSExt;
+            var wideLeft = Cast(extend, narrowType, left, wideType);
+            var wideRight = Cast(extend, narrowType, right, wideType);
+            var wideResult = Binary(ArithOp(op, unsigned), wideType, wideLeft, wideRight);
+            var result = Cast(LLVMOpcode.LLVMTrunc, wideType, wideResult, narrowType);
+            var restored = Cast(extend, narrowType, result, wideType);
+            EmitOverflowCheck(Compare(LLVMIntPredicate.LLVMIntNE, wideType, wideResult, restored));
             return result;
         }
 
         if (op is OperatorKind.LeftShift or OperatorKind.RightShift or OperatorKind.UnsignedRightShift)
         {
-            right = Inst($"and i32 {right}, {bits - 1}");
+            right = Binary(LLVMOpcode.LLVMAnd, "i32", right, $"{bits - 1}");
             if (bits == 64)
             {
-                right = Inst($"zext i32 {right} to i64");
+                right = Cast(LLVMOpcode.LLVMZExt, "i32", right, "i64");
             }
         }
 
@@ -2995,19 +2792,19 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         {
             // Hardware division traps on zero and on the minimum value divided
             // by -1. The runtime turns both into exceptions.
-            var widen = unsigned ? "zext" : "sext";
-            var wideLeft = bits == 64 ? left : Inst($"{widen} i32 {left} to i64");
-            var wideRight = bits == 64 ? right : Inst($"{widen} i32 {right} to i64");
-            Do($"call void @arc_div_check(i64 {wideLeft}, i64 {wideRight}, i32 {(unsigned ? 0 : bits)})");
+            var widen = unsigned ? LLVMOpcode.LLVMZExt : LLVMOpcode.LLVMSExt;
+            var wideLeft = bits == 64 ? left : Cast(widen, "i32", left, "i64");
+            var wideRight = bits == 64 ? right : Cast(widen, "i32", right, "i64");
+            Call("arc_div_check", [new("i64", wideLeft), new("i64", wideRight), new("i32", $"{(unsigned ? 0 : bits)}")]);
             EmitPendingCheck();
         }
 
-        return Inst($"{ArithOp(op, unsigned)} i{bits} {left}, {right}");
+        return Binary(ArithOp(op, unsigned), $"i{bits}", left, right);
     }
 
     private void EmitOverflowCheck(string overflowed)
     {
-        Do($"call void @arc_overflow_check(i32 {ZeroExtendBool(overflowed)})");
+        Call("arc_overflow_check", [new("i32", ZeroExtendBool(overflowed))]);
         EmitPendingCheck();
     }
 
@@ -3015,91 +2812,91 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     private static bool IsSafeDivisor(string operand) =>
         long.TryParse(operand, out var value) && value is not (0 or -1);
 
-    private static string ArithOp(OperatorKind op, bool unsigned) => op switch
+    private static LLVMOpcode ArithOp(OperatorKind op, bool unsigned) => op switch
     {
-        OperatorKind.Plus => "add",
-        OperatorKind.Minus => "sub",
-        OperatorKind.Star => "mul",
-        OperatorKind.Slash => unsigned ? "udiv" : "sdiv",
-        OperatorKind.Percent => unsigned ? "urem" : "srem",
-        OperatorKind.Amp => "and",
-        OperatorKind.Pipe => "or",
-        OperatorKind.Caret => "xor",
-        OperatorKind.LeftShift => "shl",
-        OperatorKind.RightShift => unsigned ? "lshr" : "ashr",
-        OperatorKind.UnsignedRightShift => "lshr",
-        _ => "add"
+        OperatorKind.Plus => LLVMOpcode.LLVMAdd,
+        OperatorKind.Minus => LLVMOpcode.LLVMSub,
+        OperatorKind.Star => LLVMOpcode.LLVMMul,
+        OperatorKind.Slash => unsigned ? LLVMOpcode.LLVMUDiv : LLVMOpcode.LLVMSDiv,
+        OperatorKind.Percent => unsigned ? LLVMOpcode.LLVMURem : LLVMOpcode.LLVMSRem,
+        OperatorKind.Amp => LLVMOpcode.LLVMAnd,
+        OperatorKind.Pipe => LLVMOpcode.LLVMOr,
+        OperatorKind.Caret => LLVMOpcode.LLVMXor,
+        OperatorKind.LeftShift => LLVMOpcode.LLVMShl,
+        OperatorKind.RightShift => unsigned ? LLVMOpcode.LLVMLShr : LLVMOpcode.LLVMAShr,
+        OperatorKind.UnsignedRightShift => LLVMOpcode.LLVMLShr,
+        _ => LLVMOpcode.LLVMAdd
     };
 
-    private static string FloatArithOp(OperatorKind op) => op switch
+    private static LLVMOpcode FloatArithOp(OperatorKind op) => op switch
     {
-        OperatorKind.Plus => "fadd",
-        OperatorKind.Minus => "fsub",
-        OperatorKind.Star => "fmul",
-        OperatorKind.Slash => "fdiv",
-        OperatorKind.Percent => "frem",
-        _ => "fadd"
+        OperatorKind.Plus => LLVMOpcode.LLVMFAdd,
+        OperatorKind.Minus => LLVMOpcode.LLVMFSub,
+        OperatorKind.Star => LLVMOpcode.LLVMFMul,
+        OperatorKind.Slash => LLVMOpcode.LLVMFDiv,
+        OperatorKind.Percent => LLVMOpcode.LLVMFRem,
+        _ => LLVMOpcode.LLVMFAdd
     };
 
-    private static string CmpOp(OperatorKind op, bool unsigned) => op switch
+    private static LLVMIntPredicate CmpOp(OperatorKind op, bool unsigned) => op switch
     {
-        OperatorKind.EqualsEquals => "eq",
-        OperatorKind.BangEquals => "ne",
-        OperatorKind.Less => unsigned ? "ult" : "slt",
-        OperatorKind.LessEquals => unsigned ? "ule" : "sle",
-        OperatorKind.Greater => unsigned ? "ugt" : "sgt",
-        OperatorKind.GreaterEquals => unsigned ? "uge" : "sge",
-        _ => "eq"
+        OperatorKind.EqualsEquals => LLVMIntPredicate.LLVMIntEQ,
+        OperatorKind.BangEquals => LLVMIntPredicate.LLVMIntNE,
+        OperatorKind.Less => unsigned ? LLVMIntPredicate.LLVMIntULT : LLVMIntPredicate.LLVMIntSLT,
+        OperatorKind.LessEquals => unsigned ? LLVMIntPredicate.LLVMIntULE : LLVMIntPredicate.LLVMIntSLE,
+        OperatorKind.Greater => unsigned ? LLVMIntPredicate.LLVMIntUGT : LLVMIntPredicate.LLVMIntSGT,
+        OperatorKind.GreaterEquals => unsigned ? LLVMIntPredicate.LLVMIntUGE : LLVMIntPredicate.LLVMIntSGE,
+        _ => LLVMIntPredicate.LLVMIntEQ
     };
 
-    private static string FloatCmpOp(OperatorKind op) => op switch
+    private static LLVMRealPredicate FloatCmpOp(OperatorKind op) => op switch
     {
-        OperatorKind.EqualsEquals => "oeq",
-        OperatorKind.BangEquals => "une",
-        OperatorKind.Less => "olt",
-        OperatorKind.LessEquals => "ole",
-        OperatorKind.Greater => "ogt",
-        OperatorKind.GreaterEquals => "oge",
-        _ => "oeq"
+        OperatorKind.EqualsEquals => LLVMRealPredicate.LLVMRealOEQ,
+        OperatorKind.BangEquals => LLVMRealPredicate.LLVMRealUNE,
+        OperatorKind.Less => LLVMRealPredicate.LLVMRealOLT,
+        OperatorKind.LessEquals => LLVMRealPredicate.LLVMRealOLE,
+        OperatorKind.Greater => LLVMRealPredicate.LLVMRealOGT,
+        OperatorKind.GreaterEquals => LLVMRealPredicate.LLVMRealOGE,
+        _ => LLVMRealPredicate.LLVMRealOEQ
     };
 
     private string EmitLogic(BoundBinary b)
     {
-        var slot = Inst("alloca i1");
+        var slot = Alloca("i1");
         var l = EmitR(b.Left);
-        Do($"store i1 {l}, i1* {slot}");
+        Store("i1", l, slot);
         var lhsBlock = _block;
         string rhsL = L("logic.rhs"), endL = L("logic.end");
         if (b.Op == OperatorKind.AmpAmp)
         {
-            Term($"br i1 {l}, label %{rhsL}, label %{endL}");
+            Branch(l, $"{rhsL}", $"{endL}");
         }
         else
         {
-            Term($"br i1 {l}, label %{endL}, label %{rhsL}");
+            Branch(l, $"{endL}", $"{rhsL}");
         }
 
-        Lbl(rhsL);
+        Label(rhsL);
         var mark = _stmtTemps.Count;
         var structMark = _stmtStructTemps.Count;
         var r = EmitR(b.Right);
-        Do($"store i1 {r}, i1* {slot}");
+        Store("i1", r, slot);
         var rhsBlock = _block;
-        Term($"br label %{endL}");
-        Lbl(endL);
+        Jump(endL);
+        Label(endL);
         // A skipped operand contributes no owned temporary to the statement.
         for (var i = mark; i < _stmtTemps.Count; i++)
         {
-            _stmtTemps[i] = Inst($"phi i8* [ null, %{lhsBlock} ], [ {_stmtTemps[i]}, %{rhsBlock} ]");
+            _stmtTemps[i] = Phi("ptr", [("null", lhsBlock), (_stmtTemps[i], rhsBlock)]);
         }
 
         for (var i = structMark; i < _stmtStructTemps.Count; i++)
         {
             var (type, addr) = _stmtStructTemps[i];
-            _stmtStructTemps[i] = (type, Inst($"phi {type.LlvmType}* [ null, %{lhsBlock} ], [ {addr}, %{rhsBlock} ]"));
+            _stmtStructTemps[i] = (type, Phi("ptr", [("null", lhsBlock), (addr, rhsBlock)]));
         }
 
-        return Inst($"load i1, i1* {slot}");
+        return Load("i1", slot);
     }
 
     private string EmitConcat(BoundBinary b)
@@ -3110,7 +2907,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         _stmtTemps.Add(l);
         var r = EmitStringOperand(b.Right);
         _stmtTemps.Add(r);
-        return Inst($"call i8* @arc_str_concat(i8* {l}, i8* {r})");
+        return Call("arc_str_concat", [new("ptr", l), new("ptr", r)]);
     }
 
     private string EmitStringOperand(BoundExpr e)
@@ -3123,40 +2920,40 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var v = EmitR(e);
         if (e.Type.LlvmType == "i1")
         {
-            return Inst($"call i8* @arc_str_from_bool(i32 {ZeroExtendBool(v)})");
+            return Call("arc_str_from_bool", [new("i32", ZeroExtendBool(v))]);
         }
 
         if (e.Type.Name == "char")
         {
-            return Inst($"call i8* @arc_str_from_char(i32 {v})");
+            return Call("arc_str_from_char", [new("i32", v)]);
         }
 
         if (e.Type.LlvmType == "i64")
         {
             var convert = e.Type.IsUnsignedInteger ? "arc_str_from_uint" : "arc_str_from_int";
-            return Inst($"call i8* @{convert}(i64 {v})");
+            return Call(convert, [new("i64", v)]);
         }
 
         if (e.Type.LlvmType == "i32")
         {
-            var x = Inst($"{(e.Type.IsUnsignedInteger ? "zext" : "sext")} i32 {v} to i64");
-            return Inst($"call i8* @arc_str_from_int(i64 {x})");
+            var x = Cast(e.Type.IsUnsignedInteger ? LLVMOpcode.LLVMZExt : LLVMOpcode.LLVMSExt, "i32", v, "i64");
+            return Call("arc_str_from_int", [new("i64", x)]);
         }
 
         if (e.Type.LlvmType is "i8" or "i16")
         {
-            var x = Inst($"{(e.Type.IsUnsignedInteger ? "zext" : "sext")} {e.Type.LlvmType} {v} to i64");
-            return Inst($"call i8* @arc_str_from_int(i64 {x})");
+            var x = Cast(e.Type.IsUnsignedInteger ? LLVMOpcode.LLVMZExt : LLVMOpcode.LLVMSExt, e.Type.LlvmType, v, "i64");
+            return Call("arc_str_from_int", [new("i64", x)]);
         }
 
         if (e.Type.LlvmType == "float")
         {
-            return Inst($"call i8* @arc_str_from_float(float {v})");
+            return Call("arc_str_from_float", [new("float", v)]);
         }
 
         if (e.Type.LlvmType == "double")
         {
-            return Inst($"call i8* @arc_str_from_double(double {v})");
+            return Call("arc_str_from_double", [new("double", v)]);
         }
 
         if (e.Type.IsReferenceType)
@@ -3164,7 +2961,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             return v;
         }
 
-        return Inst("call i8* @arc_str_from_int(i64 0)");
+        return Call("arc_str_from_int", [new("i64", "0")]);
     }
 
     private string EmitUnary(BoundUnary u)
@@ -3172,17 +2969,17 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var v = EmitR(u.Operand);
         if (u.Op == OperatorKind.Bang)
         {
-            return Inst($"xor i1 {v}, true");
+            return Binary(LLVMOpcode.LLVMXor, "i1", v, "true");
         }
 
         if (u.Op == OperatorKind.Tilde)
         {
-            return Inst($"xor {u.Type.LlvmType} {v}, -1");
+            return Binary(LLVMOpcode.LLVMXor, u.Type.LlvmType, v, "-1");
         }
 
         if (u.Type.LlvmType is "float" or "double")
         {
-            return Inst($"fneg {u.Type.LlvmType} {v}");
+            return FloatNegate(u.Type.LlvmType, v);
         }
 
         return EmitIntegerArithmetic(OperatorKind.Minus, u.Type.IsUnsignedInteger,
@@ -3234,13 +3031,13 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             {
                 var pending = _stmtTemps.Count;
                 _stmtTemps.Add(after);
-                Do($"call void @arc_array_store_check(i8* {array}, i64 {index}, i8* {after})");
+                Call("arc_array_store_check", [new("ptr", array), new("i64", index), new("ptr", after)]);
                 EmitPendingCheck();
                 UntrackInFlight(pending);
             }
 
-            Do($"call void @arc_assign_take(i8** {address}, i8* {after})");
-            Do($"call void @arc_retain(i8* {result})");
+            Call("arc_assign_take", [new("ptr", address), new("ptr", after)]);
+            Call("arc_retain", [new("ptr", result)]);
         }
         else if (type.Kind == TypeKind.Struct)
         {
@@ -3248,7 +3045,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         }
         else
         {
-            Do($"store {type.LlvmType} {after}, {type.LlvmType}* {address}");
+            Store(type.LlvmType, after, address);
         }
 
         EndPins(pins);
@@ -3263,9 +3060,9 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         _stmtTemps.Add(left);
         var right = EmitStringOperand(compound.Right);
         _stmtTemps.Add(right);
-        var result = Inst($"call i8* @arc_str_concat(i8* {left}, i8* {right})");
-        Do($"call void @arc_assign_take(i8** {address}, i8* {result})");
-        Do($"call void @arc_retain(i8* {result})");
+        var result = Call("arc_str_concat", [new("ptr", left), new("ptr", right)]);
+        Call("arc_assign_take", [new("ptr", address), new("ptr", result)]);
+        Call("arc_retain", [new("ptr", result)]);
         EndPins(pins);
         return result;
     }
@@ -3279,9 +3076,9 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var right = EmitR(compound.Right);
         TrackReferenceTemp(compound.Right, right);
         var name = compound.IsRemove ? "arc_delegate_remove" : "arc_delegate_combine";
-        var result = Inst($"call i8* @{name}(i8* {left}, i8* {right})");
-        Do($"call void @arc_assign_take(i8** {address}, i8* {result})");
-        Do($"call void @arc_retain(i8* {result})");
+        var result = Call(name, [new("ptr", left), new("ptr", right)]);
+        Call("arc_assign_take", [new("ptr", address), new("ptr", result)]);
+        Call("arc_retain", [new("ptr", result)]);
         EndPins(pins);
         return result;
     }
@@ -3292,7 +3089,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var address = EmitManagedAddress(compound.Target, pins);
         var storage = compound.Type;
         var operation = compound.OperationType;
-        var before = Inst($"load {storage.LlvmType}, {storage.LlvmType}* {address}");
+        var before = Load(storage.LlvmType, address);
         var left = EmitNumericConversion(before, storage, operation);
         var right = EmitR(compound.Right);
         if (compound.Op is not (OperatorKind.LeftShift or OperatorKind.RightShift or OperatorKind.UnsignedRightShift))
@@ -3300,12 +3097,12 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             right = EmitNumericConversion(right, compound.Right.Type, operation);
         }
         var combined = operation.IsFloat
-            ? Inst($"{FloatArithOp(compound.Op)} {operation.LlvmType} {left}, {right}")
+            ? Binary(FloatArithOp(compound.Op), operation.LlvmType, left, right)
             : EmitIntegerArithmetic(compound.Op, operation.IsUnsignedInteger,
                 int.Parse(operation.LlvmType.AsSpan(1)), left, right, compound.IsChecked);
         var after = EmitNumericConversion(combined, operation, storage, compound.IsChecked);
 
-        Do($"store {storage.LlvmType} {after}, {storage.LlvmType}* {address}");
+        Store(storage.LlvmType, after, address);
         EndPins(pins);
         return after;
     }
@@ -3315,23 +3112,23 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var pins = BeginPins();
         var address = EmitManagedAddress(increment.Target, pins);
         var type = increment.Type.LlvmType;
-        var before = Inst($"load {type}, {type}* {address}");
+        var before = Load(type, address);
         var op = increment.IsDecrement ? OperatorKind.Minus : OperatorKind.Plus;
         var after = type is "float" or "double"
-            ? Inst($"{FloatArithOp(op)} {type} {before}, 1.0")
+            ? Binary(FloatArithOp(op), type, before, "1.0")
             : EmitIntegerArithmetic(op, increment.Type.IsUnsignedInteger,
                 int.Parse(type.AsSpan(1)), before, "1", increment.IsChecked);
         if (increment.Type.Name == "char")
         {
             if (increment.IsChecked)
             {
-                EmitOverflowCheck(Inst($"icmp ugt i32 {after}, 65535"));
+                EmitOverflowCheck(Compare(LLVMIntPredicate.LLVMIntUGT, "i32", after, "65535"));
             }
 
-            after = Inst($"and i32 {after}, 65535");
+            after = Binary(LLVMOpcode.LLVMAnd, "i32", after, "65535");
         }
 
-        Do($"store {type} {after}, {type}* {address}");
+        Store(type, after, address);
         EndPins(pins);
         return increment.IsPostfix ? before : after;
     }
@@ -3343,8 +3140,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             var pins = BeginPins();
             var address = EmitManagedAddress(a.Value, pins, allowCovariant: local.Symbol.IsReadOnlyAlias);
             var owner = pins.Count == 0 ? "null" : pins[0];
-            Do($"store {a.Type.LlvmType}* {address}, {a.Type.LlvmType}** {_localSlot[local.Symbol.Id]}");
-            Do($"call void @arc_store_strong(i8** {_localSlot[localOwner.Id]}, i8* {owner})");
+            Store("ptr", address, _localSlot[local.Symbol.Id]);
+            Call("arc_store_strong", [new("ptr", _localSlot[localOwner.Id]), new("ptr", owner)]);
             EndPins(pins);
             return a.Type.Kind == TypeKind.Struct ? address : EmitLoadSlot(address, a.Type);
         }
@@ -3355,11 +3152,11 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             var pins = BeginPins();
             var address = EmitManagedAddress(a.Value, pins, allowCovariant: field.Field.IsReadOnlyManagedReference);
             var owner = pins.Count == 0 ? "null" : pins[0];
-            var rawAddress = Inst($"bitcast {a.Type.LlvmType}* {address} to i8*");
-            var addressSlot = Inst($"getelementptr %ManagedRef, %ManagedRef* {slot}, i32 0, i32 0");
-            var ownerSlot = Inst($"getelementptr %ManagedRef, %ManagedRef* {slot}, i32 0, i32 1");
-            Do($"store i8* {rawAddress}, i8** {addressSlot}");
-            Do($"call void @arc_store_strong(i8** {ownerSlot}, i8* {owner})");
+            var rawAddress = address;
+            var addressSlot = Gep("%ManagedRef", slot, [new("i32", "0"), new("i32", "0")]);
+            var ownerSlot = Gep("%ManagedRef", slot, [new("i32", "0"), new("i32", "1")]);
+            Store("ptr", rawAddress, addressSlot);
+            Call("arc_store_strong", [new("ptr", ownerSlot), new("ptr", owner)]);
             EndPins(pins);
             return a.Type.Kind == TypeKind.Struct ? address : EmitLoadSlot(address, a.Type);
         }
@@ -3376,12 +3173,12 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             }
             else if (a.Type.IsReferenceType)
             {
-                Do($"call void @arc_assign_take(i8** {slot}, i8* {valueToStore})");
-                Do($"call void @arc_retain(i8* {valueToStore})");
+                Call("arc_assign_take", [new("ptr", slot), new("ptr", valueToStore)]);
+                Call("arc_retain", [new("ptr", valueToStore)]);
             }
             else
             {
-                Do($"store {a.Type.LlvmType} {valueToStore}, {a.Type.LlvmType}* {slot}");
+                Store(a.Type.LlvmType, valueToStore, slot);
             }
 
             EndPins(pins);
@@ -3410,23 +3207,23 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 var address = AliasAddress(alias);
                 if (alias.Type.IsReferenceType)
                 {
-                    Do($"call void @arc_assign_take(i8** {address}, i8* {value})");
-                    Do($"call void @arc_retain(i8* {value})");
+                    Call("arc_assign_take", [new("ptr", address), new("ptr", value)]);
+                    Call("arc_retain", [new("ptr", value)]);
                 }
                 else
                 {
-                    Do($"store {alias.Type.LlvmType} {value}, {alias.Type.LlvmType}* {address}");
+                    Store(alias.Type.LlvmType, value, address);
                 }
                 return value;
             case BoundLocal lo:
                 if (lo.Type.IsReferenceType)
                 {
-                    Do($"call void @arc_assign_take(i8** {_localSlot[lo.Symbol.Id]}, i8* {value})");
-                    Do($"call void @arc_retain(i8* {value})");
+                    Call("arc_assign_take", [new("ptr", _localSlot[lo.Symbol.Id]), new("ptr", value)]);
+                    Call("arc_retain", [new("ptr", value)]);
                 }
                 else
                 {
-                    Do($"store {lo.Type.LlvmType} {value}, {lo.Type.LlvmType}* {_localSlot[lo.Symbol.Id]}");
+                    Store(lo.Type.LlvmType, value, _localSlot[lo.Symbol.Id]);
                 }
 
                 return value;
@@ -3435,7 +3232,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 string addr;
                 if (p.ByRef)
                 {
-                    addr = Inst($"load {p.Type.LlvmType}*, {p.Type.LlvmType}** %arg{p.Symbol.Index}");
+                    addr = Load("ptr", $"%arg{p.Symbol.Index}");
                 }
                 else
                 {
@@ -3444,13 +3241,13 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
 
                 if (p.Type.IsReferenceType)
                 {
-                    var pp = Inst($"bitcast {p.Type.LlvmType}* {addr} to i8**");
-                    Do($"call void @arc_assign_take(i8** {pp}, i8* {value})");
-                    Do($"call void @arc_retain(i8* {value})");
+                    var pp = addr;
+                    Call("arc_assign_take", [new("ptr", pp), new("ptr", value)]);
+                    Call("arc_retain", [new("ptr", value)]);
                 }
                 else
                 {
-                    Do($"store {p.Type.LlvmType} {value}, {p.Type.LlvmType}* {addr}");
+                    Store(p.Type.LlvmType, value, addr);
                 }
 
                 return value;
@@ -3464,18 +3261,18 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 var idx = EmitArrayIndex(ix.Index);
                 if (ix.Type.IsReferenceType)
                 {
-                    Do($"call void @arc_array_store_check(i8* {arr}, i64 {idx}, i8* {value})");
+                    Call("arc_array_store_check", [new("ptr", arr), new("i64", idx), new("ptr", value)]);
                     EmitPendingCheck();
                     var addr = ElemAddr(arr, idx, ix.Type, checkBounds: false);
-                    var pp = Inst($"bitcast {ix.Type.LlvmType}* {addr} to i8**");
+                    var pp = addr;
                     UntrackInFlight(inFlight);
-                    Do($"call void @arc_assign_take(i8** {pp}, i8* {value})");
-                    Do($"call void @arc_retain(i8* {value})");
+                    Call("arc_assign_take", [new("ptr", pp), new("ptr", value)]);
+                    Call("arc_retain", [new("ptr", value)]);
                 }
                 else
                 {
                     var addr = ElemAddr(arr, idx, ix.Type, forceBounds: ix.RequiresBoundsCheck);
-                    Do($"store {ix.Type.LlvmType} {value}, {ix.Type.LlvmType}* {addr}");
+                    Store(ix.Type.LlvmType, value, addr);
                 }
 
                 return value;
@@ -3497,13 +3294,13 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             BoundLocal { Symbol.ManagedOwner: not null } alias => AliasAddress(alias),
             BoundLocal lo => _localSlot[lo.Symbol.Id],
             BoundParam p => p.ByRef
-                ? Inst($"load {p.Type.LlvmType}*, {p.Type.LlvmType}** %arg{p.Symbol.Index}")
+                ? Load("ptr", $"%arg{p.Symbol.Index}")
                 : $"%a{p.Symbol.Index}",
             BoundFieldAccess fa => EmitStructFieldAddress(fa),
             BoundIndex index => EmitIndexRead(index),
             _ => "null"
         };
-        Do($"call void @{a.Type.Name}__copy({ty}* {dst}, {ty}* {src})");
+        Call($"{a.Type.Name}__copy", [new("ptr", dst), new("ptr", src)]);
         return src;
     }
 
@@ -3540,27 +3337,27 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
 
         if (fa.Field.Type.Kind == TypeKind.Struct)
         {
-            Do($"call void @{fa.Field.Type.Name}__copy({addr}, {value})");
+            Call($"{fa.Field.Type.Name}__copy", [new("ptr", addr), new("ptr", value)]);
             return value;
         }
 
         var ty = fa.Field.Type.LlvmType;
         if (fa.Field.IsWeak)
         {
-            var pp = Inst($"bitcast {ty}* {addr} to i8**");
-            Do($"call void @arc_store_weak(i8** {pp}, i8* {value})");
+            var pp = addr;
+            Call("arc_store_weak", [new("ptr", pp), new("ptr", value)]);
             return value;
         }
 
         if (fa.Field.Type.IsReferenceType)
         {
-            var pp = Inst($"bitcast {ty}* {addr} to i8**");
-            Do($"call void @arc_assign_take(i8** {pp}, i8* {value})");
-            Do($"call void @arc_retain(i8* {value})");
+            var pp = addr;
+            Call("arc_assign_take", [new("ptr", pp), new("ptr", value)]);
+            Call("arc_retain", [new("ptr", value)]);
             return value;
         }
 
-        Do($"store {ty} {value}, {ty}* {addr}");
+        Store(ty, value, addr);
         return value;
     }
 
@@ -3575,7 +3372,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             {
                 // The operand is an owned value that nothing tracks yet, so the
                 // unwind path has to release it.
-                Do($"call void @arc_cast_check(i8* {v}, %TypeInfo* @{to.Name}__ti)");
+                Call("arc_cast_check", [new("ptr", v), new("ptr", $"@{to.Name}__ti")]);
                 EmitPendingCheck(new[] { v });
             }
 
@@ -3601,21 +3398,21 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             {
                 var narrow = fromBits switch
                 {
-                    > 16 => Inst($"trunc {from.LlvmType} {v} to i16"),
-                    < 16 => Inst($"{(from.IsUnsignedInteger ? "zext" : "sext")} {from.LlvmType} {v} to i16"),
+                    > 16 => Cast(LLVMOpcode.LLVMTrunc, from.LlvmType, v, "i16"),
+                    < 16 => Cast(from.IsUnsignedInteger ? LLVMOpcode.LLVMZExt : LLVMOpcode.LLVMSExt, from.LlvmType, v, "i16"),
                     _ => v
                 };
-                return Inst($"zext i16 {narrow} to i32");
+                return Cast(LLVMOpcode.LLVMZExt, "i16", narrow, "i32");
             }
 
             if (fromBits < toBits)
             {
-                return Inst($"{(from.IsUnsignedInteger ? "zext" : "sext")} {from.LlvmType} {v} to {to.LlvmType}");
+                return Cast(from.IsUnsignedInteger ? LLVMOpcode.LLVMZExt : LLVMOpcode.LLVMSExt, from.LlvmType, v, to.LlvmType);
             }
 
             if (fromBits > toBits)
             {
-                return Inst($"trunc {from.LlvmType} {v} to {to.LlvmType}");
+                return Cast(LLVMOpcode.LLVMTrunc, from.LlvmType, v, to.LlvmType);
             }
 
             return v; // same-width reinterpretation (e.g., int <-> uint)
@@ -3624,26 +3421,26 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         // integer -> floating point
         if (from.IsInteger && to.IsFloat)
         {
-            var op = from.IsUnsignedInteger ? "uitofp" : "sitofp";
-            return Inst($"{op} {from.LlvmType} {v} to {to.LlvmType}");
+            var op = from.IsUnsignedInteger ? LLVMOpcode.LLVMUIToFP : LLVMOpcode.LLVMSIToFP;
+            return Cast(op, from.LlvmType, v, to.LlvmType);
         }
 
         // floating point -> integer
         if (from.IsFloat && to.IsInteger)
         {
-            var op = to.IsUnsignedInteger || to.Name == "char" ? "fptoui" : "fptosi";
-            return Inst($"{op} {from.LlvmType} {v} to {to.LlvmType}");
+            var op = to.IsUnsignedInteger || to.Name == "char" ? LLVMOpcode.LLVMFPToUI : LLVMOpcode.LLVMFPToSI;
+            return Cast(op, from.LlvmType, v, to.LlvmType);
         }
 
         // float <-> double
         if (from.LlvmType == "float" && to.LlvmType == "double")
         {
-            return Inst($"fpext float {v} to double");
+            return Cast(LLVMOpcode.LLVMFPExt, "float", v, "double");
         }
 
         if (from.LlvmType == "double" && to.LlvmType == "float")
         {
-            return Inst($"fptrunc double {v} to float");
+            return Cast(LLVMOpcode.LLVMFPTrunc, "double", v, "float");
         }
 
         return v;
@@ -3655,26 +3452,26 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var bits = to.Name == "char" ? 16 : int.Parse(to.LlvmType.AsSpan(1));
         if (from.IsInteger)
         {
-            var sourceExtend = from.IsUnsignedInteger || from.Name == "char" ? "zext" : "sext";
-            var destinationExtend = unsigned ? "zext" : "sext";
-            var wide = Inst($"{sourceExtend} {from.LlvmType} {value} to i128");
-            var narrow = Inst($"trunc i128 {wide} to i{bits}");
-            var restored = Inst($"{destinationExtend} i{bits} {narrow} to i128");
-            EmitOverflowCheck(Inst($"icmp ne i128 {wide}, {restored}"));
+            var sourceExtend = from.IsUnsignedInteger || from.Name == "char" ? LLVMOpcode.LLVMZExt : LLVMOpcode.LLVMSExt;
+            var destinationExtend = unsigned ? LLVMOpcode.LLVMZExt : LLVMOpcode.LLVMSExt;
+            var wide = Cast(sourceExtend, from.LlvmType, value, "i128");
+            var narrow = Cast(LLVMOpcode.LLVMTrunc, "i128", wide, $"i{bits}");
+            var restored = Cast(destinationExtend, $"i{bits}", narrow, "i128");
+            EmitOverflowCheck(Compare(LLVMIntPredicate.LLVMIntNE, "i128", wide, restored));
         }
         else if (from.IsFloat)
         {
             var type = from.LlvmType;
             var intrinsic = type == "float" ? "f32" : "f64";
-            var truncated = Inst($"call {type} @llvm.trunc.{intrinsic}({type} {value})");
+            var truncated = Call($"llvm.trunc.{intrinsic}", [new(type, value)]);
             var bound = Math.ScaleB(1.0, unsigned ? bits : bits - 1);
             var lower = unsigned ? 0.0 : -bound;
             var min = FormatFloatConstant(lower);
             var max = FormatFloatConstant(bound);
-            var aboveMin = Inst($"fcmp oge {type} {truncated}, {min}");
-            var belowMax = Inst($"fcmp olt {type} {truncated}, {max}");
-            var inRange = Inst($"and i1 {aboveMin}, {belowMax}");
-            EmitOverflowCheck(Inst($"xor i1 {inRange}, true"));
+            var aboveMin = FloatCompare(LLVMRealPredicate.LLVMRealOGE, type, truncated, min);
+            var belowMax = FloatCompare(LLVMRealPredicate.LLVMRealOLT, type, truncated, max);
+            var inRange = Binary(LLVMOpcode.LLVMAnd, "i1", aboveMin, belowMax);
+            EmitOverflowCheck(Binary(LLVMOpcode.LLVMXor, "i1", inRange, "true"));
         }
     }
 
@@ -3685,12 +3482,12 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var trueLabel = L("choice.true");
         var falseLabel = L("choice.false");
         var end = L("choice.end");
-        Term($"br i1 {test}, label %{trueLabel}, label %{falseLabel}");
+        Branch(test, trueLabel, falseLabel);
 
         var incoming = new List<(string Value, string Label, List<string> References, List<(TypeSymbol Type, string Addr)> Structs)>();
         void EmitArm(string label, BoundExpr arm)
         {
-            Lbl(label);
+            Label(label);
             var armMark = _stmtTemps.Count;
             var armStructMark = _stmtStructTemps.Count;
             var value = EmitR(arm);
@@ -3711,15 +3508,15 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             _stmtTemps.RemoveRange(armMark, references.Count);
             _stmtStructTemps.RemoveRange(armStructMark, structs.Count);
             incoming.Add((value, _block, references, structs));
-            Term($"br label %{end}");
+            Jump(end);
         }
 
         EmitArm(trueLabel, choice.WhenTrue);
         EmitArm(falseLabel, choice.WhenFalse);
-        Lbl(end);
+        Label(end);
         if (incoming.Count == 0)
         {
-            Term("unreachable");
+            Unreachable();
             return "undef";
         }
 
@@ -3728,16 +3525,16 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             var arm = incoming[i];
             string MergeTemp(string type, string value) => incoming.Count == 1
                 ? value
-                : Inst($"phi {type} [ {value}, %{arm.Label} ], [ null, %{incoming[1 - i].Label} ]");
+                : Phi(type, [(value, arm.Label), ("null", $"{incoming[1 - i].Label}")]);
 
             foreach (var reference in arm.References)
             {
-                _stmtTemps.Add(MergeTemp("i8*", reference));
+                _stmtTemps.Add(MergeTemp("ptr", reference));
             }
 
             foreach (var (type, address) in arm.Structs)
             {
-                _stmtStructTemps.Add((type, MergeTemp(type.LlvmType + "*", address)));
+                _stmtStructTemps.Add((type, MergeTemp("ptr", address)));
             }
         }
 
@@ -3748,15 +3545,15 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
 
         return incoming.Count == 1
             ? incoming[0].Value
-            : Inst($"phi {choice.Type.LlvmType} {string.Join(", ", incoming.Select(arm => $"[ {arm.Value}, %{arm.Label} ]"))}");
+            : Phi(choice.Type.LlvmType, incoming.Select(arm => (arm.Value, arm.Label)).ToArray());
     }
 
     private string EmitSwitchFailure(BoundSwitchFailure failure)
     {
         var exception = EmitR(failure.Exception);
-        Do($"call void @arc_throw(i8* {exception})");
+        Call("arc_throw", [new("ptr", exception)]);
         EmitPendingCheck();
-        Term("unreachable");
+        Unreachable();
         return "undef";
     }
 
@@ -3801,7 +3598,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var value = _patternInputs[input];
         if (input.Type.IsReferenceType)
         {
-            Do($"call void @arc_retain(i8* {value})");
+            Call("arc_retain", [new("ptr", value)]);
         }
 
         return value;
@@ -3812,11 +3609,11 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var matched = EmitR(binding.Test);
         var assign = L("pattern.bind");
         var end = L("pattern.end");
-        Term($"br i1 {matched}, label %{assign}, label %{end}");
-        Lbl(assign);
+        Branch(matched, assign, end);
+        Label(assign);
         EmitLocalDecl(new BoundLocalDecl { Symbol = binding.Local, Initializer = binding.Value });
-        Term($"br label %{end}");
-        Lbl(end);
+        Jump(end);
+        Label(end);
         return matched;
     }
 
@@ -3826,7 +3623,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         TrackReferenceTemp(unbox.Operand, value);
         EmitNullCheck(unbox.Operand, value);
         var field = unbox.BoxedValue;
-        Do($"call void @arc_cast_check(i8* {value}, %TypeInfo* @{field.Owner.Name}__ti)");
+        Call("arc_cast_check", [new("ptr", value), new("ptr", $"@{field.Owner.Name}__ti")]);
         EmitPendingCheck();
         var source = FieldAddr(value, field.Owner, field);
         var copy = NewStructTemp(unbox.Type);
@@ -3838,7 +3635,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     {
         var value = EmitR(identity.Operand);
         TrackReferenceTemp(identity.Operand, value);
-        return Inst($"call i32 @arc_identity_hash(i8* {value})");
+        return Call("arc_identity_hash", [new("ptr", value)]);
     }
 
     private string EmitIs(BoundIs i)
@@ -3846,9 +3643,9 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var v = EmitR(i.Operand);
         TrackReferenceTemp(i.Operand, v);
         var r = i.TestType.Kind == TypeKind.Interface
-            ? Inst($"call i32 @arc_has_interface(i8* {v}, i64 {i.TestType.InterfaceTestSlot})")
-            : Inst($"call i32 @arc_is_instance(i8* {v}, %TypeInfo* @{i.TestType.Name}__ti)");
-        return Inst($"icmp ne i32 {r}, 0");
+            ? Call("arc_has_interface", [new("ptr", v), new("i64", $"{i.TestType.InterfaceTestSlot}")])
+            : Call("arc_is_instance", [new("ptr", v), new("ptr", $"@{i.TestType.Name}__ti")]);
+        return Compare(LLVMIntPredicate.LLVMIntNE, "i32", r, "0");
     }
 
     private string EmitSameType(BoundSameType same)
@@ -3857,7 +3654,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         TrackReferenceTemp(same.Left, left);
         var right = EmitR(same.Right);
         TrackReferenceTemp(same.Right, right);
-        return Inst($"icmp eq %TypeInfo* {LoadTypeInfo(left)}, {LoadTypeInfo(right)}");
+        return Compare(LLVMIntPredicate.LLVMIntEQ, "ptr", LoadTypeInfo(left), LoadTypeInfo(right));
     }
 
     // A decimal is passed to the runtime by address. The runtime raises through
@@ -3868,13 +3665,13 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         string AddressOf(BoundExpr argument)
         {
             var value = EmitR(argument);
-            return Inst($"bitcast {argument.Type.LlvmType}* {value} to i8*");
+            return value;
         }
 
         string NewResult(out string bytes)
         {
             var temp = NewStructTemp(op.Type);
-            bytes = Inst($"bitcast {op.Type.LlvmType}* {temp} to i8*");
+            bytes = temp;
             return temp;
         }
 
@@ -3884,7 +3681,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             case DecimalOp.Constant:
             {
                 result = NewResult(out var bytes);
-                Do($"call void @arc_dec_set(i8* {bytes}, i64 {op.Low}, i64 {op.High})");
+                Call("arc_dec_set", [new("ptr", bytes), new("i64", $"{op.Low}"), new("i64", $"{op.High}")]);
                 return result;
             }
 
@@ -3901,7 +3698,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 var left = AddressOf(op.Arguments[0]);
                 var right = AddressOf(op.Arguments[1]);
                 result = NewResult(out var bytes);
-                Do($"call void @{function}(i8* {left}, i8* {right}, i8* {bytes})");
+                Call(function, [new("ptr", left), new("ptr", right), new("ptr", bytes)]);
                 EmitPendingCheck();
                 return result;
             }
@@ -3910,7 +3707,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             {
                 var operand = AddressOf(op.Arguments[0]);
                 result = NewResult(out var bytes);
-                Do($"call void @arc_dec_neg(i8* {operand}, i8* {bytes})");
+                Call("arc_dec_neg", [new("ptr", operand), new("ptr", bytes)]);
                 return result;
             }
 
@@ -3918,7 +3715,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             {
                 var left = AddressOf(op.Arguments[0]);
                 var right = AddressOf(op.Arguments[1]);
-                return Inst($"call i32 @arc_dec_cmp(i8* {left}, i8* {right})");
+                return Call("arc_dec_cmp", [new("ptr", left), new("ptr", right)]);
             }
 
             case DecimalOp.FromInteger or DecimalOp.FromUnsigned or DecimalOp.FromDouble:
@@ -3931,7 +3728,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                     DecimalOp.FromUnsigned => ("arc_dec_from_u64", "i64"),
                     _ => ("arc_dec_from_double", "double")
                 };
-                Do($"call void @{function}({type} {argument}, i8* {bytes})");
+                Call(function, [new(type, argument), new("ptr", bytes)]);
                 EmitPendingCheck();
                 return result;
             }
@@ -3939,7 +3736,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             case DecimalOp.ToInteger:
             {
                 var operand = AddressOf(op.Arguments[0]);
-                var value = Inst($"call i64 @arc_dec_to_i64(i8* {operand}, i64 {op.Low}, i64 {op.High})");
+                var value = Call("arc_dec_to_i64", [new("ptr", operand), new("i64", $"{op.Low}"), new("i64", $"{op.High}")]);
                 EmitPendingCheck();
                 return value;
             }
@@ -3947,7 +3744,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             case DecimalOp.ToUnsigned:
             {
                 var operand = AddressOf(op.Arguments[0]);
-                var value = Inst($"call i64 @arc_dec_to_u64(i8* {operand})");
+                var value = Call("arc_dec_to_u64", [new("ptr", operand)]);
                 EmitPendingCheck();
                 return value;
             }
@@ -3955,21 +3752,21 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             case DecimalOp.ToDouble:
             {
                 var operand = AddressOf(op.Arguments[0]);
-                return Inst($"call double @arc_dec_to_double(i8* {operand})");
+                return Call("arc_dec_to_double", [new("ptr", operand)]);
             }
 
             default:
             {
                 var operand = AddressOf(op.Arguments[0]);
-                return Inst($"call i8* @arc_dec_to_str(i8* {operand})");
+                return Call("arc_dec_to_str", [new("ptr", operand)]);
             }
         }
     }
     private string LoadTypeInfo(string objectPointer)
     {
-        var address = Inst($"getelementptr i8, i8* {objectPointer}, i64 16");
-        var typed = Inst($"bitcast i8* {address} to %TypeInfo**");
-        return Inst($"load %TypeInfo*, %TypeInfo** {typed}");
+        var address = Gep("i8", objectPointer, [new("i64", "16")]);
+        var typed = address;
+        return Load("ptr", typed);
     }
 
     private string EmitAs(BoundAs a)
@@ -3980,11 +3777,11 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             _stmtTemps.Add(v);
         }
 
-        var r = Inst($"call i32 @arc_is_instance(i8* {v}, %TypeInfo* @{a.TestType.Name}__ti)");
-        var ok = Inst($"icmp ne i32 {r}, 0");
-        var result = Inst($"select i1 {ok}, i8* {v}, i8* null");
+        var r = Call("arc_is_instance", [new("ptr", v), new("ptr", $"@{a.TestType.Name}__ti")]);
+        var ok = Compare(LLVMIntPredicate.LLVMIntNE, "i32", r, "0");
+        var result = Select(ok, "ptr", v, "null");
         // The operand's retain is already scheduled for statement cleanup.
-        Do($"call void @arc_retain(i8* {result})");
+        Call("arc_retain", [new("ptr", result)]);
         return result;
     }
 
@@ -3996,16 +3793,16 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             _stmtTemps.Add(target);
         }
 
-        return Inst($"call i8* @arc_weakref_new(i8* {target}, i8* {SiteOperand(n.Site)}, %TypeInfo* {ReflectionWeakTypeInfo(n.Type)})");
+        return Call("arc_weakref_new", [new("ptr", target), new("ptr", SiteOperand(n.Site)), new("ptr", ReflectionWeakTypeInfo(n.Type))]);
     }
 
     private string EmitWeakRefTryGet(BoundWeakRefTryGet n)
     {
         var wr = EmitR(n.WeakRef);
         _stmtTemps.Add(wr);
-        var got = Inst($"call i8* @arc_weakref_try_get(i8* {wr})");
+        var got = Call("arc_weakref_try_get", [new("ptr", wr)]);
         StoreRefLValue(n.OutTarget, got);
-        return Inst($"icmp ne i8* {got}, null");
+        return Compare(LLVMIntPredicate.LLVMIntNE, "ptr", got, "null");
     }
 
     private string EmitGc(BoundGcCall c)
@@ -4018,7 +3815,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
 
         var target = EmitR(c.Argument!);
         _stmtTemps.Add(target);
-        Do($"call void @arc_suppress_finalize(i8* {target})");
+        Call("arc_suppress_finalize", [new("ptr", target)]);
         return "";
     }
 
@@ -4032,7 +3829,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             _stmtTemps.Add(target);
         }
 
-        Do($"call void @arc_weakref_set(i8* {wr}, i8* {target})");
+        Call("arc_weakref_set", [new("ptr", wr), new("ptr", target)]);
         return "";
     }
 
@@ -4043,21 +3840,21 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var pins = BeginPins();
         var address = EmitManagedAddress(lval, pins);
         UntrackInFlight(inFlight);
-        Do($"call void @arc_assign_take(i8** {address}, i8* {value})");
+        Call("arc_assign_take", [new("ptr", address), new("ptr", value)]);
         EndPins(pins);
     }
 
     // The runtime takes a C int. Passing the i1 itself leaves the rest of the
     // argument register undefined, so a false value can arrive non-zero and
     // print as True.
-    private string ZeroExtendBool(string value) => Inst($"zext i1 {value} to i32");
+    private string ZeroExtendBool(string value) => Cast(LLVMOpcode.LLVMZExt, "i1", value, "i32");
 
     private string EmitConsole(BoundConsoleCall c)
     {
         var nl = c.Which == ConsoleKind.WriteLine ? 1 : 0;
         if (c.Argument == null)
         {
-            Do("call void @arc_console_newline()");
+            Call("arc_console_newline", []);
             return "";
         }
 
@@ -4076,21 +3873,21 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             }
 
             _stmtTemps.Add(v);
-            Do($"call void @arc_console_write(i8* {v}, i32 {nl})");
+            Call("arc_console_write", [new("ptr", v), new("i32", nl)]);
             return "";
         }
 
         if (t.LlvmType == "i1")
         {
             var v = EmitR(c.Argument);
-            Do($"call void @arc_console_write_bool(i32 {ZeroExtendBool(v)}, i32 {nl})");
+            Call("arc_console_write_bool", [new("i32", ZeroExtendBool(v)), new("i32", nl)]);
             return "";
         }
 
         if (t.Name == "char")
         {
             var v = EmitR(c.Argument);
-            Do($"call void @arc_console_write_char(i32 {v}, i32 {nl})");
+            Call("arc_console_write_char", [new("i32", v), new("i32", nl)]);
             return "";
         }
 
@@ -4098,37 +3895,37 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         {
             var v = EmitR(c.Argument);
             var write = t.IsUnsignedInteger ? "arc_console_write_uint" : "arc_console_write_int";
-            Do($"call void @{write}(i64 {v}, i32 {nl})");
+            Call(write, [new("i64", v), new("i32", nl)]);
             return "";
         }
 
         if (t.LlvmType == "i32")
         {
             var v = EmitR(c.Argument);
-            var x = Inst($"{(t.IsUnsignedInteger ? "zext" : "sext")} i32 {v} to i64");
-            Do($"call void @arc_console_write_int(i64 {x}, i32 {nl})");
+            var x = Cast(t.IsUnsignedInteger ? LLVMOpcode.LLVMZExt : LLVMOpcode.LLVMSExt, "i32", v, "i64");
+            Call("arc_console_write_int", [new("i64", x), new("i32", nl)]);
             return "";
         }
 
         if (t.LlvmType is "i8" or "i16")
         {
             var v = EmitR(c.Argument);
-            var x = Inst($"{(t.IsUnsignedInteger ? "zext" : "sext")} {t.LlvmType} {v} to i64");
-            Do($"call void @arc_console_write_int(i64 {x}, i32 {nl})");
+            var x = Cast(t.IsUnsignedInteger ? LLVMOpcode.LLVMZExt : LLVMOpcode.LLVMSExt, t.LlvmType, v, "i64");
+            Call("arc_console_write_int", [new("i64", x), new("i32", nl)]);
             return "";
         }
 
         if (t.LlvmType == "float")
         {
             var v = EmitR(c.Argument);
-            Do($"call void @arc_console_write_float(float {v}, i32 {nl})");
+            Call("arc_console_write_float", [new("float", v), new("i32", nl)]);
             return "";
         }
 
         if (t.LlvmType == "double")
         {
             var v = EmitR(c.Argument);
-            Do($"call void @arc_console_write_double(double {v}, i32 {nl})");
+            Call("arc_console_write_double", [new("double", v), new("i32", nl)]);
             return "";
         }
 
@@ -4138,7 +3935,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             _stmtTemps.Add(rv);
         }
 
-        Do($"call void @arc_console_write(i8* {rv}, i32 {nl})");
+        Call("arc_console_write", [new("ptr", rv), new("i32", nl)]);
         return "";
     }
 }

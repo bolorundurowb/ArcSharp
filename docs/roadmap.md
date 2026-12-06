@@ -625,10 +625,10 @@ contract.
 **Steps.**
 
 1. Build modules through the LLVM C API (LLVMSharp) instead of text, and emit
-   object files directly. **In progress.** LLVMSharp builds the native `main`
-   wrapper, the static-root and exception-type tables, and the debug metadata.
-   It writes the object file, which Clang links with the runtime. Method bodies,
-   declarations and the other globals still use textual IR.
+   object files directly. **Implemented.** LLVMSharp builds the complete
+   module, including method bodies, declarations, globals and debug metadata.
+   It writes the object file, which Clang links with the runtime. The
+   `--emit-llvm` option prints the module for inspection.
    See [LLVM C API object writer](features/llvm-c-api.md).
 2. Emit debug information, including PDB files on Windows, and allocation
    stacks in the leak report. **Implemented.** See [Debug information and

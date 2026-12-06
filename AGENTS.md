@@ -6,7 +6,7 @@ before changing the compiler, the runtime, the samples, or the documentation.
 ## What ArcSharp is
 
 ArcSharp is a proof-of-concept compiler for a subset of C# 12. It compiles C#
-source to textual LLVM IR, links that IR with a small C runtime, and produces a
+source to an LLVM module, emits an object file and links it with a small C runtime to produce a
 native executable that manages memory with automatic reference counting (ARC)
 instead of a garbage collector.
 
@@ -49,7 +49,7 @@ libraries. Do not start work outside that target.
 # Build the compiler
 dotnet build -c Release
 
-# Compile and run one program (writes <name>.ll, <name>.obj, <name>.exe and <name>.pdb).
+# Compile and run one program (writes <name>.obj, <name>.exe and <name>.pdb).
 # --verify builds the accounting, checks and [arc] line into the runtime; omit it for a quiet release build.
 dotnet bin/Release/net11.0/arcsharp.dll samples/inherit.cs -o $env:TEMP\inherit `
   --target windows --clang "C:/Program Files/LLVM/bin/clang.exe" `
@@ -101,8 +101,8 @@ how `tools/verify.ps1` captures both streams.
 | `src/Binding/BoundTree.cs`, `src/Binding/OperatorKind.cs` | Typed bound-tree nodes and operators consumed by the emitter |
 | `src/Binding/DefiniteAssignment.cs` | Conservative read-before-assignment analysis (warning `ARC2100`) |
 | `src/Binding/CycleAnalysis.cs` | Strong-field graph and strongly connected components (warning `ARC3100`) |
-| `src/CodeGen/Emitter.cs` | Bound tree to LLVM IR, with every ARC operation woven in |
-| `src/CodeGen/LlvmObjectWriter.cs` | Parses the IR through the LLVM C API (`LLVMSharp.Interop`) and writes the object file |
+| `src/CodeGen/Emitter.cs` | Builds and verifies the LLVM module through LLVMSharp, with every ARC operation woven in |
+| `src/CodeGen/LlvmObjectWriter.cs` | Optimises the LLVM module and writes the object file |
 | `runtime/arc_runtime.c` | Runtime entry point, object layout, ARC, exceptions, arrays, reflection and diagnostics |
 | `runtime/arc_decimal.inc` | Decimal arithmetic, conversions and formatting |
 | `runtime/arc_strings.inc` | UTF-16 strings, text formatting and console output |
@@ -131,8 +131,8 @@ project. Keep it that way.
 
 ```
 .cs files -> Roslyn -> lowering (bound tree, layouts, vtables)
-          -> DefiniteAssignment (warnings) -> Emitter (.ll)
-          -> LLVM C API (.ll -> object) -> clang (object + arc_runtime.c -> executable)
+          -> DefiniteAssignment (warnings) -> Emitter (LLVM module)
+          -> LLVM C API (module -> object) -> clang (object + arc_runtime.c -> executable)
           -> run -> [arc] accounting on stderr (--verify builds only)
 ```
 
@@ -164,7 +164,7 @@ When a change does touch the current pipeline, work through this list in order:
 3. **Emitter**: add a case to `EmitStmt` or `EmitR` and follow the ARC rules
    below exactly.
 4. **Runtime**: if new runtime support is needed, add the C function **and**
-   its matching `declare` line in `Emitter.EmitRuntimeDecls`.
+   its matching LLVM function declaration in `Emitter.EmitRuntimeDecls`.
 5. **Sample and harness**: add a sample and an `Invoke-Sample` line (see
    "Testing").
 6. **Documentation**: update `docs/language-reference.md`, the status in
@@ -418,12 +418,12 @@ Follow `.editorconfig`. The points that matter most:
 - Target C# 12 and .NET 11. Do not use C# syntax newer than C# 12.
 - The compiler references `Microsoft.CodeAnalysis.CSharp` 4.8.0, the same
   version as the analyser. Do not add any other package unless the roadmap
-  says so. LLVMSharp stays a later roadmap item, after the lifetime pass.
+  says so. The backend uses the repository's pinned LLVMSharp interop package.
   `analyzers/ArcSharp.Diagnostics` stays free of Roslyn.
 
-Match the surrounding code. The emitter builds IR with string interpolation
-through the helpers `Inst`, `Do`, `Term`, and `Lbl`. Use them, because they
-track the current basic block and the termination state.
+Match the surrounding code. Use the emitter's LLVM builder helpers to create
+instructions and update basic-block termination state. Use `Label` to position
+the builder in a block.
 
 Comments should explain constraints that the code cannot show, such as an LLVM
 quirk, an ARC invariant, or a runtime layout dependency. Do not restate what

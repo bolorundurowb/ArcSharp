@@ -63,7 +63,7 @@ optimised build into a compiler error instead of a broken program.
 
 ### The `.ll` file stays unoptimised
 
-The `.ll` file the compiler writes is the emitter's text, which is what
+The `.ll` file from `--emit-llvm` is LLVM's rendering of the unoptimised module, which is what
 `--emit-llvm` stops at. Optimisation happens in memory, after the file is
 written, so the readable IR on disk always shows what the emitter produced,
 and `--emit-llvm` is unaffected by `-O`. An optimised `.ll` would remove the

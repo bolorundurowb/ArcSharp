@@ -1,3 +1,4 @@
+using LLVMSharp.Interop;
 using ArcSharp.Binding;
 
 namespace ArcSharp.CodeGen;
@@ -11,16 +12,16 @@ public sealed partial class Emitter
 
     private void EmitReflectionDeclarations()
     {
-        _mod.AppendLine("declare i8* @arc_reflect_type(%ArcReflection*, %TypeInfo*)");
-        _mod.AppendLine("declare i8* @arc_reflect_get_type(i8*, %ArcReflection*, %TypeInfo*)");
-        _mod.AppendLine("declare i8* @arc_reflect_type_name(i8*)");
-        _mod.AppendLine("declare i8* @arc_reflect_base(i8*, %TypeInfo*)");
-        _mod.AppendLine("declare i8* @arc_reflect_members(i8*, %TypeInfo*, i8*, i32)");
-        _mod.AppendLine("declare i8* @arc_reflect_member_name(i8*)");
-        _mod.AppendLine("declare i8* @arc_reflect_member_type(i8*, %TypeInfo*, i32)");
-        _mod.AppendLine("declare i32 @arc_reflect_member_static(i8*)");
-        _mod.AppendLine("declare void @arc_reflect_clear()");
-        _mod.AppendLine("declare void @arc_weakref_deinit(i8*)");
+        Declare("arc_reflect_type", "ptr", "ptr", "ptr");
+        Declare("arc_reflect_get_type", "ptr", "ptr", "ptr", "ptr");
+        Declare("arc_reflect_type_name", "ptr", "ptr");
+        Declare("arc_reflect_base", "ptr", "ptr", "ptr");
+        Declare("arc_reflect_members", "ptr", "ptr", "ptr", "ptr", "i32");
+        Declare("arc_reflect_member_name", "ptr", "ptr");
+        Declare("arc_reflect_member_type", "ptr", "ptr", "ptr", "i32");
+        Declare("arc_reflect_member_static", "i32", "ptr");
+        Declare("arc_reflect_clear", "void");
+        Declare("arc_weakref_deinit", "void", "ptr");
     }
 
     private string ReflectionWeakTypeInfo(TypeSymbol type)
@@ -34,9 +35,8 @@ public sealed partial class Emitter
         var typeInfo = descriptor + ".weak";
         if (_reflectionWeakTypes.Add(type))
         {
-            _mod.AppendLine($"{typeInfo} = private constant %TypeInfo {{ i8* {SiteOperand(type.Name)}, i64 32, " +
-                "void (i8*)* @arc_weakref_deinit, i8** null, i64 0, i8** null, i64 0, i8* null, " +
-                $"%ArcSlot* null, i64 0, void (i8*)* null, %ArcReflection* {descriptor} }}");
+            DefineRecord(typeInfo, "%TypeInfo", true, true, SiteOperand(type.Name), "32",
+                "@arc_weakref_deinit", "null", "0", "null", "0", "null", "null", "0", "null", descriptor);
         }
 
         return typeInfo;
@@ -75,6 +75,7 @@ public sealed partial class Emitter
         {
             descriptor = $"@arc.reflection.{_reflectionOrder.Count}";
             _reflectionDescriptors.Add(type, descriptor);
+            Global(descriptor, Type("%ArcReflection"));
             _reflectionOrder.Add(type);
         }
 
@@ -116,8 +117,8 @@ public sealed partial class Emitter
         {
             var type = _reflectionOrder[index];
             var descriptor = _reflectionDescriptors[type];
-            var fields = new List<string>();
-            var methods = new List<string>();
+            var fields = new List<LLVMValueRef>();
+            var methods = new List<LLVMValueRef>();
             var slots = new HashSet<int>();
 
             for (var owner = type; owner != null; owner = owner.BaseType)
@@ -144,64 +145,53 @@ public sealed partial class Emitter
             var baseDescriptor = ReflectionDescriptor(ReflectedBase(type, reflection));
             var fieldTable = EmitReflectionMembers(descriptor + ".fields", fields);
             var methodTable = EmitReflectionMembers(descriptor + ".methods", methods);
-            _mod.AppendLine($"{descriptor} = private global %ArcReflection {{ i8* {SiteOperand(ReflectedName(type))}, " +
-                $"%ArcReflection* {baseDescriptor}, {fieldTable}, {methodTable}, i8* null, %ArcReflection* null }}");
+            DefineRecord(descriptor, "%ArcReflection", true, false, SiteOperand(ReflectedName(type)),
+                baseDescriptor, fieldTable, $"{fields.Count}", methodTable, $"{methods.Count}", "null", "null");
         }
     }
 
-    private string ReflectionMember(string name, TypeSymbol owner, TypeSymbol type, bool isStatic) =>
-        $"%ArcMember {{ i8* {SiteOperand(name)}, %ArcReflection* {ReflectionDescriptor(owner)}, " +
-        $"%ArcReflection* {ReflectionDescriptor(type)}, i32 {(isStatic ? 1 : 0)} }}";
+    private LLVMValueRef ReflectionMember(string name, TypeSymbol owner, TypeSymbol type, bool isStatic) =>
+        RecordConstant("%ArcMember", SiteOperand(name), ReflectionDescriptor(owner), ReflectionDescriptor(type), isStatic ? "1" : "0");
 
-    private string EmitReflectionMembers(string name, List<string> members)
-    {
-        if (members.Count == 0)
-        {
-            return "%ArcMember* null, i64 0";
-        }
-
-        var arrayType = $"[{members.Count} x %ArcMember]";
-        _mod.AppendLine($"{name} = private constant {arrayType} [ {string.Join(", ", members)} ]");
-        return $"%ArcMember* getelementptr ({arrayType}, {arrayType}* {name}, i64 0, i64 0), i64 {members.Count}";
-    }
+    private string EmitReflectionMembers(string name, List<LLVMValueRef> members) =>
+        EmitConstantTable(name, "%ArcMember", members);
 
     private string EmitReflection(BoundReflection reflection)
     {
         var types = _program.Reflection ?? throw new InvalidOperationException("missing reflection types");
-        var typeInfo = $"%TypeInfo* @{types.Type.Name}__ti";
+        var typeInfo = $"@{types.Type.Name}__ti";
         if (reflection.Operation == ReflectionOp.TypeOf)
         {
-            return Inst($"call i8* @arc_reflect_type(%ArcReflection* {ReflectionDescriptor(reflection.ReflectedType)}, {typeInfo})");
+            return Call("arc_reflect_type", [new("ptr", ReflectionDescriptor(reflection.ReflectedType)), new("ptr", typeInfo)]);
         }
 
         var receiver = reflection.Receiver ?? throw new InvalidOperationException("missing reflection receiver");
         var value = EmitR(receiver);
         TrackReferenceTemp(receiver, value);
         EmitNullCheck(receiver, value);
-        var argument = $"i8* {value}";
+        var argument = new Argument("ptr", value);
         switch (reflection.Operation)
         {
             case ReflectionOp.GetType:
-                return Inst($"call i8* @arc_reflect_get_type({argument}, %ArcReflection* {ReflectionDescriptor(types.String)}, {typeInfo})");
+                return Call("arc_reflect_get_type", [argument, new("ptr", ReflectionDescriptor(types.String)), new("ptr", typeInfo)]);
             case ReflectionOp.TypeName:
-                return Inst($"call i8* @arc_reflect_type_name({argument})");
+                return Call("arc_reflect_type_name", [argument]);
             case ReflectionOp.BaseType:
-                return Inst($"call i8* @arc_reflect_base({argument}, {typeInfo})");
+                return Call("arc_reflect_base", [argument, new("ptr", typeInfo)]);
             case ReflectionOp.Fields:
             case ReflectionOp.Methods:
                 var isMethod = reflection.Operation == ReflectionOp.Methods;
                 var member = isMethod ? types.Method : types.Field;
-                return Inst($"call i8* @arc_reflect_members({argument}, %TypeInfo* @{member.Name}__ti, " +
-                    $"i8* {ArrayElementIdentity(member)}, i32 {(isMethod ? 1 : 0)})");
+                return Call("arc_reflect_members", [argument, new("ptr", $"@{member.Name}__ti"), new("ptr", ArrayElementIdentity(member)), new("i32", $"{(isMethod ? 1 : 0)}")]);
             case ReflectionOp.MemberName:
-                return Inst($"call i8* @arc_reflect_member_name({argument})");
+                return Call("arc_reflect_member_name", [argument]);
             case ReflectionOp.DeclaringType:
             case ReflectionOp.MemberType:
                 var declaring = reflection.Operation == ReflectionOp.DeclaringType ? 1 : 0;
-                return Inst($"call i8* @arc_reflect_member_type({argument}, {typeInfo}, i32 {declaring})");
+                return Call("arc_reflect_member_type", [argument, new("ptr", typeInfo), new("i32", $"{declaring}")]);
             case ReflectionOp.IsStatic:
-                var flag = Inst($"call i32 @arc_reflect_member_static({argument})");
-                return Inst($"icmp ne i32 {flag}, 0");
+                var flag = Call("arc_reflect_member_static", [argument]);
+                return Compare(LLVMIntPredicate.LLVMIntNE, "i32", flag, "0");
             default:
                 throw new InvalidOperationException("unknown reflection operation");
         }
