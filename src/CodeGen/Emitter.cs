@@ -92,7 +92,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         }
     }
 
-    public string Emit()
+    private string EmitText()
     {
         _genTmp = 0;
         _mod.AppendLine("; ArcSharp generated module");
@@ -144,7 +144,6 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             EmitMethod(b, fns);
         }
 
-        EmitMain(fns);
         EmitReflectionMetadata();
 
         foreach (var identity in _arrayElementIdentities.Values)
@@ -4208,89 +4207,5 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
 
         Do($"call void @arc_console_write(i8* {rv}, i32 {nl})");
         return "";
-    }
-
-    private void EmitMain(StringBuilder fns)
-    {
-        var entry = _program.Entry;
-        fns.AppendLine("define i32 @main() {");
-        fns.AppendLine("entry:");
-        if (_staticRootCount > 0)
-        {
-            fns.AppendLine(
-                $"  call void @arc_set_roots(i8*** bitcast ([{_staticRootCount} x i8**]* @arc_static_roots to i8***), i64 {_staticRootCount})");
-        }
-
-        if (entry == null)
-        {
-            fns.AppendLine("  ret i32 0");
-            fns.AppendLine("}");
-            return;
-        }
-
-        fns.AppendLine(
-            $"  call void @arc_set_exception_types(%TypeInfo** getelementptr ([{RuntimeExceptionTypes.Length} x %TypeInfo*], [{RuntimeExceptionTypes.Length} x %TypeInfo*]* @arc_exception_types, i64 0, i64 0), i64 {RuntimeExceptionTypes.Length})");
-        if (entry.ReturnType.Kind == TypeKind.Void)
-        {
-            fns.AppendLine($"  call void @{entry.MangledName}()");
-        }
-        else
-        {
-            fns.AppendLine($"  %r = call {entry.ReturnType.LlvmType} @{entry.MangledName}()");
-        }
-
-        if (_program.ClearAsyncScheduler is { } clearAsyncScheduler)
-        {
-            fns.AppendLine("  %entry.exception = load i8*, i8** @arc_exception");
-            fns.AppendLine("  store i8* null, i8** @arc_exception");
-            fns.AppendLine($"  call void @{clearAsyncScheduler.MangledName}()");
-            fns.AppendLine("  %entry.failed = icmp ne i8* %entry.exception, null");
-            fns.AppendLine("  br i1 %entry.failed, label %main.restore, label %main.cleaned");
-            fns.AppendLine("main.restore:");
-            fns.AppendLine("  call void @arc_assign_take(i8** @arc_exception, i8* %entry.exception)");
-            fns.AppendLine("  br label %main.cleaned");
-            fns.AppendLine("main.cleaned:");
-        }
-
-        foreach (var type in _program.Types)
-        {
-            if (type.HasExplicitStaticConstructor && type.StaticFieldInitialiser is { } initialiser)
-            {
-                fns.AppendLine($"  call void @arc_assign_take(i8** {TypeFailureSlot(initialiser)}, i8* null)");
-            }
-        }
-
-        // An exception that no handler caught ends the program here.
-        fns.AppendLine("  %pending = load i8*, i8** @arc_exception");
-        fns.AppendLine("  %unhandled = icmp ne i8* %pending, null");
-        fns.AppendLine("  br i1 %unhandled, label %main.unhandled, label %main.done");
-        fns.AppendLine("main.unhandled:");
-        fns.AppendLine("  call void @arc_unhandled()");
-        fns.AppendLine("  unreachable");
-        fns.AppendLine("main.done:");
-        if (_program.Reflection != null)
-        {
-            fns.AppendLine("  call void @arc_reflect_clear()");
-        }
-        if (entry.ReturnType.Kind == TypeKind.Void)
-        {
-            fns.AppendLine("  call void @arc_report()");
-            fns.AppendLine("  ret i32 0");
-        }
-        else
-        {
-            fns.AppendLine("  call void @arc_report()");
-            if (entry.ReturnType.LlvmType == "i32")
-            {
-                fns.AppendLine("  ret i32 %r");
-            }
-            else
-            {
-                fns.AppendLine("  %rc = trunc i64 %r to i32");
-                fns.AppendLine("  ret i32 %rc");
-            }
-        }
-
-        fns.AppendLine("}");
     }
 }

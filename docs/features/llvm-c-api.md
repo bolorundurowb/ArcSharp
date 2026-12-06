@@ -1,14 +1,16 @@
 # LLVM C API object writer
 
 This feature is step 1 of [M12, the production backend](../roadmap.md#m12--production-backend).
-The compiler parses the IR, verifies it, and writes the object file through
-the LLVM C API. Clang then compiles the C runtime and links it with that object.
+The compiler builds the native `main` wrapper with the LLVM C API and parses
+textual IR for the rest of the module. It verifies the assembled module and
+writes the object file. Clang compiles the C runtime and links it with that object.
 
 ## What changed
 
-- `src/CodeGen/LlvmObjectWriter.cs` reads the emitter's IR text with
-  `LLVMParseIRInContext`, verifies the module, and writes an object file with
-  `LLVMTargetMachineEmitToFile`.
+- `src/CodeGen/Emitter.Module.cs` parses the remaining IR with
+  `LLVMParseIRInContext` and builds the entry wrapper with LLVMSharp.
+- `src/CodeGen/LlvmObjectWriter.cs` verifies the assembled module and writes an
+  object file with `LLVMTargetMachineEmitToFile`.
 - `src/Driver/Compilation.cs` calls the writer for native builds. The
   object is `<base>.obj` for `--target windows` and `<base>.o` for
   Linux and macOS targets. The driver passes the selected triple to `clang`
@@ -16,16 +18,18 @@ the LLVM C API. Clang then compiles the C runtime and links it with that object.
 - `ArcSharp.csproj` references `LLVMSharp.Interop` 22.1.8. That version
   matches the LLVM 22.1.8 release, so the C API and the native library agree.
 
-The driver writes the emitter’s `.ll` file before building the object.
-`--emit-llvm` stops after writing that file.
+The driver prints the assembled module to `.ll` before optimisation and object
+emission. `--emit-llvm` stops after printing the module. It uses the native LLVM
+library and prints LLVM's canonical syntax, including `ptr` for opaque pointers.
 
-## What is not yet done
+## Module construction
 
-The emitter still builds the module as text. It writes the same string that
-`clang` used to read, so the C API parses text, not an in-memory module. Step 1
-replaces that text with builder calls, which is the larger part of the work.
-Until that is done, a defect in the emitted text still shows up in the harness
-as a parse error.
+The entry wrapper uses the parsed module's runtime declarations, program entry
+method, static roots and exception table. Both the `.ll` output and the object
+writer use the assembled module.
+
+Method bodies, declarations, globals and debug metadata still originate as
+text. Migrating those parts remains within M12 step 1.
 
 The CI matrix runs the object writer and Clang on each verified native host.
 
@@ -88,8 +92,7 @@ object per process and then exits, so the machine lives until the process ends.
 success and on failure. The first version disposed the buffer after parsing,
 so the buffer was freed twice. The heap was corrupted, and the compiler crashed
 at exit with an access violation in `LLVM-C.dll`. The crash appeared only for
-some samples, which made it hard to trace. The writer now leaves the buffer to
-the parser.
+some samples, which made it hard to trace. The emitter leaves the buffer to the parser.
 
 ## Verification
 

@@ -19,7 +19,7 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 | `--target linux-x64` | | Emit IR for `x86_64-pc-linux-gnu`. |
 | `--target linux-arm64` | | Emit IR for `aarch64-unknown-linux-gnu`. |
 | `--target macos-arm64` | | Emit IR for `arm64-apple-macosx11.0.0`. |
-| `--emit-llvm` | Off | Stop after writing the `.ll` file. |
+| `--emit-llvm` | Off | Print the assembled module to `.ll` using the native LLVM library, then stop. |
 | `--dump-ownership` | Off | Print reference ownership classifications and moves to stderr. |
 | `--no-bounds` | Off | Leave out array bounds checks. An out-of-range index then reads or writes arbitrary memory. |
 | `--verify` | Off | Build the runtime with its accounting, checks and leak report (`-DARC_VERIFY`). The `[arc]` line, the `ARC_CHECK`, `ARC_LEAKS` and `ARC_STATS` options, and the leak report exist only in such a build. The verification harness uses it. See [Verify build mode](features/verify-build-mode.md). |

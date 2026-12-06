@@ -427,9 +427,12 @@ the Windows x64, Linux x64, Linux ARM64 and macOS ARM64 matrix on
 [PR #57](https://github.com/bolorundurowb/ArcSharp/actions/runs/47576012092).
 The macOS ARM64 job used Homebrew LLVM 22 on a macOS 26 runner.
 
-On Windows x64, LLDB hit a source breakpoint at line 29 in
-`samples/inherit.cs` and stepped to line 30 in `Program.Main`. The sample was
-built at `-O0` with its matching PDB.
+The optimised Windows x64 harness reported **262 passed, 0 failed** with
+the LLVMSharp entry wrapper. LLDB hit a source breakpoint at line 29
+in `samples/inherit.cs` and stepped to line 30 in `Program.Main` on Windows x64.
+The sample was built at `-O0` with its matching PDB. The emit-only command
+printed the module with the builder-generated `main` and produced only a
+`.ll` file.
 
 After the CLI cleanup removed the external object writer and the missing-`llc`
 check, the Linux ARM64 harness reported **257 passed, 0 failed** in a .NET

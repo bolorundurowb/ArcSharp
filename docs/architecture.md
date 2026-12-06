@@ -88,15 +88,16 @@ What the compiler does today:
                                                program.exe
 ```
 
-The LLVM C API parses and verifies the IR in-process, then writes the object
-file. With `-O1` or above, it runs the LLVM optimisation pipeline before
+The LLVM C API parses the emitter's IR in-process. The emitter then adds the
+native `main` wrapper with LLVMSharp builder calls. The object writer verifies
+the resulting module before writing the object file. With `-O1` or above, it runs the LLVM optimisation pipeline before
 writing the object. The optimiser treats every retain and release as an
 opaque side effect because the ARC runtime functions are unattributed
 `declare`s. See
 [LLVM C API object writer](features/llvm-c-api.md) and
-[LLVM optimisation pipeline](features/optimisation-pipeline.md). The emitter
-still produces text, so the module is parsed from text until the builder work
-is done. Clang compiles the runtime and links it with the object file.
+[LLVM optimisation pipeline](features/optimisation-pipeline.md). The `.ll`
+output is printed from the assembled module before optimisation. Clang compiles
+the runtime and links it with the object file.
 
 Roslyn parses and binds, and the lowering builds the same bound tree the
 emitter consumes. The lifetime pass analyses that tree before emission. The
