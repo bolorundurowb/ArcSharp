@@ -95,6 +95,7 @@ before you rely on it for anything beyond experiments.
 - [Verify build mode](features/verify-build-mode.md)
 - [Debug information and allocation stacks](features/debug-information.md)
 - [Native platform targets](features/native-targets.md)
+- [ArcSharp SDK](features/arcsharp-sdk.md)
 - [Comparing ArcSharp with the .NET garbage collector](features/gc-comparison.md)
 
 ## Logo

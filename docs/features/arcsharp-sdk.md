@@ -1,0 +1,166 @@
+# ArcSharp SDK
+
+This feature is step 1 of [M13, tooling](../roadmap.md#m13--tooling). An ArcSharp
+project builds with `dotnet build` and runs with `dotnet run`, and each build
+produces a native executable. The project file names the SDK in place of
+`Microsoft.NET.Sdk`, and the SDK runs the compiler for you.
+
+## Use it
+
+A project file looks like this:
+
+```xml
+<Project Sdk="ArcSharp.Sdk/0.1.0">
+
+  <PropertyGroup>
+    <AssemblyName>hello</AssemblyName>
+  </PropertyGroup>
+
+</Project>
+```
+
+Point the build at the compiler with `ArcSharpCompilerPath`. The path is the
+`arcsharp.dll` from a built compiler:
+
+```powershell
+dotnet build -c Release -p:ArcSharpCompilerPath=C:\src\ArcSharp\bin\Release\net11.0\arcsharp.dll
+dotnet run -p:ArcSharpCompilerPath=C:\src\ArcSharp\bin\Release\net11.0\arcsharp.dll
+```
+
+The package is not published to nuget.org yet. Pack it from this repository
+into a folder, and name that folder in a `nuget.config` beside the project:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="arcsharp-local" value="C:\src\ArcSharp\artifacts\sdk" />
+  </packageSources>
+</configuration>
+```
+
+```powershell
+dotnet pack sdk\ArcSharp.Sdk\ArcSharp.Sdk.csproj -c Release -o C:\src\ArcSharp\artifacts\sdk
+```
+
+The first `dotnet build` restores `ArcSharp.Sdk` from that folder. The NuGet
+sources in this file are the only ones the SDK resolver uses, so `clear` stops
+the build from reaching nuget.org.
+
+## Properties
+
+Set these in the project file or on the command line with `-p:`.
+
+| Property | Default | Meaning |
+|---|---|---|
+| `ArcSharpCompilerPath` | none, required | The `arcsharp.dll` that runs the compiler |
+| `ArcSharpClangPath` | `clang` | The `clang` executable that links the program |
+| `ArcSharpRuntimePath` | `runtime/arc_runtime.c` in the package | The C runtime, passed as `--runtime` |
+| `ArcSharpTarget` | From `RuntimeIdentifier` | The `--target` value |
+| `ArcSharpVerify` | `true` in Debug, `false` otherwise | Passes `--verify` |
+| `ArcSharpOptimization` | `0` in Debug, `2` in Release | The `-O` level |
+| `ArcSharpBoundsChecks` | `true` | Passes `--no-bounds` when `false` |
+| `TreatWarningsAsErrors` | `false` | Passes `-Werror` when `true` |
+
+`ArcSharpTarget` comes from the runtime identifier when it is not set:
+
+| Runtime identifier | `--target` |
+|---|---|
+| `win-x64` | `windows` |
+| `linux-x64` | `linux-x64` |
+| `linux-arm64` | `linux-arm64` |
+| `osx-arm64` | `macos-arm64` |
+
+Any other runtime identifier stops the build with an error that names the
+properties to set.
+
+## What a build does
+
+Every `.cs` file under the project folder is a compile input, except files
+under `bin/` and `obj/`. The SDK runs the compiler once with those files, the
+target, the runtime, and the options above. The compiler's diagnostics appear
+in the build output with their file and line.
+
+The compiler writes the executable and its intermediate object file to
+`obj/<Configuration>/`. The build copies the executable, and on Windows the
+PDB, to `bin/<Configuration>/`. `dotnet run` starts the copy in `bin/`.
+
+Debug and Release differ in the same way as the verification harness. A Debug
+program prints the `[arc]` accounting line to standard error, and a Release
+program prints only its own output.
+
+```text
+Hello, ArcSharp SDK!
+[arc] alloc=6 dead=6 freed=6 live=0
+```
+
+## Decisions
+
+### The SDK runs the compiler's command line
+
+The SDK starts the compiler as a child process and passes the options that
+the command line already has. It does not repeat any compiler step, so the
+build and the command line cannot disagree about what a program means. The
+child process uses `DOTNET_HOST_PATH`, which the `dotnet` command sets, so the
+same .NET host runs the build and the compiler.
+
+### The compiler is not in the package
+
+The compiler depends on the LLVM native library through LLVMSharp, and it is
+built per platform. Shipping it inside the SDK package is a separate
+distribution decision, so this step takes the compiler's location from the
+project. The package contains only the MSBuild files and the C runtime.
+
+### The target framework is a placeholder
+
+`dotnet run` runs only a project that names a runnable target framework. The
+SDK sets `TargetFramework` to `net11.0` for that reason. ArcSharp does not use
+the value, and the output is a native executable, not a .NET assembly.
+
+### Build is the default target
+
+MSBuild uses the first target in a file as the default target when the project
+does not name one. `DefaultTargets` on an imported file is ignored. So the SDK
+declares `Build` first in `Sdk.targets`, and `dotnet build` and `dotnet run`
+both run the compile step.
+
+### Restore reads the NuGet configuration
+
+The SDK resolver takes its feeds from the NuGet configuration files and
+ignores `-p:RestoreSources`. A project that uses a local feed therefore needs a
+`nuget.config` beside it, as shown above.
+
+### Forward slashes in paths
+
+The SDK writes paths with forward slashes. The compile step runs through a
+shell on Linux and macOS, and a backslash there would be read as an escape.
+Windows accepts both forms.
+
+## Limits
+
+- The compile input is the list of `.cs` files on the command line. Windows
+  limits a command line to about 32,000 characters, so a very large project can
+  fail to build. Response files arrive with [M14](../roadmap.md#m14--shared-source-libraries).
+- Every build compiles the whole project. Incremental compilation is
+  [M13 step 3](../roadmap.md#m13--tooling).
+- The SDK does not run the analyser package yet. That is
+  [M13 step 2](../roadmap.md#m13--tooling).
+- The SDK builds only executables. `OutputType` must be `Exe`.
+- The package is not published, so the local feed in the examples is the only
+  way to use it today.
+
+## Verification
+
+`tools\verify.ps1` has an `ArcSharp.Sdk` section. It packs the SDK into a
+private feed and builds `samples/sdk/sdk_hello` through it. The section checks
+these five things:
+
+- `dotnet pack` produces the package.
+- `dotnet run` in Debug prints `Hello, ArcSharp SDK!` and the accounting line
+  `[arc] alloc=6 dead=6 freed=6 live=0`.
+- `dotnet run -c Release` prints the same output and no accounting line.
+- A build without `ArcSharpCompilerPath` fails and names the property.
+- A build of `samples/negative/break.cs` fails and reports `CS0139`.
+
+The results are recorded in [Verification](../verification.md).

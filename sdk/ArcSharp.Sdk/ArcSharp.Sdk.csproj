@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.Build.NoTargets/3.7.0">
+
+  <PropertyGroup>
+    <PackageId>ArcSharp.Sdk</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>bolorundurowb</Authors>
+    <Description>MSBuild SDK that builds ArcSharp programs into native executables with dotnet build and dotnet run.</Description>
+    <!-- The package ships MSBuild files only. The framework is needed to pack, not to build. -->
+    <TargetFramework>net11.0</TargetFramework>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <PackageType>MSBuildSdk</PackageType>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <IsPackable>true</IsPackable>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeSymbols>false</IncludeSymbols>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="Sdk/**" Pack="true" PackagePath="Sdk/" />
+    <None Include="../../runtime/*" Pack="true" PackagePath="runtime/" />
+    <None Include="../../LICENSE" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+</Project>

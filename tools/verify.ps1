@@ -311,6 +311,73 @@ try {
         $script:fail++
     }
 
+    Write-Host "--- ArcSharp.Sdk (dotnet build and dotnet run) ---"
+    # The SDK is packed into a local feed. The sample's nuget.config names that feed alone,
+    # because the SDK resolver ignores -p:RestoreSources. The cache is private to this run,
+    # so an earlier packed copy cannot be reused.
+    $sdkProject = Join-Path $root "sdk/ArcSharp.Sdk/ArcSharp.Sdk.csproj"
+    $sdkFeed = Join-Path $build "sdk-feed"
+    $sdkEnv = @{ NUGET_PACKAGES = Join-Path $build "sdk-packages" }
+    $sdkProps = @(
+        "-p:ArcSharpCompilerPath=$dll",
+        "-p:ArcSharpClangPath=$Clang",
+        "-p:ArcSharpRuntimePath=$runtime",
+        "-p:ArcSharpTarget=$Target"
+    )
+    $sdkNuGetConfig = @"
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="arcsharp-verify" value="$sdkFeed" />
+  </packageSources>
+</configuration>
+"@
+
+    function Write-SdkResult {
+        param([string] $Name, [bool] $Ok, [string] $Detail, [string] $Output = "")
+        if ($Ok) {
+            Write-Host "PASS  $Name  ($Detail)"
+            $script:pass++
+        }
+        else {
+            Write-Host "FAIL  $Name  ($Detail)"
+            if ($Output) { Write-Host $Output }
+            $script:fail++
+        }
+    }
+
+    # A project folder with the sample project file, a nuget.config for the local feed,
+    # and the given program. Each project gets its own folder under the build directory.
+    function New-SdkProject {
+        param([string] $Name, [string] $Program)
+        $dir = Join-Path $build "sdk/$Name"
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        Copy-Item -LiteralPath (Join-Path $root "samples/sdk/sdk_hello/sdk_hello.csproj") -Destination $dir
+        Copy-Item -LiteralPath $Program -Destination (Join-Path $dir "Program.cs")
+        Set-Content -LiteralPath (Join-Path $dir "nuget.config") -Value $sdkNuGetConfig -Encoding utf8
+        return (Join-Path $dir "sdk_hello.csproj")
+    }
+
+    $pack = Invoke-Captured @("pack", $sdkProject, "-c", "Release", "-o", $sdkFeed, "-v", "q") -Environment $sdkEnv
+    Write-SdkResult "sdk/pack" ($pack.ExitCode -eq 0) "exit=$($pack.ExitCode)" ($pack.Out + $pack.Err)
+
+    $appProject = New-SdkProject "sdk-app" (Join-Path $root "samples/sdk/sdk_hello/Program.cs")
+    $debugRun = Invoke-Captured (@("run", "--project", $appProject) + $sdkProps) -Environment $sdkEnv
+    $debugArc = ($debugRun.Err -split "`r?`n" | Where-Object { $_ -match '\[arc\] alloc=' }) -join ""
+    Write-SdkResult "sdk/run-debug" (($debugRun.ExitCode -eq 0) -and ($debugRun.Out -match "Hello, ArcSharp SDK!") -and ($debugArc -ceq "[arc] alloc=6 dead=6 freed=6 live=0")) "exit=$($debugRun.ExitCode) $debugArc" ($debugRun.Out + $debugRun.Err)
+
+    # Release builds omit --verify, so the program prints no accounting line.
+    $releaseRun = Invoke-Captured (@("run", "--project", $appProject, "-c", "Release") + $sdkProps) -Environment $sdkEnv
+    Write-SdkResult "sdk/run-release" (($releaseRun.ExitCode -eq 0) -and ($releaseRun.Out -match "Hello, ArcSharp SDK!") -and ($releaseRun.Err -notmatch '\[arc\] alloc=')) "exit=$($releaseRun.ExitCode), no accounting line" ($releaseRun.Out + $releaseRun.Err)
+
+    $noCompiler = Invoke-Captured @("build", $appProject) -Environment $sdkEnv
+    Write-SdkResult "sdk/missing-compiler" (($noCompiler.ExitCode -ne 0) -and (($noCompiler.Out + $noCompiler.Err) -match "Set ArcSharpCompilerPath")) "exit=$($noCompiler.ExitCode), names the property" ($noCompiler.Out + $noCompiler.Err)
+
+    $diagProject = New-SdkProject "sdk-diagnostic" (Join-Path $root "samples/negative/break.cs")
+    $diag = Invoke-Captured (@("build", $diagProject) + $sdkProps) -Environment $sdkEnv
+    Write-SdkResult "sdk/diagnostic" (($diag.ExitCode -ne 0) -and (($diag.Out + $diag.Err) -match "CS0139")) "exit=$($diag.ExitCode), compiler error reported" ($diag.Out + $diag.Err)
+
     Invoke-Sample generics "alloc=72 dead=72 freed=72 live=0" "generics PASS" @("generics", "generics_lib")
     Invoke-Sample generic_structs "alloc=28 dead=28 freed=28 live=0" "layout=20,30,99,40" @("generic_structs")
     Invoke-Sample inherit       "alloc=5 dead=5 freed=5 live=0" "sum=42"                     @("inherit")

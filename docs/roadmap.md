@@ -658,11 +658,12 @@ across the four-platform matrix.
 
 **Steps.**
 
-1. Ship `ArcSharp.Sdk`, used in place of `Microsoft.NET.Sdk`, so `dotnet build`
+1. **Implemented.** Ship `ArcSharp.Sdk`, used in place of `Microsoft.NET.Sdk`, so `dotnet build`
    and `dotnet run` invoke ArcSharp and produce the native executable.
+   See [ArcSharp SDK](features/arcsharp-sdk.md).
 2. Publish the [analyser package](features/analyser-package.md), with its
-   rules generated from the shared catalogue. The release workflow builds a GitHub release asset from
-   a version tag for manual publication to NuGet.org.
+   rules generated from the shared catalogue. The release workflow builds a
+   GitHub release asset from a version tag for manual publication to NuGet.org.
 3. Add incremental compilation.
 4. Add a language server on Roslyn's workspace.
 

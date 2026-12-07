@@ -34,9 +34,9 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
-## Results (119 samples, Windows x64, 5 December 2026)
+## Results (119 samples, Windows x64, 7 December 2026)
 
-`tools\verify.ps1` reported **262 passed, 0 failed** with the .NET 11.0.100 SDK.
+`tools\verify.ps1` reported **267 passed, 0 failed** with the .NET 11.0.100 SDK.
 Every sample was compiled through the [LLVM optimisation
 pipeline](features/optimisation-pipeline.md) at `-O2`. The harness ran two
 further samples without an optimisation flag to exercise the compiler's
@@ -45,7 +45,7 @@ default. The run used the
 sample and checked [PDB output and allocation stacks](features/debug-information.md).
 The harness covers 119 sample programs, 5 leak-report checks (`ARC_LEAKS=1`),
 111 must-fail diagnostics, run-time abort and command-line checks, cycle and
-`ARC3200` diagnostics, analyser tests, the reference surface, and 5 release
+`ARC3200` diagnostics, analyser tests, the reference surface, the [ArcSharp SDK](features/arcsharp-sdk.md) (5 checks), and 5 release
 checks. The sample, leak and abort checks build with `--verify`. The release
 checks build five samples without it, with the verification environment
 variables set, and require the same exit codes and output with no accounting
