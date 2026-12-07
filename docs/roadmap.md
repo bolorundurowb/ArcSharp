@@ -660,8 +660,9 @@ across the four-platform matrix.
 
 1. Ship `ArcSharp.Sdk`, used in place of `Microsoft.NET.Sdk`, so `dotnet build`
    and `dotnet run` invoke ArcSharp and produce the native executable.
-2. Publish the analyser package, with its rules generated from the shared
-   catalogue.
+2. Publish the [analyser package](features/analyser-package.md), with its
+   rules generated from the shared catalogue. The package and release
+   workflow are implemented. A tagged release publishes it to NuGet.org.
 3. Add incremental compilation.
 4. Add a language server on Roslyn's workspace.
 

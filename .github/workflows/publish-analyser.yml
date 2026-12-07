@@ -1,0 +1,40 @@
+name: Publish analyser package
+
+on:
+    release:
+        types: [published]
+
+permissions:
+    contents: read
+
+jobs:
+    publish:
+        runs-on: ubuntu-24.04
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+
+            - uses: actions/setup-dotnet@v6
+              with:
+                  global-json-file: global.json
+
+            - name: Pack the release version
+              shell: bash
+              env:
+                  RELEASE_TAG: ${{ github.event.release.tag_name }}
+              run: |
+                  if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+                      echo "::error::Use a release tag such as v1.2.3 or v1.2.3-preview.1."
+                      exit 1
+                  fi
+                  dotnet test analyzers/ArcSharp.Analyzers.Tests -c Release
+                  dotnet pack analyzers/ArcSharp.Analyzers -c Release -o artifacts/analyser -p:PackageVersion="${RELEASE_TAG#v}"
+
+            - name: Push to NuGet.org
+              shell: bash
+              env:
+                  NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+              run: |
+                  dotnet nuget push 'artifacts/analyser/*.nupkg' \
+                      --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
