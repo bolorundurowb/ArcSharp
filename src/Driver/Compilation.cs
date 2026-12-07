@@ -82,23 +82,34 @@ public static class Compilation
 
         var lifetime = LifetimeAnalysis.Analyze(program, o.DumpOwnership ? Console.Error : null);
         var emitter = new Emitter(program, triple, lifetime, o.BoundsChecks);
-        var ir = emitter.Emit();
+        using var context = LlvmObjectWriter.CreateContext();
+        if (!emitter.TryEmitModule(context, out var emittedModule, out var emitError))
+        {
+            Console.Error.WriteLine($"error: could not build LLVM module: {emitError.Trim()}");
+            return 1;
+        }
+
+        using var module = emittedModule;
 
         var baseName = string.IsNullOrEmpty(o.Output)
             ? Path.GetFileNameWithoutExtension(o.Inputs[0])
             : o.Output;
-        var llPath = baseName + ".ll";
-        File.WriteAllText(llPath, ir);
-        Console.Error.WriteLine($"[arcsharp] wrote {llPath}");
-
         if (o.EmitLlvmOnly)
         {
+            var llPath = baseName + ".ll";
+            if (!module.TryPrintToFile(llPath, out var printError))
+            {
+                Console.Error.WriteLine($"error: could not write {llPath}: {printError.Trim()}");
+                return 1;
+            }
+
+            Console.Error.WriteLine($"[arcsharp] wrote {llPath}");
             return 0;
         }
 
         var exe = baseName + (windows ? ".exe" : "");
         var objPath = baseName + (windows ? ".obj" : ".o");
-        if (!LlvmObjectWriter.TryWriteObject(ir, triple, objPath, o.OptLevel, out var objectError))
+        if (!LlvmObjectWriter.TryWriteObject(module, triple, objPath, o.OptLevel, out var objectError))
         {
             Console.Error.WriteLine($"error: could not build {objPath}: {objectError.Trim()}");
             return 1;

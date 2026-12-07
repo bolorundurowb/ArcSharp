@@ -1,5 +1,10 @@
 # Debug information and allocation stacks
 
+LLVMSharp builds the line tables as the emitter constructs the module. The
+debug info builder creates a subprogram scope for each source method, and the
+instruction builder attaches the current statement's source location as it
+creates instructions.
+
 Linked Windows builds write `<base>.pdb` alongside `<base>.exe`. Keep the two
 files together and open the executable in a native Windows debugger. The PDB
 maps emitted methods and instructions to C# source files and statement

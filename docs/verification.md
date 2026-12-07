@@ -7,19 +7,20 @@ runner. `-Clang <path>` overrides the default, which is
 See [Getting started](getting-started.md) for the prerequisites.
 
 The harness builds the compiler with the .NET 11 SDK selected by `global.json`,
-compiles each sample in `samples/` to LLVM IR, writes the object file through the LLVM C API
+builds each sample's LLVM module in memory, writes the object file through the LLVM C API
 after running the [LLVM optimisation pipeline](features/optimisation-pipeline.md)
 (`-O2` by default; pass `-OptLevel 0` for the unoptimised build, which the
 harness also exercises by omitting the optimisation flag for two samples each
 run), and uses `clang` to link it
 with `runtime/arc_runtime.c` into a native executable,
 runs it, and checks program output, exit status,
-and ARC accounting. It runs every sample with [ARC checking](features/arc-checking-mode.md)
+and ARC accounting. It checks that native sample builds leave no `.ll` file
+and that the emit-only warning checks produce one. It runs every sample with [ARC checking](features/arc-checking-mode.md)
 enabled. It also compiles the must-fail samples, checks the `ARC3100` cycle
 warnings, runs the analyser unit tests, and checks the reference assembly
 surface, including the exception, delegate and task APIs from `corelib/`. The
 CI matrix includes Windows x64, Linux x64, Linux ARM64 and macOS ARM64.
-The macOS ARM64 result is pending. The results below record a Windows x64 run.
+All four jobs passed on [PR #57](https://github.com/bolorundurowb/ArcSharp/actions/runs/47576012092). The tables below record a Windows x64 run.
 
 Each run prints `[arc] alloc=A dead=D freed=F live=L` to stderr:
 `alloc` = objects created, `dead` = objects whose strong count hit 0 (destructor
@@ -421,10 +422,34 @@ Each matrix job compiles and runs the full suite on its own architecture. See
 [Native platform targets](features/native-targets.md) for the target triples
 and runner labels.
 
-The Windows x64 harness returned 256 passed and 0 failed with the target matrix
-changes. The Linux x64 and Linux ARM64 jobs passed in CI. The original macOS
-ARM64 job failed to load the native LLVM library from NuGet. The new macOS ARM64
-job uses the Homebrew library described in [Native platform targets](features/native-targets.md#native-llvm-on-macos-arm64).
+The default verification harness, which uses LLVM optimisation level 2,
+reported **262 passed, 0 failed** on each platform in
+the Windows x64, Linux x64, Linux ARM64 and macOS ARM64 matrix on
+[PR #57](https://github.com/bolorundurowb/ArcSharp/actions/runs/47576012092).
+The macOS ARM64 job used Homebrew LLVM 22 on a macOS 26 runner.
+
+The optimised Windows x64 harness reported **262 passed, 0 failed** with
+the LLVMSharp entry wrapper. LLDB hit a source breakpoint at line 29
+in `samples/inherit.cs` and stepped to line 30 in `Program.Main` on Windows x64.
+The sample was built at `-O0` with its matching PDB. The emit-only command
+printed the module with the builder-generated `main` and produced only a
+`.ll` file.
+
+The optimised Windows x64 harness again reported **262 passed, 0 failed**
+after moving debug metadata and the entry wrapper's runtime tables to
+LLVMSharp, the Windows x64 inheritance sample still stepped from line 29 to
+line 30 in LLDB. The printed module contained the C# line tables with no
+temporary source-position markers. For a Linux x64 target, Clang compiled the
+printed module into an ELF object and LLDB resolved `Program.Main` to
+`samples/inherit.cs` using the DWARF line table.
+
+With the complete LLVMSharp emitter, the optimised Windows x64 harness
+reported **262 passed, 0 failed**. The Windows x64 `inherit` build wrote the
+object, executable and PDB. LLDB stopped at line 29 and stepped to line 30.
+`--emit-llvm` wrote a single `.ll` file with the generated entry function
+and source locations. Cross-emission from Windows produced Linux x64 and
+ARM64 ELF objects and a macOS ARM64 Mach-O object. LLDB resolved
+`Program.Main` to line 27 of `samples/inherit.cs` in all three objects.
 
 After the CLI cleanup removed the external object writer and the missing-`llc`
 check, the Linux ARM64 harness reported **257 passed, 0 failed** in a .NET

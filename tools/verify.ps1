@@ -100,7 +100,8 @@ try {
         $out = $run.Out
         $err = $run.Err
         $arc = ($err -split "`r?`n" | Where-Object { $_ -match '\[arc\] alloc=' }) -join ""
-        $ok = ($run.ExitCode -eq $ExpectedExitCode) -and ($arc -ceq "[arc] $Accounting") -and ($out -match [regex]::Escape($Want)) -and ($err -notmatch '\[arc-check\]')
+        $wroteIr = Test-Path -LiteralPath "$outBase.ll"
+        $ok = ($run.ExitCode -eq $ExpectedExitCode) -and ($arc -ceq "[arc] $Accounting") -and ($out -match [regex]::Escape($Want)) -and ($err -notmatch '\[arc-check\]') -and -not $wroteIr
         if ($ok) {
             Write-Host "PASS  $Name  ($arc; output ok)"
             $err -split "`r?`n" | Where-Object { $_ -match '^\[arc-stats\]' } | ForEach-Object {
@@ -110,6 +111,7 @@ try {
         }
         else {
             Write-Host "FAIL  $Name  want_exit=$ExpectedExitCode got_exit=$($run.ExitCode) want='[arc] $Accounting' got='$arc' want_out='$Want' got_out='$out'"
+            if ($wroteIr) { Write-Host "Native build unexpectedly wrote $outBase.ll" }
             Write-Host $err
             $script:fail++
         }
@@ -266,7 +268,7 @@ try {
         $run = Invoke-Captured (@($dll) + $a)
         $text = $run.Out + $run.Err
         $found = $text -match [regex]::Escape($Code)
-        $ok = ($run.ExitCode -eq 0) -and ($found -eq $Expected)
+        $ok = ($run.ExitCode -eq 0) -and ($found -eq $Expected) -and (Test-Path -LiteralPath "$outBase.ll" -PathType Leaf)
         if ($ok) {
             $want = if ($Expected) { "warns" } else { "clean" }
             Write-Host "PASS  warn/$Name  ($Code $want)"

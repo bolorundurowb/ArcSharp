@@ -1,10 +1,9 @@
 using System.Runtime.InteropServices;
-using System.Text;
 using LLVMSharp.Interop;
 
 namespace ArcSharp.CodeGen;
 
-// The LLVM C API parses the emitter’s IR text and writes the object file.
+// The LLVM C API optimises the module and writes the object file.
 public static class LlvmObjectWriter
 {
     private static bool _x86Initialised;
@@ -21,7 +20,9 @@ public static class LlvmObjectWriter
         }
     }
 
-    public static bool TryWriteObject(string irText, string triple, string objectPath, int optLevel, out string error)
+    public static LLVMContextRef CreateContext() => LLVMContextRef.Create();
+
+    public static bool TryWriteObject(LLVMModuleRef module, string triple, string objectPath, int optLevel, out string error)
     {
         var arm64 = triple.StartsWith("aarch64-", StringComparison.Ordinal)
             || triple.StartsWith("arm64-", StringComparison.Ordinal);
@@ -45,32 +46,11 @@ public static class LlvmObjectWriter
             _x86Initialised = true;
         }
 
-        using var context = LLVMContextRef.Create();
-
-        // The parser takes ownership of the buffer and frees it, so it must not be disposed here.
-        var input = LLVMMemoryBufferRef.CreateWithMemoryRangeCopy(Encoding.UTF8.GetBytes(irText), "arcsharp.ll");
-        if (!context.TryParseIR(input, out var module, out error))
-        {
-            return false;
-        }
-
-        try
-        {
-            return TryEmit(module, triple, arm64, objectPath, optLevel, out error);
-        }
-        finally
-        {
-            module.Dispose();
-        }
+        return TryEmit(module, triple, arm64, objectPath, optLevel, out error);
     }
 
     private static bool TryEmit(LLVMModuleRef module, string triple, bool arm64, string objectPath, int optLevel, out string error)
     {
-        if (!module.TryVerify(LLVMVerifierFailureAction.LLVMReturnStatusAction, out error))
-        {
-            return false;
-        }
-
         if (!LLVMTargetRef.TryGetTargetFromTriple(triple, out var target, out error))
         {
             return false;

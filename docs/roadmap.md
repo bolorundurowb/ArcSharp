@@ -112,7 +112,7 @@ and threads are not targets.
 
 Each of these was run on Windows x64 with `tools\verify.ps1`. GitHub Actions
 runs the same harness for pull requests targeting `master` on Windows x64,
-Linux x64, Linux ARM64 and macOS ARM64. The macOS ARM64 result is pending.
+Linux x64, Linux ARM64 and macOS ARM64. All four jobs passed on [PR #57](https://github.com/bolorundurowb/ArcSharp/actions/runs/47576012092).
 See [Native platform targets](features/native-targets.md).
 The latest local results are in [Verification](verification.md).
 
@@ -625,7 +625,11 @@ contract.
 **Steps.**
 
 1. Build modules through the LLVM C API (LLVMSharp) instead of text, and emit
-   object files directly. **In progress.** Native builds write the object through the LLVM C API and link it with Clang. Direct module construction remains. See [LLVM C API object writer](features/llvm-c-api.md).
+   object files directly. **Implemented.** LLVMSharp builds the complete
+   module, including method bodies, declarations, globals and debug metadata.
+   It writes the object file, which Clang links with the runtime. The
+   `--emit-llvm` option prints the module for inspection.
+   See [LLVM C API object writer](features/llvm-c-api.md).
 2. Emit debug information, including PDB files on Windows, and allocation
    stacks in the leak report. **Implemented.** See [Debug information and
    allocation stacks](features/debug-information.md).
@@ -638,8 +642,8 @@ contract.
    the runtime with `-DARC_VERIFY`. Without it the accounting, the checks and
    the leak report are compiled out. See [Verify build mode](features/verify-build-mode.md).
 5. Run native verification on Windows x64, Linux x64, Linux ARM64 and macOS ARM64.
-   **Awaiting CI verification.** The three existing jobs have passed. The new
-   macOS ARM64 job uses Homebrew LLVM 22 on a macOS 26 runner.
+   **Verified.** All four jobs passed on [PR #57](https://github.com/bolorundurowb/ArcSharp/actions/runs/47576012092).
+   The macOS ARM64 job uses Homebrew LLVM 22 on a macOS 26 runner.
    See [Native platform targets](features/native-targets.md).
 
 **Done when.** The harness passes with optimisation switched on. A debugger

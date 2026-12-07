@@ -4,7 +4,7 @@
 
 <p align="center">
   <strong>Native C# without a garbage collector.</strong><br>
-  A proof-of-concept compiler from C# 12 to LLVM IR, with automatic reference counting.
+  A proof-of-concept native compiler for C# 12, with automatic reference counting and an LLVM backend.
 </p>
 
 <p align="center">

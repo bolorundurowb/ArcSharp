@@ -1,113 +1,75 @@
 using ArcSharp.Binding;
+using LLVMSharp.Interop;
 
 namespace ArcSharp.CodeGen;
 
 public sealed partial class Emitter
 {
-    private readonly List<string> _debugNodes = [];
-    private readonly Dictionary<string, int> _debugFiles = [];
-    private readonly Dictionary<(string File, int Scope), int> _debugFileScopes = [];
-    private readonly Dictionary<(int Scope, int Line, int Column), string> _debugLocations = [];
-    private int? _debugUnit;
-    private int _debugSignature;
-    private int _debugScope;
+    private LLVMDIBuilderRef _debugBuilder;
+    private LLVMMetadataRef _debugSignature;
+    private LLVMMetadataRef _debugScope;
     private string _debugFile = "";
-    private string _debugLocation = "";
+    private readonly Dictionary<string, LLVMMetadataRef> _debugFiles = [];
+    private readonly Dictionary<string, LLVMMetadataRef> _debugFileScopes = [];
 
-    private int DebugNode(string text)
+    private void BeginMethodDebug(BoundMethodBody body)
     {
-        var id = _debugNodes.Count;
-        _debugNodes.Add($"!{id} = {text}");
-        return id;
+        _debugFile = body.Source?.File ?? "";
+        _debugFileScopes.Clear();
+        if (body.Source is not { File.Length: > 0 } source)
+        {
+            return;
+        }
+
+        if (_debugBuilder.Handle == IntPtr.Zero)
+        {
+            _debugBuilder = _module.CreateDIBuilder();
+            var unitFile = DebugFile(source.File);
+            _debugBuilder.CreateCompileUnit(LLVMDWARFSourceLanguage.LLVMDWARFSourceLanguageC_sharp, unitFile,
+                "ArcSharp", 0, "", 0, "", LLVMDWARFEmissionKind.LLVMDWARFEmissionLineTablesOnly,
+                0, 0, 0, "", "");
+            _debugSignature = _debugBuilder.CreateSubroutineType(unitFile, [default], LLVMDIFlags.LLVMDIFlagZero);
+            _module.AddModuleFlag("Debug Info Version", LLVMModuleFlagBehavior.LLVMModuleFlagBehaviorWarning, 3);
+            if (_triple == "x86_64-pc-windows-msvc")
+            {
+                _module.AddModuleFlag("CodeView", LLVMModuleFlagBehavior.LLVMModuleFlagBehaviorWarning, 1);
+            }
+            else
+            {
+                _module.AddModuleFlag("Dwarf Version", LLVMModuleFlagBehavior.LLVMModuleFlagBehaviorWarning, 4);
+            }
+        }
+
+        var method = body.Method;
+        var file = DebugFile(source.File);
+        _debugScope = _debugBuilder.CreateFunction(file, $"{method.Owner.Name}.{method.Name}", method.MangledName,
+            file, (uint)source.Line, _debugSignature, 0, 1, (uint)source.Line, LLVMDIFlags.LLVMDIFlagZero, 0);
+        _function.Subprogram = _debugScope;
+        _builder.CurrentDebugLocation2 = DebugStatementLocation(new SourcePosition(_debugFile, 0, 0));
     }
 
-    private static string DebugString(string text) => $"\"{LlvmBytes(text, out _)}\"";
-
-    private int DebugFile(string path)
+    private LLVMMetadataRef DebugFile(string path)
     {
         if (!_debugFiles.TryGetValue(path, out var file))
         {
             var fullPath = Path.GetFullPath(path);
-            file = DebugNode($"!DIFile(filename: {DebugString(Path.GetFileName(fullPath))}, " +
-                $"directory: {DebugString(Path.GetDirectoryName(fullPath) ?? "")})");
+            file = _debugBuilder.CreateFile(Path.GetFileName(fullPath), Path.GetDirectoryName(fullPath) ?? "");
             _debugFiles.Add(path, file);
         }
 
         return file;
     }
 
-    private string BeginMethodDebug(BoundMethodBody body)
-    {
-        _debugLocation = "";
-        _debugFile = body.Source?.File ?? "";
-        if (_debugFile.Length == 0 || body.Source is not { } source)
-        {
-            return "";
-        }
-
-        var file = DebugFile(_debugFile);
-        if (_debugUnit == null)
-        {
-            _debugUnit = DebugNode($"distinct !DICompileUnit(language: DW_LANG_C_sharp, file: !{file}, " +
-                "producer: \"ArcSharp\", isOptimized: false, runtimeVersion: 0, emissionKind: LineTablesOnly)");
-            var types = DebugNode("!{null}");
-            _debugSignature = DebugNode($"!DISubroutineType(types: !{types})");
-        }
-
-        var method = body.Method;
-        var name = DebugString($"{method.Owner.Name}.{method.Name}");
-        _debugScope = DebugNode($"distinct !DISubprogram(name: {name}, linkageName: {DebugString(method.MangledName)}, " +
-            $"scope: !{file}, file: !{file}, line: {source.Line}, scopeLine: {source.Line}, type: !{_debugSignature}, " +
-            $"spFlags: DISPFlagDefinition, unit: !{_debugUnit})");
-        _debugLocation = DebugLocation(_debugScope, 0, 0);
-        return $" !dbg !{_debugScope}";
-    }
-
-    private string DebugStatementLocation(SourcePosition source)
+    private LLVMMetadataRef DebugStatementLocation(SourcePosition source)
     {
         var scope = _debugScope;
-        if (_debugFile != source.File && source.File.Length > 0)
+        if (source.File.Length > 0 && source.File != _debugFile &&
+            !_debugFileScopes.TryGetValue(source.File, out scope))
         {
-            var key = (source.File, _debugScope);
-            if (!_debugFileScopes.TryGetValue(key, out scope))
-            {
-                scope = DebugNode($"!DILexicalBlockFile(scope: !{_debugScope}, file: !{DebugFile(source.File)}, discriminator: 0)");
-                _debugFileScopes.Add(key, scope);
-            }
+            scope = _debugBuilder.CreateLexicalBlockFile(_debugScope, DebugFile(source.File), 0);
+            _debugFileScopes.Add(source.File, scope);
         }
 
-        return DebugLocation(scope, source.Line, source.Column);
-    }
-
-    private string DebugLocation(int scope, int line, int column)
-    {
-        var key = (scope, line, column);
-        if (!_debugLocations.TryGetValue(key, out var attachment))
-        {
-            var id = DebugNode($"!DILocation(line: {line}, column: {column}, scope: !{scope})");
-            attachment = $", !dbg !{id}";
-            _debugLocations.Add(key, attachment);
-        }
-
-        return attachment;
-    }
-
-    private void EmitDebugMetadata()
-    {
-        if (_debugUnit is not { } unit)
-        {
-            return;
-        }
-
-        var version = DebugNode("!{i32 2, !\"Debug Info Version\", i32 3}");
-        var format = _triple == "x86_64-pc-windows-msvc"
-            ? DebugNode("!{i32 2, !\"CodeView\", i32 1}")
-            : DebugNode("!{i32 2, !\"Dwarf Version\", i32 4}");
-        _mod.AppendLine($"!llvm.dbg.cu = !{{!{unit}}}");
-        _mod.AppendLine($"!llvm.module.flags = !{{!{version}, !{format}}}");
-        foreach (var node in _debugNodes)
-        {
-            _mod.AppendLine(node);
-        }
+        return _context.CreateDebugLocation((uint)source.Line, (uint)source.Column, scope, default);
     }
 }

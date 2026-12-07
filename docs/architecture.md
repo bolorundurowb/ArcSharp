@@ -3,7 +3,7 @@
 ArcSharp is a proof-of-concept compiler for a subset of C# 12. The compiler
 that exists today replaces the .NET garbage collector with **ARC (Automatic
 Reference Counting)**: every heap object has a count, and it is destroyed when
-that count reaches zero. It emits textual **LLVM IR**, links against a small
+that count reaches zero. It builds an **LLVM module**, emits native object code and links against a small
 **C runtime**, and produces a native executable. The CI matrix includes
 Windows x64, Linux x64, Linux ARM64 and macOS ARM64. The compiler itself is written in
 C# (.NET 11, LangVersion 12).
@@ -78,7 +78,7 @@ What the compiler does today:
                                                 │  (in CodeGen) │   applied during emit)
                                                 └──────┬────────┘
                                                        ▼
-                                                ┌───────────────┐   .ll
+                                                ┌───────────────┐   LLVM module
                                                 │ LLVM emitter  │ ───────┐
                                                 └───────────────┘        │
                                                                          ▼
@@ -88,15 +88,16 @@ What the compiler does today:
                                                program.exe
 ```
 
-The LLVM C API parses and verifies the IR in-process, then writes the object
-file. With `-O1` or above, it runs the LLVM optimisation pipeline before
+The emitter builds and verifies the module in-process with LLVMSharp. It
+creates the method bodies, declarations, globals, native entry wrapper and
+debug metadata through the LLVM C API. With `-O1` or above, the object writer runs the LLVM optimisation pipeline before
 writing the object. The optimiser treats every retain and release as an
 opaque side effect because the ARC runtime functions are unattributed
 `declare`s. See
 [LLVM C API object writer](features/llvm-c-api.md) and
-[LLVM optimisation pipeline](features/optimisation-pipeline.md). The emitter
-still produces text, so the module is parsed from text until the builder work
-is done. Clang compiles the runtime and links it with the object file.
+[LLVM optimisation pipeline](features/optimisation-pipeline.md). Use
+`--emit-llvm` to print the unoptimised module as `.ll`. Clang compiles
+the runtime and links it with the object file.
 
 Roslyn parses and binds, and the lowering builds the same bound tree the
 emitter consumes. The lifetime pass analyses that tree before emission. The
