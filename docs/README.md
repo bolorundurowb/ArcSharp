@@ -96,6 +96,8 @@ before you rely on it for anything beyond experiments.
 - [Debug information and allocation stacks](features/debug-information.md)
 - [Native platform targets](features/native-targets.md)
 - [ArcSharp SDK](features/arcsharp-sdk.md)
+- [Distribution (planned)](features/distribution.md)
+- [Installer (planned)](features/installer.md)
 - [Comparing ArcSharp with the .NET garbage collector](features/gc-comparison.md)
 
 ## Logo
