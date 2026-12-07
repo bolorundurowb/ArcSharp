@@ -5,7 +5,7 @@ ArcSharp compiler release. Keep the reference private when packing your own
 library.
 
 ```xml
-<PackageReference Include="ArcSharp.Analyzers" Version="RELEASE_VERSION" PrivateAssets="all" />
+<PackageReference Include="ArcSharp.Analyzers" Version="0.1.0" PrivateAssets="all" />
 ```
 
 Roslyn runs the analyser during ordinary builds and in compatible editors.
@@ -32,7 +32,7 @@ Build code that declares a class with a strong field of its own type and uses
 an unsupported construct such as a lock statement. Check the build for both
 `ARC3100` and `ARC3001`, and check that Roslyn reports no analyser load failures.
 
-Publishing a GitHub release with a tag such as `v1.2.3` runs the package
-workflow. It takes the NuGet version from the release tag and uses the
-repository's `NUGET_API_KEY` secret to push to NuGet.org. Configure that secret
-with permission to publish `ArcSharp.Analyzers` before releasing.
+Push a version tag from the commit to release. Use `v0.1.0` for the first
+release. The workflow runs the analyser tests, packs the tagged version,
+and attaches `ArcSharp.Analyzers.0.1.0.nupkg` to the GitHub release.
+Download that asset to publish it manually to NuGet.org.
