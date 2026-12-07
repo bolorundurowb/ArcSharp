@@ -39,6 +39,7 @@ before you rely on it for anything beyond experiments.
 
 ## Feature implementation
 
+- [NuGet analyser package](features/analyser-package.md)
 - [ARC checking mode](features/arc-checking-mode.md)
 - [Retain and release statistics](features/arc-statistics.md)
 - [M2 verification baseline](features/verification-baseline.md)

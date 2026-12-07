@@ -133,7 +133,7 @@ flag the program prints its own output alone. See
 - Diagnostics with stable codes, a definite-assignment warning, `ARC3001` for
   unsupported constructs, `ARC3100` for possible strong cycles, and `ARC3200`
   for `GC` calls that do nothing.
-- A Roslyn analyser in `analyzers/ArcSharp.Analyzers` that reports the same
+- A [Roslyn analyser package](docs/features/analyser-package.md) that reports the same
   `ARC3001`, `ARC3100` and `ARC3200` rules inside an ordinary `dotnet build`.
 - An MSBuild SDK, `ArcSharp.Sdk`, that builds a project into a native executable
   with `dotnet build` and runs it with `dotnet run`. See [ArcSharp SDK](docs/features/arcsharp-sdk.md).

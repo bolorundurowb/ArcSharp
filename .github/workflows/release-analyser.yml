@@ -1,0 +1,49 @@
+name: Release analyser package
+
+on:
+    push:
+        tags:
+            - 'v[0-9]*'
+
+permissions:
+    contents: read
+
+jobs:
+    release:
+        permissions:
+            contents: write
+        runs-on: ubuntu-24.04
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+
+            - uses: actions/setup-dotnet@v6
+              with:
+                  global-json-file: global.json
+
+            - name: Pack the release version
+              shell: bash
+              env:
+                  RELEASE_TAG: ${{ github.ref_name }}
+              run: |
+                  if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+                      echo "::error::Use a release tag such as v0.1.0 or v0.1.0-preview.1."
+                      exit 1
+                  fi
+                  dotnet test analyzers/ArcSharp.Analyzers.Tests -c Release
+                  dotnet pack analyzers/ArcSharp.Analyzers -c Release -o artifacts/analyser -p:PackageVersion="${RELEASE_TAG#v}"
+
+            - name: Create GitHub release
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  GH_REPO: ${{ github.repository }}
+                  RELEASE_TAG: ${{ github.ref_name }}
+              run: |
+                  package="artifacts/analyser/ArcSharp.Analyzers.${RELEASE_TAG#v}.nupkg"
+                  release_flags=(--verify-tag --generate-notes)
+                  if [[ "$RELEASE_TAG" == *-* ]]; then
+                      release_flags+=(--prerelease)
+                  fi
+                  gh release create "$RELEASE_TAG" "$package" "${release_flags[@]}"
