@@ -1,0 +1,7 @@
+<Project Sdk="ArcSharp.Sdk/0.1.0">
+
+  <PropertyGroup>
+    <AssemblyName>sdk_hello</AssemblyName>
+  </PropertyGroup>
+
+</Project>

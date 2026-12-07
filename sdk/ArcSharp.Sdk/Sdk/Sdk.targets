@@ -1,0 +1,58 @@
+<Project>
+
+  <!-- Build must be the first target in this file. MSBuild uses the first target as the default when the project does not name one, and DefaultTargets on an imported file is ignored. -->
+  <Target Name="Build" DependsOnTargets="ArcSharpCompile" />
+
+  <!-- dotnet run reads RunCommand after this target. The value is set below, so there is nothing to compute. -->
+  <Target Name="ComputeRunArguments" />
+
+  <PropertyGroup>
+    <ArcSharpClangPath Condition="'$(ArcSharpClangPath)' == ''">clang</ArcSharpClangPath>
+    <ArcSharpRuntimePath Condition="'$(ArcSharpRuntimePath)' == ''">$(MSBuildThisFileDirectory)../runtime/arc_runtime.c</ArcSharpRuntimePath>
+    <_ArcSharpRuntimeIdentifier Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</_ArcSharpRuntimeIdentifier>
+    <_ArcSharpRuntimeIdentifier Condition="'$(_ArcSharpRuntimeIdentifier)' == ''">$([System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier)</_ArcSharpRuntimeIdentifier>
+    <ArcSharpTarget Condition="'$(ArcSharpTarget)' == '' And '$(_ArcSharpRuntimeIdentifier)' == 'win-x64'">windows</ArcSharpTarget>
+    <ArcSharpTarget Condition="'$(ArcSharpTarget)' == '' And '$(_ArcSharpRuntimeIdentifier)' == 'linux-x64'">linux-x64</ArcSharpTarget>
+    <ArcSharpTarget Condition="'$(ArcSharpTarget)' == '' And '$(_ArcSharpRuntimeIdentifier)' == 'linux-arm64'">linux-arm64</ArcSharpTarget>
+    <ArcSharpTarget Condition="'$(ArcSharpTarget)' == '' And '$(_ArcSharpRuntimeIdentifier)' == 'osx-arm64'">macos-arm64</ArcSharpTarget>
+    <ArcSharpOptimization Condition="'$(ArcSharpOptimization)' == '' And '$(Configuration)' == 'Release'">2</ArcSharpOptimization>
+    <ArcSharpOptimization Condition="'$(ArcSharpOptimization)' == ''">0</ArcSharpOptimization>
+    <ArcSharpVerify Condition="'$(ArcSharpVerify)' == '' And '$(Configuration)' == 'Debug'">true</ArcSharpVerify>
+    <ArcSharpVerify Condition="'$(ArcSharpVerify)' == ''">false</ArcSharpVerify>
+    <ArcSharpBoundsChecks Condition="'$(ArcSharpBoundsChecks)' == ''">true</ArcSharpBoundsChecks>
+    <ArcSharpExecutableSuffix Condition="'$(ArcSharpTarget)' == 'windows'">.exe</ArcSharpExecutableSuffix>
+    <TargetFileName>$(AssemblyName)$(ArcSharpExecutableSuffix)</TargetFileName>
+    <TargetPath>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/$(OutDir)$(TargetFileName)'))</TargetPath>
+    <RunCommand>$(TargetPath)</RunCommand>
+  </PropertyGroup>
+
+  <Target Name="ArcSharpValidate">
+    <Error Condition="'$(ArcSharpCompilerPath)' == ''" Text="Set ArcSharpCompilerPath to the path of arcsharp.dll." />
+    <Error Condition="'$(ArcSharpCompilerPath)' != '' And !Exists('$(ArcSharpCompilerPath)')" Text="ArcSharpCompilerPath '$(ArcSharpCompilerPath)' does not exist." />
+    <Error Condition="'$(ArcSharpTarget)' == ''" Text="ArcSharp has no target for runtime identifier '$(_ArcSharpRuntimeIdentifier)'. Use win-x64, linux-x64, linux-arm64 or osx-arm64, or set ArcSharpTarget." />
+    <Error Condition="'$(OutputType)' != 'Exe'" Text="ArcSharp builds only executables. Set OutputType to Exe." />
+  </Target>
+
+  <Target Name="ArcSharpCompile" DependsOnTargets="ArcSharpValidate">
+    <PropertyGroup>
+      <_ArcSharpHost Condition="'$(DOTNET_HOST_PATH)' != ''">$(DOTNET_HOST_PATH)</_ArcSharpHost>
+      <_ArcSharpHost Condition="'$(_ArcSharpHost)' == ''">dotnet</_ArcSharpHost>
+      <_ArcSharpObjectBase>$(IntermediateOutputPath)$(AssemblyName)</_ArcSharpObjectBase>
+      <_ArcSharpVerifyFlag Condition="'$(ArcSharpVerify)' == 'true'">--verify</_ArcSharpVerifyFlag>
+      <_ArcSharpWarnAsError Condition="'$(TreatWarningsAsErrors)' == 'true'">-Werror</_ArcSharpWarnAsError>
+      <_ArcSharpNoBounds Condition="'$(ArcSharpBoundsChecks)' != 'true'">--no-bounds</_ArcSharpNoBounds>
+    </PropertyGroup>
+
+    <MakeDir Directories="$(IntermediateOutputPath);$(OutDir)" />
+
+    <Exec Command="&quot;$(_ArcSharpHost)&quot; &quot;$(ArcSharpCompilerPath)&quot; @(Compile->'&quot;%(FullPath)&quot;', ' ') -o &quot;$(_ArcSharpObjectBase)&quot; --target $(ArcSharpTarget) --clang &quot;$(ArcSharpClangPath)&quot; --runtime &quot;$(ArcSharpRuntimePath)&quot; -O$(ArcSharpOptimization) $(_ArcSharpVerifyFlag) $(_ArcSharpWarnAsError) $(_ArcSharpNoBounds)" />
+
+    <Copy SourceFiles="$(_ArcSharpObjectBase)$(ArcSharpExecutableSuffix)" DestinationFolder="$(OutDir)" />
+    <Copy Condition="'$(ArcSharpTarget)' == 'windows'" SourceFiles="$(_ArcSharpObjectBase).pdb" DestinationFolder="$(OutDir)" />
+  </Target>
+
+  <Target Name="Clean">
+    <RemoveDir Directories="$(BaseIntermediateOutputPath);$(BaseOutputPath)" />
+  </Target>
+
+</Project>

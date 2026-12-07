@@ -658,8 +658,9 @@ across the four-platform matrix.
 
 **Steps.**
 
-1. Ship `ArcSharp.Sdk`, used in place of `Microsoft.NET.Sdk`, so `dotnet build`
+1. **Implemented.** Ship `ArcSharp.Sdk`, used in place of `Microsoft.NET.Sdk`, so `dotnet build`
    and `dotnet run` invoke ArcSharp and produce the native executable.
+   See [ArcSharp SDK](features/arcsharp-sdk.md).
 2. Publish the analyser package, with its rules generated from the shared
    catalogue.
 3. Add incremental compilation.
