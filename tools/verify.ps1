@@ -16,7 +16,8 @@ param(
   [ValidateSet("windows", "linux-x64", "linux-arm64", "macos-arm64")]
   [string] $Target,
   [ValidateSet("0", "1", "2", "3")]
-  [string] $OptLevel = "2"
+  [string] $OptLevel = "2",
+  [string] $CompilerVersion
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -40,7 +41,9 @@ try {
     if (Test-Path $build) { Remove-Item -Recurse -Force $build }
     New-Item -ItemType Directory -Force -Path (Join-Path $build "out") | Out-Null
 
-    dotnet build -c Release | Out-Host
+    $buildArgs = @("build", "-c", "Release")
+    if ($CompilerVersion) { $buildArgs += "-p:Version=$CompilerVersion" }
+    dotnet @buildArgs | Out-Host
     if ($LASTEXITCODE -ne 0) { Write-Host "BUILD FAILED"; exit 1 }
 
     $dll = Join-Path $root "bin/Release/net11.0/arcsharp.dll"

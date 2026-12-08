@@ -8,12 +8,8 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $root = Split-Path $PSScriptRoot
 $build = Join-Path $root 'bin/Release/net11.0'
-$publish = Join-Path $WorkDir 'compiler'
-dotnet publish "$root/ArcSharp.csproj" -c Release --no-self-contained "-p:Version=$Version" -o $publish
-# The reference assembly is copied by the compiler's Build target.
-Copy-Item "$build/ArcSharp.References.dll" $publish -Force
 $archive = Join-Path $WorkDir "arcsharp-$Version-$Rid.zip"
-[IO.Compression.ZipFile]::CreateFromDirectory($publish, $archive)
+[IO.Compression.ZipFile]::CreateFromDirectory($build, $archive)
 $installed = Join-Path $WorkDir 'installed'
 [IO.Compression.ZipFile]::ExtractToDirectory($archive, $installed)
 

@@ -56,7 +56,9 @@ jobs:
 
             - name: Run verification harness
               shell: pwsh
-              run: ./tools/verify.ps1 -Target ${{ matrix.target }}
+              env:
+                  RELEASE_VERSION: ${{ inputs.version }}
+              run: ./tools/verify.ps1 -Target ${{ matrix.target }} -CompilerVersion $env:RELEASE_VERSION
 
             - uses: actions/download-artifact@v4
               if: inputs.version != ''
