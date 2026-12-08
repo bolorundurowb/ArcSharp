@@ -19,10 +19,18 @@ $project = Join-Path $app 'sdk_hello.csproj'
 [xml] $xml = Get-Content $project -Raw
 $xml.Project.Sdk = "ArcSharp.Sdk/$Version"
 $xml.Save($project)
-Set-Content "$app/nuget.config" '<configuration><packageSources><clear/><add key="release" value="../release-feed"/></packageSources></configuration>'
+[xml] $nugetConfig = '<configuration><packageSources><clear/><add key="release" value=""/></packageSources></configuration>'
+$nugetConfig.configuration.packageSources.add.SetAttribute('value', (Join-Path $WorkDir 'release-feed'))
+$nugetConfig.Save((Join-Path $app 'nuget.config'))
 $env:NUGET_PACKAGES = Join-Path $WorkDir 'smoke-packages'
 $clang = if ($IsWindows) { 'C:/Program Files/LLVM/bin/clang.exe' } else { 'clang' }
-$output = dotnet run --project $project -c Release "-p:ArcSharpCompilerPath=$installed/arcsharp.dll" "-p:ArcSharpClangPath=$clang"
+$buildProperties = @(
+    "-p:RuntimeIdentifier=$Rid"
+    "-p:ArcSharpCompilerPath=$installed/arcsharp.dll"
+    "-p:ArcSharpClangPath=$clang"
+)
+dotnet build $project -c Release @buildProperties
+$output = dotnet run --project $project -c Release --no-build @buildProperties
 if ($output -notcontains 'Hello, ArcSharp SDK!')
 {
     throw "Unexpected sdk_hello output: $output"
