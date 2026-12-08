@@ -32,7 +32,4 @@ Build code that declares a class with a strong field of its own type and uses
 an unsupported construct such as a lock statement. Check the build for both
 `ARC3100` and `ARC3001`, and check that Roslyn reports no analyser load failures.
 
-Push a version tag from the commit to release. Use `v0.1.0` for the first
-release. The workflow runs the analyser tests, packs the tagged version,
-and attaches `ArcSharp.Analyzers.0.1.0.nupkg` to the GitHub release.
-Download that asset to publish it manually to NuGet.org.
+The SDK, compiler and analyser ship together. See [ArcSharp releases](releases.md) for installation, tagging and publication.

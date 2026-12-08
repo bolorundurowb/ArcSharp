@@ -27,7 +27,7 @@ dotnet build -c Release -p:ArcSharpCompilerPath=C:\src\ArcSharp\bin\Release\net1
 dotnet run -p:ArcSharpCompilerPath=C:\src\ArcSharp\bin\Release\net11.0\arcsharp.dll
 ```
 
-The package is not published to nuget.org yet. Pack it from this repository
+For released versions, follow [ArcSharp releases](releases.md). To test a local build, pack it from this repository
 into a folder, and name that folder in a `nuget.config` beside the project:
 
 ```xml
@@ -147,8 +147,8 @@ Windows accepts both forms.
 - The SDK does not run the analyser package yet. That is
   [M13 step 2](../roadmap.md#m13--tooling).
 - The SDK builds only executables. `OutputType` must be `Exe`.
-- The package is not published, so the local feed in the examples is the only
-  way to use it today.
+- The local feed in the examples lets you test a development package independently
+  of published versions.
 
 ## Verification
 

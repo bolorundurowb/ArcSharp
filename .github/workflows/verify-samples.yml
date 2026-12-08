@@ -1,6 +1,11 @@
 name: Verify samples
 
 on:
+    workflow_call:
+        inputs:
+            version:
+                type: string
+                required: true
     pull_request:
         branches: [master]
 
@@ -15,15 +20,19 @@ jobs:
             matrix:
                 include:
                     - platform: Windows x64
+                      rid: win-x64
                       target: windows
                       runner: windows-2025
                     - platform: Linux x64
+                      rid: linux-x64
                       target: linux-x64
                       runner: ubuntu-24.04
                     - platform: Linux ARM64
+                      rid: linux-arm64
                       target: linux-arm64
                       runner: ubuntu-24.04-arm
                     - platform: macOS ARM64
+                      rid: osx-arm64
                       target: macos-arm64
                       runner: macos-26
         runs-on: ${{ matrix.runner }}
@@ -48,3 +57,24 @@ jobs:
             - name: Run verification harness
               shell: pwsh
               run: ./tools/verify.ps1 -Target ${{ matrix.target }}
+
+            - uses: actions/download-artifact@v4
+              if: inputs.version != ''
+              with:
+                  name: packages
+                  path: ${{ runner.temp }}/release-feed
+
+            - name: Archive and test the tagged compiler
+              if: inputs.version != ''
+              shell: pwsh
+              env:
+                  RELEASE_VERSION: ${{ inputs.version }}
+                  RELEASE_RID: ${{ matrix.rid }}
+              run: ./tools/test-release-archive.ps1 -Version $env:RELEASE_VERSION -Rid $env:RELEASE_RID -WorkDir $env:RUNNER_TEMP
+
+            - uses: actions/upload-artifact@v4
+              if: inputs.version != ''
+              with:
+                  name: compiler-${{ matrix.rid }}
+                  path: ${{ runner.temp }}/arcsharp-*.zip
+                  if-no-files-found: error

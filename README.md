@@ -136,7 +136,7 @@ flag the program prints its own output alone. See
 - A [Roslyn analyser package](docs/features/analyser-package.md) that reports the same
   `ARC3001`, `ARC3100` and `ARC3200` rules inside an ordinary `dotnet build`.
 - An MSBuild SDK, `ArcSharp.Sdk`, that builds a project into a native executable
-  with `dotnet build` and runs it with `dotnet run`. See [ArcSharp SDK](docs/features/arcsharp-sdk.md).
+  with `dotnet build` and runs it with `dotnet run`. See [ArcSharp SDK](docs/features/arcsharp-sdk.md) and [release installation](docs/features/releases.md).
 
 Exception filters, custom event accessors, and the .NET class
 library are not supported yet. The [Language reference](docs/language-reference.md)
