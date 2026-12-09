@@ -33,7 +33,7 @@
     <Error Condition="'$(OutputType)' != 'Exe'" Text="ArcSharp builds only executables. Set OutputType to Exe." />
   </Target>
 
-  <Target Name="ArcSharpCompile" DependsOnTargets="ArcSharpValidate">
+  <Target Name="ArcSharpPrepareCompile" DependsOnTargets="ArcSharpValidate">
     <PropertyGroup>
       <_ArcSharpHost Condition="'$(DOTNET_HOST_PATH)' != ''">$(DOTNET_HOST_PATH)</_ArcSharpHost>
       <_ArcSharpHost Condition="'$(_ArcSharpHost)' == ''">dotnet</_ArcSharpHost>
@@ -41,14 +41,42 @@
       <_ArcSharpVerifyFlag Condition="'$(ArcSharpVerify)' == 'true'">--verify</_ArcSharpVerifyFlag>
       <_ArcSharpWarnAsError Condition="'$(TreatWarningsAsErrors)' == 'true'">-Werror</_ArcSharpWarnAsError>
       <_ArcSharpNoBounds Condition="'$(ArcSharpBoundsChecks)' != 'true'">--no-bounds</_ArcSharpNoBounds>
+      <_ArcSharpInputsFile>$(_ArcSharpObjectBase).inputs</_ArcSharpInputsFile>
+      <_ArcSharpSuccessFile>$(_ArcSharpObjectBase).built</_ArcSharpSuccessFile>
+      <_ArcSharpPdb Condition="'$(ArcSharpTarget)' == 'windows'">$(OutDir)$(AssemblyName).pdb</_ArcSharpPdb>
+      <_ArcSharpCompilerFile>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(ArcSharpCompilerPath)'))</_ArcSharpCompilerFile>
+      <_ArcSharpRuntimeFile>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(ArcSharpRuntimePath)'))</_ArcSharpRuntimeFile>
+      <_ArcSharpCompilerDirectory>$([System.IO.Path]::GetDirectoryName('$(_ArcSharpCompilerFile)'))</_ArcSharpCompilerDirectory>
+      <_ArcSharpRuntimeDirectory>$([System.IO.Path]::GetDirectoryName('$(_ArcSharpRuntimeFile)'))</_ArcSharpRuntimeDirectory>
     </PropertyGroup>
 
-    <MakeDir Directories="$(IntermediateOutputPath);$(OutDir)" />
+    <ItemGroup>
+      <_ArcSharpDependencies Include="$(MSBuildProjectFullPath);$(MSBuildAllProjects);$(MSBuildThisFileDirectory)Sdk.props;$(MSBuildThisFileFullPath);$(_ArcSharpCompilerFile);$(_ArcSharpRuntimeFile)" />
+      <_ArcSharpDependencies Include="$(_ArcSharpCompilerDirectory)/*.dll;$(_ArcSharpCompilerDirectory)/*.json" />
+      <_ArcSharpDependencies Include="$(_ArcSharpRuntimeDirectory)/*.inc" />
+      <_ArcSharpDependencies Include="$(ArcSharpClangPath)" Condition="Exists('$(ArcSharpClangPath)')" />
+      <_ArcSharpBuildSettings Include="host=$(_ArcSharpHost);compiler=$(ArcSharpCompilerPath);runtime=$(ArcSharpRuntimePath);clang=$(ArcSharpClangPath);target=$(ArcSharpTarget);optimization=$(ArcSharpOptimization);verify=$(_ArcSharpVerifyFlag);warnings=$(_ArcSharpWarnAsError);bounds=$(_ArcSharpNoBounds);output=$(TargetPath)" />
+    </ItemGroup>
+
+    <!-- MSBuild only sees the current items when comparing timestamps. Record their
+         identities as well so deletions and changes to command-line properties rebuild. -->
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <WriteLinesToFile File="$(_ArcSharpInputsFile)"
+                      Lines="@(_ArcSharpBuildSettings);@(Compile->'%(FullPath)');@(_ArcSharpDependencies->'%(FullPath)')"
+                      Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+
+  <Target Name="ArcSharpCompile" DependsOnTargets="ArcSharpPrepareCompile"
+          Inputs="$(_ArcSharpInputsFile);@(Compile);@(_ArcSharpDependencies)"
+          Outputs="$(_ArcSharpSuccessFile);$(TargetPath);$(_ArcSharpPdb)">
+    <Delete Files="$(_ArcSharpSuccessFile)" />
+    <MakeDir Directories="$(OutDir)" />
 
     <Exec Command="&quot;$(_ArcSharpHost)&quot; &quot;$(ArcSharpCompilerPath)&quot; @(Compile->'&quot;%(FullPath)&quot;', ' ') -o &quot;$(_ArcSharpObjectBase)&quot; --target $(ArcSharpTarget) --clang &quot;$(ArcSharpClangPath)&quot; --runtime &quot;$(ArcSharpRuntimePath)&quot; -O$(ArcSharpOptimization) $(_ArcSharpVerifyFlag) $(_ArcSharpWarnAsError) $(_ArcSharpNoBounds)" />
 
     <Copy SourceFiles="$(_ArcSharpObjectBase)$(ArcSharpExecutableSuffix)" DestinationFolder="$(OutDir)" />
     <Copy Condition="'$(ArcSharpTarget)' == 'windows'" SourceFiles="$(_ArcSharpObjectBase).pdb" DestinationFolder="$(OutDir)" />
+    <Touch Files="$(_ArcSharpSuccessFile)" AlwaysCreate="true" />
   </Target>
 
   <Target Name="Clean">

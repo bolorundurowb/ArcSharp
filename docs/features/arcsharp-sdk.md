@@ -10,7 +10,7 @@ produces a native executable. The project file names the SDK in place of
 A project file looks like this:
 
 ```xml
-<Project Sdk="ArcSharp.Sdk/0.1.0">
+<Project Sdk="ArcSharp.Sdk/0.2.0">
 
   <PropertyGroup>
     <AssemblyName>hello</AssemblyName>
@@ -85,6 +85,7 @@ in the build output with their file and line.
 The compiler writes the executable and its intermediate object file to
 `obj/<Configuration>/`. The build copies the executable, and on Windows the
 PDB, to `bin/<Configuration>/`. `dotnet run` starts the copy in `bin/`.
+An unchanged build reuses those outputs. See [Incremental SDK builds](incremental-builds.md).
 
 Debug and Release differ in the same way as the verification harness. A Debug
 program prints the `[arc]` accounting line to standard error, and a Release
@@ -142,8 +143,6 @@ Windows accepts both forms.
 - The compile input is the list of `.cs` files on the command line. Windows
   limits a command line to about 32,000 characters, so a very large project can
   fail to build. Response files arrive with [M14](../roadmap.md#m14--shared-source-libraries).
-- Every build compiles the whole project. Incremental compilation is
-  [M13 step 3](../roadmap.md#m13--tooling).
 - SDK projects use ArcSharp's compiler diagnostics. Install
   [ArcSharp.Analyzers](analyser-package.md) to get the shared rules in ordinary
   .NET projects and compatible editors.
@@ -155,7 +154,7 @@ Windows accepts both forms.
 
 `tools\verify.ps1` has an `ArcSharp.Sdk` section. It packs the SDK into a
 private feed and builds `samples/sdk/sdk_hello` through it. The section checks
-these five things:
+the following:
 
 - `dotnet pack` produces the package.
 - `dotnet run` in Debug prints `Hello, ArcSharp SDK!` and the accounting line
@@ -163,5 +162,7 @@ these five things:
 - `dotnet run -c Release` prints the same output and no accounting line.
 - A build without `ArcSharpCompilerPath` fails and names the property.
 - A build of `samples/negative/break.cs` fails and reports `CS0139`.
+- Unchanged builds skip compilation. Changes to sources or options and missing
+  outputs trigger compilation.
 
 The results are recorded in [Verification](../verification.md).

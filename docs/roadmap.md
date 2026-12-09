@@ -670,7 +670,8 @@ stepped through `samples/inherit.cs` on Windows x64. See the
 2. **Implemented.** The [analyser package](features/analyser-package.md)
    uses the shared diagnostic catalogue. Tagged releases publish the analyser
    and SDK together to NuGet.org with OIDC trusted publishing.
-3. Add incremental compilation.
+3. **Implemented.** [Incremental SDK builds](features/incremental-builds.md)
+   reuse the native executable when the build inputs and options are unchanged.
 4. Add a language server on Roslyn's workspace.
 5. **Partially implemented.** Tagged releases attach a tested compiler ZIP
    for each native platform alongside the SDK and analyser packages.

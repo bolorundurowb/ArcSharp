@@ -94,6 +94,7 @@ for supported constructs and known issues.
 - [Debug information and allocation stacks](features/debug-information.md)
 - [Native platform targets](features/native-targets.md)
 - [ArcSharp SDK](features/arcsharp-sdk.md)
+- [Incremental SDK builds](features/incremental-builds.md)
 - [SDK, analyser and compiler releases](features/releases.md)
 - [Distribution and portable archives](features/distribution.md)
 - [Installer (planned)](features/installer.md)
