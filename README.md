@@ -173,9 +173,10 @@ ArcSharp is a proof of concept. The CI matrix runs the same harness on Windows
 x64, Linux x64, Linux ARM64 and macOS ARM64. It checks sample output and ARC
 accounting, compiler diagnostics, runtime failures and the analyser. See
 [Verification](docs/verification.md) for recorded results.
-The harness compiles every sample through the
-[LLVM optimisation pipeline](docs/features/optimisation-pipeline.md) at `-O2`;
-ARC operations stay opaque to it, so destruction timing is unchanged.
+The [M12 backend](docs/roadmap.md#m12--production-backend) is complete.
+The harness defaults to `-O2` through the
+[LLVM optimisation pipeline](docs/features/optimisation-pipeline.md).
+ARC operations stay opaque to LLVM, which preserves destruction timing.
 
 The M2 verification baseline checks exact ARC counts and destruction timing.
 Every heap object has a reference count. Roslyn parses and binds the source,

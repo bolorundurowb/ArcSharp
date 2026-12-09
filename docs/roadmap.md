@@ -148,6 +148,9 @@ The latest local results are in [Verification](verification.md).
   handles very deep graphs, and rejected resurrection. See
   [Deterministic finalisers](features/finalisers.md).
 - The M6 ordinary C# surface. Statements, operators, member forms, enums, struct storage and calls, patterns, generics with virtual and static abstract members, record classes, object initialisers, nullable values with boxing and updates, and `decimal`. See [Records](features/records.md), [Object initialisers](features/object-initialisers.md), [Generic dispatch](features/generic-dispatch.md), [Nullable values](features/nullable-values.md) and [Decimal](features/decimal.md).
+- M12 production backend. LLVMSharp emits optimised native object files with
+  source line information. Clang links them with the runtime, and ARC accounting
+  is enabled with `--verify`. See [M12 verification](verification.md#m12-closeout-9-december-2026).
 - M10 spans and managed references. Stack-backed spans use native stack
   storage, and heap-backed addresses carry their owner through calls,
   returns and ref fields. See [Spans and stack allocation](features/array-spans.md),
@@ -643,13 +646,15 @@ contract.
    the runtime with `-DARC_VERIFY`. Without it the accounting, the checks and
    the leak report are compiled out. See [Verify build mode](features/verify-build-mode.md).
 5. Run native verification on Windows x64, Linux x64, Linux ARM64 and macOS ARM64.
-   **Verified.** All four jobs passed on [PR #57](https://github.com/bolorundurowb/ArcSharp/actions/runs/47576012092).
+   **Verified.** All four jobs passed with the complete LLVMSharp backend on
+   [PR #58](https://github.com/bolorundurowb/ArcSharp/actions/runs/47710555222).
    The macOS ARM64 job uses Homebrew LLVM 22 on a macOS 26 runner.
    See [Native platform targets](features/native-targets.md).
 
-**Done when.** The harness passes with optimisation switched on. A debugger
-steps through a sample on Windows. Verification records passing native runs
-across the four-platform matrix.
+**Done.** The optimised harness passed on all four platforms, and LLDB
+stepped through `samples/inherit.cs` on Windows x64. See the
+[M12 verification results](verification.md#m12-closeout-9-december-2026) and
+[closeout benchmark medians](features/gc-comparison.md#m12-closeout-medians-9-december-2026).
 
 ---
 

@@ -416,6 +416,20 @@ Under .NET the target is still in memory because no collection has run, so the
 call returns `true`. That divergence is the point of the project.
 `cycle_weak` and `weak_null` use `WeakReference<T>` as well.
 
+## M12 closeout (9 December 2026)
+
+The Windows x64 closeout run of `tools\verify.ps1 -OptLevel 2` reported
+**267 passed, 0 failed** with .NET SDK 11.0.101 and Clang 22.1.8.
+
+The complete LLVMSharp backend reported **262 passed, 0 failed** on each
+of Windows x64, Linux x64, Linux ARM64 and macOS ARM64 in the default
+`-O2` harness on [PR #58](https://github.com/bolorundurowb/ArcSharp/actions/runs/47710555222).
+
+On Windows x64, LLDB loaded the PDB from an `-O0 --verify` build of
+`samples/inherit.cs`, hit the source breakpoint at line 29 in `Program.Main`,
+and stepped over to line 30. The sample printed `25` and `sum=42`, reported
+`alloc=5 dead=5 freed=5 live=0`, and exited with status 0.
+
 ## Native target checks
 
 Each matrix job compiles and runs the full suite on its own architecture. See
