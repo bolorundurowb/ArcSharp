@@ -6,6 +6,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+. "$PSScriptRoot/env.ps1"
 $root = Split-Path $PSScriptRoot
 $build = Join-Path $root 'bin/Release/net11.0'
 $archive = Join-Path $WorkDir "arcsharp-$Version-$Rid.zip"
@@ -29,7 +30,7 @@ $buildProperties = @(
     "-p:ArcSharpCompilerPath=$installed/arcsharp.dll"
     "-p:ArcSharpClangPath=$clang"
 )
-dotnet build $project -c Release @buildProperties --tl:off "-flp:logfile=$WorkDir/archive-build.log;verbosity=diagnostic"
+dotnet build $project -c Release @buildProperties
 $output = dotnet run --project $project -c Release --no-build @buildProperties
 if ($output -notcontains 'Hello, ArcSharp SDK!')
 {
