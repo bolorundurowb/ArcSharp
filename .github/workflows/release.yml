@@ -95,19 +95,27 @@ jobs:
                 id: nuget-login
                 with:
                     user: ${{ vars.NUGET_USER }}
-            -   name: Publish and verify original packages
+            -   name: Push both staged packages to NuGet
                 if: steps.stage.outputs.publish == 'true'
                 env:
                     NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
                 shell: bash
                 run: |
                     set -euo pipefail
-                    tag="$GITHUB_REF_NAME"
                     for id in ArcSharp.Analyzers ArcSharp.Sdk; do
                         package="original/$id.$VERSION.nupkg"
                         dotnet nuget push "$package" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
+                    done
+            -   name: Verify NuGet packages and publish GitHub release
+                if: steps.stage.outputs.publish == 'true'
+                shell: bash
+                run: |
+                    set -euo pipefail
+                    tag="$GITHUB_REF_NAME"
+                    for id in ArcSharp.Analyzers ArcSharp.Sdk; do
+                        package="original/$id.$VERSION.nupkg"
                         url="https://api.nuget.org/v3-flatcontainer/${id,,}/$VERSION/${id,,}.$VERSION.nupkg"
-                        curl -fsSL --retry 15 --retry-all-errors --retry-delay 15 "$url" -o public.nupkg
+                        curl -fsSL --max-time 30 --retry 60 --retry-all-errors --retry-delay 15 --retry-max-time 900 "$url" -o public.nupkg
                         python3 tools/check-release-package.py "$package" public.nupkg
                     done
                     gh release view "$tag" --json body --jq .body > notes.md

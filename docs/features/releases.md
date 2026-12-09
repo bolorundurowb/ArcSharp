@@ -39,8 +39,9 @@ SDK builds currently rely on compiler diagnostics.
    four hosts. Each host also extracts its compiler archive, restores the
    tagged SDK from a private feed and runs the SDK hello sample.
 4. The publish job stages both packages and all four archives on one draft
-   GitHub Release. It pushes the staged packages to NuGet.org, downloads them
-   from the feed and compares their contents, allowing for the repository
+   GitHub Release. It pushes both staged packages to NuGet.org before waiting
+   up to 15 minutes per package for the feed to serve it. It compares each
+   downloaded package with the staged copy, allowing for the repository
    signature. It then publishes the release with generated notes, links to the
    two packages and installation instructions. A prerelease tag produces a
    GitHub prerelease and prerelease NuGet packages.

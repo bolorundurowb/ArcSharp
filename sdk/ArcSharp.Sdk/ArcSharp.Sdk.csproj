@@ -10,6 +10,7 @@
         <NoWarn>$(NoWarn);NU5128</NoWarn>
         <PackageType>MSBuildSdk</PackageType>
         <PackageLicenseFile>LICENSE</PackageLicenseFile>
+        <PackageIcon>logo-mark.png</PackageIcon>
         <IsPackable>true</IsPackable>
         <IncludeBuildOutput>false</IncludeBuildOutput>
         <IncludeSymbols>false</IncludeSymbols>
@@ -19,6 +20,7 @@
         <None Include="Sdk/**" Pack="true" PackagePath="Sdk/"/>
         <None Include="../../runtime/*" Pack="true" PackagePath="runtime/"/>
         <None Include="../../LICENSE" Pack="true" PackagePath="/"/>
+        <None Include="../../docs/assets/logo-mark.png" Pack="true" PackagePath="/"/>
     </ItemGroup>
 
 </Project>
