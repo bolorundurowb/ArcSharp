@@ -672,7 +672,10 @@ stepped through `samples/inherit.cs` on Windows x64. See the
    and SDK together to NuGet.org with OIDC trusted publishing.
 3. **Implemented.** [Incremental SDK builds](features/incremental-builds.md)
    reuse the native executable when the build inputs and options are unchanged.
-4. Add a language server on Roslyn's workspace.
+4. **Implemented.** [Language server](features/language-server.md) on Roslyn's
+   workspace (`lsp/ArcSharp.LanguageServer`), providing diagnostics (`CS*`,
+   `ARC3001`, `ARC3100`, `ARC3200`), hover, go-to-definition, completion, and
+   document symbols over JSON-RPC stdio.
 5. **Partially implemented.** Tagged releases attach a tested compiler ZIP
    for each native platform alongside the SDK and analyser packages.
    PolyInstall installers remain planned. See [Distribution](features/distribution.md)

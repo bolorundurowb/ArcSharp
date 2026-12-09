@@ -95,6 +95,7 @@ for supported constructs and known issues.
 - [Native platform targets](features/native-targets.md)
 - [ArcSharp SDK](features/arcsharp-sdk.md)
 - [Incremental SDK builds](features/incremental-builds.md)
+- [Language server](features/language-server.md)
 - [SDK, analyser and compiler releases](features/releases.md)
 - [Distribution and portable archives](features/distribution.md)
 - [Installer (planned)](features/installer.md)
