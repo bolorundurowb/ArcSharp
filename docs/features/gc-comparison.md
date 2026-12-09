@@ -5,7 +5,9 @@ footprint and no collector pauses. This page records a measurement of that
 claim against the ordinary .NET runtime, on source that both compilers accept.
 It also records where the claim does not hold.
 
-The run below is one machine on 20 November 2026. Repeat it with
+The original run used one machine on 20 November 2026. The
+[M12 closeout medians](#m12-closeout-medians-9-december-2026) use the direct
+LLVM backend. Repeat the comparison with
 `tools\compare-gc.ps1` at the end of every milestone in the roadmap, and add
 the new medians here. The script is not part of
 `tools\verify.ps1`. The numbers move with the machine, and the runs are longer
@@ -21,10 +23,11 @@ PGO were switched off so each run pays for one compilation of the methods.
 Server GC was left off. Native AOT was not used: that would remove the JIT and
 keep the garbage collector, which is a different comparison.
 
-ArcSharp's executable was linked with `clang -O2`. Link-time optimisation was
-left off, so `arc_retain` and `arc_release` stay real calls into the C
-runtime. The comparison script passes `-O2` to Clang when it compiles the
-emitted IR and the C runtime. The .NET program is a Release build.
+The original run used `clang -O2` for the emitted IR and C runtime. The
+current script invokes ArcSharp at `-O2 --verify`. LLVM optimises the ArcSharp
+module before it emits an object file, and Clang uses its default optimisation
+level to compile the C runtime and link the executable. The .NET program is a
+Release build.
 
 The .NET process includes `bench/dotnet/GcReport.cs`, which ArcSharp does not
 compile. A background thread polls `GC.GetGCMemoryInfo` once a millisecond and

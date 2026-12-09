@@ -496,10 +496,6 @@ The [compatibility target](roadmap.md#compatibility-target) is the bound. These 
 - **Unsafe code outside scoped pointer access.** Pointer escapes, casts, unchecked
   offsets, function pointers and fixed-size buffers are rejected. See
   [Scoped pointers and `fixed`](features/unsafe-pointers.md).
-- **Span storage.** Array-backed spans hold the array through an inline
-  strong field. A `stackalloc` span uses a native stack buffer with the same
-  addressing layout. Its descriptor makes retain and release no-ops. The
-  runtime checks exact element identity when a writable view is created.
 - **Struct forms still rejected.** Using a struct resource and self-containing structs are `ARC3001`. They belong to the full struct row.
 - **Record gaps.** Record structs, generic records, and records with a struct or array member are `ARC3001`. Record classes, `with`, deconstruction and object initialisers on classes are built. See [records](features/records.md).
 - **Nullable and `decimal` gaps.** Boxing a nullable primitive and `??=` are `ARC3001`. `decimal` has no parsing, rounding methods or format strings. See [nullable values](features/nullable-values.md) and [decimal](features/decimal.md).
@@ -510,7 +506,7 @@ The [compatibility target](roadmap.md#compatibility-target) is the bound. These 
 - Threads and cross-thread sharing.
 - CLR garbage-collector semantics: a tracing collector, a finaliser thread, and resurrection.
 - Loading code at run time, and consuming CIL or precompiled assemblies.
-- 32-bit, ARM, and big-endian targets.
+- 32-bit and big-endian targets. The supported 64-bit targets are listed in [Native targets and portability](#9-native-targets-and-portability).
 
 ---
 
@@ -566,7 +562,7 @@ The [compatibility target](roadmap.md#compatibility-target) is the bound. These 
 | Deterministic finalisers (`~T()`, `GC.SuppressFinalize`, worklist release) | Implemented. `ARC2016` rejects a visible resurrection, and the runtime aborts a hidden one |
 | `ARC3200` info for `GC.Collect` and `GC.WaitForPendingFinalizers` | Implemented (compiler and analyser) |
 | Exceptions (`try`/`catch`/`finally`/`throw`, runtime checks that raise, `using` while unwinding, a throwing finaliser) | Implemented. Exception filters and throw expressions are `ARC3001`. See [Exceptions](features/exceptions.md) |
-| Async, closures | Not implemented (Section 7 / [Roadmap](roadmap.md)) |
+| Native backend | LLVMSharp object emission and optimisation, with Clang linking on all four [native targets](features/native-targets.md) |
 | Roslyn frontend | Landed. Roslyn parses and binds, and the lowering builds the bound tree. |
 | Lifetime pass | Classification, stable borrows, restricted last-use moves and confined allocation lifetimes implemented. See the [Roadmap](roadmap.md). |
 

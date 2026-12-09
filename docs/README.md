@@ -4,22 +4,20 @@
 
 # ArcSharp documentation
 
-ArcSharp compiles a subset of C# 12 to native executables for
-Windows x64, Linux x64 and Linux ARM64. macOS ARM64 can be targeted but is not
-verified. The
-compiler that exists today reference-counts every object and destroys it when
-the last strong reference goes away. The [Roadmap](roadmap.md) is the
-direction from here: a Roslyn frontend, an ownership tree rather than CIL, ARC
-only where a lifetime cannot be proved, deterministic finalisation, and a
-bounded compatibility target.
+ArcSharp compiles a subset of C# 12 to native executables for Windows x64,
+Linux x64, Linux ARM64 and macOS ARM64. Roslyn binds the source, ArcSharp
+lowers it to a bound tree with ownership information, and LLVM emits native
+object files. Reference counting destroys an object at its last strong
+release. [Architecture](architecture.md) · [Native verification](verification.md#native-target-checks)
 
-ArcSharp is a proof of concept. Read [Known issues](language-reference.md#known-issues)
-before you rely on it for anything beyond experiments.
+ArcSharp is a proof of concept. See the [language reference](language-reference.md)
+for supported constructs and known issues.
 
 ## Using ArcSharp
 
 | Guide | What it covers |
 |---|---|
+| [Install a release](features/releases.md#install-a-release) | Use the published compiler and SDK |
 | [Getting started](getting-started.md) | Install the prerequisites, build the compiler, and run your first program |
 | [Language reference](language-reference.md) | The supported C# subset, how it differs from .NET, and known issues |
 | [Memory model](memory-model.md) | When objects die, why cycles leak, `WeakReference<T>`, and the finalisation contract |
@@ -97,7 +95,7 @@ before you rely on it for anything beyond experiments.
 - [Native platform targets](features/native-targets.md)
 - [ArcSharp SDK](features/arcsharp-sdk.md)
 - [SDK, analyser and compiler releases](features/releases.md)
-- [Distribution (planned)](features/distribution.md)
+- [Distribution and portable archives](features/distribution.md)
 - [Installer (planned)](features/installer.md)
 - [Comparing ArcSharp with the .NET garbage collector](features/gc-comparison.md)
 

@@ -54,7 +54,7 @@ These are settled. The milestones follow them.
 | **Cycles** | Closed. `ARC3100` warns when a cycle is visible in the type graph. The program still compiles. If the developer, or a library they use, ignores the warning, the cycle leaks and its finalisers do not run. There is no backup collector. `WeakReference<T>` is how a cycle is broken. |
 | **Finalisation** | Specified in the [memory model](memory-model.md#finalisation). A finaliser runs synchronously when the last strong reference is released, on that thread, derived class before base, before the object's children are released. Lexical scope is not the trigger. `Dispose()` stays separate. Resurrection and `GC.ReRegisterForFinalize` are rejected. `GC.Collect` and `GC.WaitForPendingFinalizers` are documented no-ops. The compiler may delete a redundant retain, and it must not move a finaliser past the last release. |
 | **Shared libraries** | A library is C# source. ArcSharp does not load a compiled assembly, so a library is compiled together with the program that uses it, in one compilation. Local source references and source-only NuGet packages both feed one list of `.cs` files to the compiler. There is no ArcSharp-specific manifest, resolver, or Git fetcher. See [M14](#m14--shared-source-libraries). |
-| **Distribution** | A portable archive for each platform is the canonical artifact, and PolyInstall wraps it in an installer. `ARCSHARP_HOME` names the install root, and the default location is per user. Native prerequisites such as clang and the MSVC linker stay with the user. See [Distribution](features/distribution.md). |
+| **Distribution** | Each platform has a portable compiler archive. The planned per-user PolyInstall installer would set `ARCSHARP_HOME` to its install root. Native prerequisites such as clang and the MSVC linker stay with the user. See [Distribution](features/distribution.md). |
 | **Order** | Roslyn first, before any new language feature. The lifetime pass and finalisers come before the language features that create hidden lifetimes: exceptions, delegates, iterators, and `async`. |
 
 ---
@@ -118,7 +118,7 @@ See [Native platform targets](features/native-targets.md).
 The latest local results are in [Verification](verification.md).
 
 - The pipeline from C# to LLVM IR to a native executable, with ARC accounting
-  on every run.
+  in verification builds.
 - Classes, single inheritance, interfaces, virtual tables, and interface tables.
 - Generics for a subset: monomorphisation, basic inference, and constraints.
 - Structs with reference fields, `ref` / `out` / `in` parameters, and instance
@@ -667,15 +667,15 @@ stepped through `samples/inherit.cs` on Windows x64. See the
 1. **Implemented.** Ship `ArcSharp.Sdk`, used in place of `Microsoft.NET.Sdk`, so `dotnet build`
    and `dotnet run` invoke ArcSharp and produce the native executable.
    See [ArcSharp SDK](features/arcsharp-sdk.md).
-2. Publish the [analyser package](features/analyser-package.md), with its
-   rules generated from the shared catalogue. The release workflow builds a
-   GitHub release asset from a version tag for manual publication to NuGet.org.
+2. **Implemented.** The [analyser package](features/analyser-package.md)
+   uses the shared diagnostic catalogue. Tagged releases publish the analyser
+   and SDK together to NuGet.org with OIDC trusted publishing.
 3. Add incremental compilation.
 4. Add a language server on Roslyn's workspace.
-5. Release. Build a portable archive and a PolyInstall installer for each
-   platform, and attach them with the SDK and analyser packages to a tagged
-   GitHub release. See [Distribution](features/distribution.md) and
-   [Installer](features/installer.md).
+5. **Partially implemented.** Tagged releases attach a tested compiler ZIP
+   for each native platform alongside the SDK and analyser packages.
+   PolyInstall installers remain planned. See [Distribution](features/distribution.md)
+   and [Installer](features/installer.md).
 
 **Done when.** A new project builds and runs through `dotnet run`, and the
 analyser package matches the compiler release it describes.

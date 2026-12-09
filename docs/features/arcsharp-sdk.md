@@ -57,13 +57,13 @@ Set these in the project file or on the command line with `-p:`.
 | `ArcSharpCompilerPath` | none, required | The `arcsharp.dll` that runs the compiler |
 | `ArcSharpClangPath` | `clang` | The `clang` executable that links the program |
 | `ArcSharpRuntimePath` | `runtime/arc_runtime.c` in the package | The C runtime, passed as `--runtime` |
-| `ArcSharpTarget` | From `RuntimeIdentifier` | The `--target` value |
+| `ArcSharpTarget` | From `RuntimeIdentifier` or the .NET host RID | The `--target` value |
 | `ArcSharpVerify` | `true` in Debug, `false` otherwise | Passes `--verify` |
 | `ArcSharpOptimization` | `0` in Debug, `2` in Release | The `-O` level |
 | `ArcSharpBoundsChecks` | `true` | Passes `--no-bounds` when `false` |
 | `TreatWarningsAsErrors` | `false` | Passes `-Werror` when `true` |
 
-`ArcSharpTarget` comes from the runtime identifier when it is not set:
+When `ArcSharpTarget` is unset, the SDK uses `RuntimeIdentifier` if supplied and falls back to the .NET host RID.
 
 | Runtime identifier | `--target` |
 |---|---|
@@ -144,8 +144,9 @@ Windows accepts both forms.
   fail to build. Response files arrive with [M14](../roadmap.md#m14--shared-source-libraries).
 - Every build compiles the whole project. Incremental compilation is
   [M13 step 3](../roadmap.md#m13--tooling).
-- The SDK does not run the analyser package yet. That is
-  [M13 step 2](../roadmap.md#m13--tooling).
+- SDK projects use ArcSharp's compiler diagnostics. Install
+  [ArcSharp.Analyzers](analyser-package.md) to get the shared rules in ordinary
+  .NET projects and compatible editors.
 - The SDK builds only executables. `OutputType` must be `Exe`.
 - The local feed in the examples lets you test a development package independently
   of published versions.

@@ -2,10 +2,10 @@
 
 This feature is step 3 of [M12, the production
 backend](../roadmap.md#m12--production-backend). With `-O1`, `-O2` or `-O3`,
-the compiler runs the LLVM optimisation pipeline on the parsed module before
-it writes the object file. The default is `-O0`, which keeps the previous
-unoptimised output. The verification harness compiles every sample with
-`-O2` (see [Verification](../verification.md)).
+the compiler runs the LLVM optimisation pipeline on its in-memory module
+before writing the object file. The CLI defaults to `-O0`. The verification
+harness defaults to `-O2` and also exercises unoptimised builds.
+[Verification](../verification.md)
 
 ## What changed
 
@@ -14,7 +14,7 @@ unoptimised output. The verification harness compiles every sample with
 - `src/CodeGen/LlvmObjectWriter.cs` runs the pipeline through
   `LLVMRunPasses`, the LLVM C API entry to the new pass manager, with the
   pass string `default<O1>`, `default<O2>`, or `default<O3>`. The passes run
-  on native builds after parsing the module and before writing the object.
+  on the verified in-memory module before writing the object.
 - The target machine's code generator level follows the requested level
   (`None`, `Less`, `Default`, `Aggressive`), so instruction selection matches
   the IR-level pipeline.
@@ -48,26 +48,23 @@ unoptimised with the same numbers.
 
 ### The pipeline runs after the data layout is set
 
-The emitter's IR text has no `datalayout` line. The writer sets the module's
-data layout from the target machine before running the passes, because the
-vectorisation and loop passes read the layout to decide legal
-transformations.
+The writer sets the module's data layout from the target machine before
+running the passes. Vectorisation and loop passes use the layout to decide
+which transformations are legal.
 
 ### The module is verified again after the passes
 
-The writer verified the module as parsed, and it verifies once more after
-the pipeline runs. LLVM's own passes verify their inputs in debug builds
+The emitter verifies the module after construction. The writer verifies it
+again after the pipeline runs. LLVM's own passes verify their inputs in debug builds
 only; a release build can propagate a miscompile to the object file. A
 second verify is cheap next to the pipeline itself and turns a broken
 optimised build into a compiler error instead of a broken program.
 
 ### The `.ll` file stays unoptimised
 
-The `.ll` file from `--emit-llvm` is LLVM's rendering of the unoptimised module, which is what
-`--emit-llvm` stops at. Optimisation happens in memory, after the file is
-written, so the readable IR on disk always shows what the emitter produced,
-and `--emit-llvm` is unaffected by `-O`. An optimised `.ll` would remove the
-one artefact that shows the compiler's own output before LLVM touches it.
+With `--emit-llvm`, the compiler prints LLVM's rendering of the unoptimised
+module and exits. The `-O` flags apply to native object emission, which
+optimises the module in memory and writes the object directly.
 
 ### The default stays `-O0`
 

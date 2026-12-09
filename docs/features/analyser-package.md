@@ -5,7 +5,7 @@ ArcSharp compiler release. Keep the reference private when packing your own
 library.
 
 ```xml
-<PackageReference Include="ArcSharp.Analyzers" Version="0.1.0" PrivateAssets="all" />
+<PackageReference Include="ArcSharp.Analyzers" Version="0.1.0-dev" PrivateAssets="all" />
 ```
 
 Roslyn runs the analyser during ordinary builds and in compatible editors.

@@ -12,14 +12,17 @@ version. From 1.0 onwards, give them a new major version.
 Choose a version from [GitHub Releases](https://github.com/bolorundurowb/ArcSharp/releases).
 Install the .NET 11 SDK, Clang and the native linker for your platform. macOS
 ARM64 also requires the [LLVM setup for macOS](native-targets.md#native-llvm-on-macos-arm64).
-Download the compiler zip for the computer running the build and extract the
-whole archive. Supported hosts are win-x64, linux-x64, linux-arm64 and osx-arm64.
+Download the compiler ZIP for the computer running the build and extract the
+whole archive. Supported hosts are `win-x64`, `linux-x64`, `linux-arm64` and
+`osx-arm64`. The [distribution guide](distribution.md#what-an-install-contains)
+also covers direct CLI use.
 
 Set the project SDK to `ArcSharp.Sdk/VERSION`, replacing `VERSION` with the
 release number without the leading `v`. Enable nuget.org in your NuGet sources.
 Pass the extracted DLL's path when building or running, for example
 `dotnet run -p:ArcSharpCompilerPath=/opt/arcsharp/arcsharp.dll`. The SDK supplies
-the C runtime. For diagnostics in an ordinary C# project, install
+the C runtime. It uses `clang` from `PATH` by default. Set `ArcSharpClangPath`
+if Clang is installed elsewhere. For diagnostics in an ordinary C# project, install
 `ArcSharp.Analyzers` at the same version with `PrivateAssets="all"`.
 SDK builds currently rely on compiler diagnostics.
 

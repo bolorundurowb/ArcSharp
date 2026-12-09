@@ -2,20 +2,20 @@
 
 **Status: planned.** The installer is part of M13 step 5. The plan for the
 release that carries it is in [Distribution](distribution.md). This document
-describes the installer itself. It assumes the compiler finds its runtime from
-`ARCSHARP_HOME`, which is the change described in the distribution document.
+describes the proposed installer. The current releases ship portable ZIPs and
+the SDK requires `ArcSharpCompilerPath`. Installer discovery through
+`ARCSHARP_HOME` is part of the proposed work.
 
-The installer is built with [PolyInstall](https://github.com/bolorundurowb/PolyInstall),
-a generator that turns a YAML manifest and a payload folder into a native
-installer. The release workflow pins one PolyInstall version. The current
-release is `v2.3.0`.
+The plan uses [PolyInstall](https://github.com/bolorundurowb/PolyInstall), a
+generator that turns a YAML manifest and a payload folder into a native
+installer. The manifest below was drafted for PolyInstall `v2.3.0`.
 
 ## What the installer does
 
 For each platform the installer:
 
 1. shows the welcome page and a location page, and proposes `{LocalAppData}/ArcSharp`,
-2. copies the install root described in [Distribution](distribution.md#what-an-install-contains),
+2. copies the portable compiler payload described in [Distribution](distribution.md#what-an-install-contains),
 3. sets `ARCSHARP_HOME` to the install root (Windows only, for now, see [the gaps](#gaps-in-polyinstall)),
 4. adds the install root to `PATH`, so `arcsharp` runs from a new terminal,
 5. registers an uninstaller and an entry in Add/Remove Programs (Windows, with `register_arp: true`).
@@ -154,7 +154,7 @@ that the installer added.
 
 ## Release steps
 
-The `installer` job in the release workflow does these steps:
+The proposed `installer` job would use these steps.
 
 1. Download the archive for each target and unpack it into `payload/`.
 2. Install PolyInstall with the pinned setup action:
@@ -174,7 +174,7 @@ The `installer` job in the release workflow does these steps:
 ## Verification
 
 Nothing in this document is built yet. The workflow, the manifest, and the
-`ARCSHARP_HOME` task need a test install on each platform before the first
+`ARCSHARP_HOME` task need a test install on each platform before the first installer
 release. That test should check the install root, the `PATH` entry, the
 variable on Windows, and a clean uninstall on each platform. It should also check
 that the uninstall removes the `PATH` line. When the PolyInstall gaps are closed,
