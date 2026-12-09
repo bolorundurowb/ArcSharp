@@ -1,10 +1,9 @@
 # Verify build mode
 
 This feature is step 4 of [M12, the production backend](../roadmap.md#m12--production-backend).
-A normal build is now quiet. The `[arc]` accounting line, the runtime checks,
-the leak report, and the retain and release statistics exist only when the
-program is built with `--verify`. The verification harness builds every sample
-that way, so the accounting it checks is unchanged.
+A `--verify` build includes ARC accounting, checking mode, leak reports and
+retain and release statistics. The verification harness uses this mode for
+its accounting checks and also tests selected samples in release mode.
 
     arcsharp samples/inherit.cs -o inherit --verify --run
     arcsharp samples/inherit.cs -o inherit --run
@@ -21,13 +20,14 @@ to standard error. The second prints only the program output.
   and the statistics in `#ifdef ARC_VERIFY`. Each counter increment goes through
   `ARC_ACCOUNT`, which compiles to nothing in a release build.
 - The release build keeps the object layout, the ARC operations, and the
-  destruction order. Only the reporting and the checks are removed.
+  destruction order. Language runtime checks, such as null and default array
+  bounds checks, still run in release builds.
 - `tools/verify.ps1` passes `--verify` for every run that reads the accounting
   line, the leak report, or the checking diagnostics. A new release section
   builds five samples without `--verify`, with `ARC_CHECK`, `ARC_LEAKS`, and
   `ARC_STATS` set, and checks that stderr has no accounting lines.
-- `tools/compare-gc.ps1` compiles the ArcSharp runtime with `-DARC_VERIFY`, because
-  it reads the `[arc-stats]` line and the `live` count from each run.
+- `tools/compare-gc.ps1` passes `--verify` to ArcSharp because it reads the
+  `[arc-stats]` line and the `live` count from each run.
 
 ## What a release build keeps
 

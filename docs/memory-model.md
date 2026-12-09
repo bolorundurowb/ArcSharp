@@ -3,9 +3,9 @@
 ArcSharp has no garbage collector. Every object on the heap carries a count of
 the strong references that point at it. When that count reaches zero, the
 object is destroyed straight away and its memory is returned. This page
-describes the compiler as it is today. The planned lifetime pass, which skips
-those counts when a lifetime can be proved, is summarised under
-[Performance](#performance) and specified in the [Roadmap](roadmap.md).
+describes the compiler as it is today. The lifetime pass skips selected retain
+and release operations when it can prove the lifetime. See
+[Performance](#performance) and the [Roadmap](roadmap.md#m3--lifetime-pass).
 
 This page explains what that means for the code you write: when objects die,
 why reference cycles leak, and how to break a cycle with `WeakReference<T>`.
@@ -252,7 +252,7 @@ run. Breaking the cycle with `WeakReference<T>` is what allows finalisation.
 | `GC.WaitForPendingFinalizers` | Documented no-op, with info `ARC3200`. | Supported as a no-op, with info `ARC3200`. |
 | A finaliser that throws | Reported, and teardown continues. | Supported. The report goes to stderr and the exception is dropped. See [Exceptions](features/exceptions.md#finalisers-that-throw). |
 | `IDisposable` | Separate from finalisation. `Dispose()` runs only when the program calls it, including through `using`. | `using` is supported, with the limits in the [language reference](language-reference.md#using-and-idisposable). `Dispose` is structural. The compiler has no library `IDisposable` type. The reference assembly declares one so the Roslyn frontend can bind `using`. |
-| `IAsyncDisposable` | The same separation. `await using` disposes at the end of the statement. It is not a finaliser. | Not supported. `async` is not implemented. |
+| `IAsyncDisposable` | The same separation. `await using` disposes at the end of the statement. It is not a finaliser. | Supported for async methods and the awaitable forms described in [Async methods and tasks](features/async.md#library-surface). |
 | `WeakReference<T>` | Does not keep the target alive. The allocation outlives the object only for weak bookkeeping. | Supported. |
 
 For every class, the compiler generates a teardown that releases strong
@@ -262,9 +262,10 @@ the runtime calls before that teardown. The teardown is not a finaliser, and a
 class without `~T()` runs no user code when it dies. The design and its
 verification are in [Deterministic finalisers](features/finalisers.md).
 
-A finaliser keeps an object alive only until it returns. Objects held in a
-static field are never released, so their finalisers never run, not even when
-`Main` returns. `live` in the accounting line counts them, as it always did.
+A finaliser keeps an object alive only until it returns. An object still held
+by a static field at program exit retains that strong reference and counts
+towards `live`. Replacing or clearing the field during execution releases the
+field's previous reference.
 
 ## Why cycles leak
 
@@ -513,7 +514,7 @@ trigger a finaliser on normal exit, return, loop exit or exception unwinding.
 A pointer offset into a fixed array is checked against the captured array
 before each access. See [Scoped pointers and `fixed`](features/unsafe-pointers.md).
 
-## Planned safety work
+## Limits of leak and cycle detection
 
 The opt-in leak report above names surviving objects and unreachable cycles.
 It does not prove that a program is free of leaks when it is switched off, and
@@ -538,11 +539,7 @@ escapes into a field, an array, or a call the compiler cannot see stays
 reference-counted on the same object. Every heap object has the same
 header and is destroyed when its last strong reference goes away.
 
-A measurement of that behaviour against the ordinary .NET collector is in
-[Comparing ArcSharp with the .NET garbage collector](features/gc-comparison.md).
-On that run the empty program and a program that allocates and drops batches
-had a lower peak under ArcSharp, and the .NET run suspended for about 15 ms.
-A graph kept alive for the whole run used more private memory under ArcSharp,
-because of this header and the 8-byte slots. The batch program also took
-longer and performed 9.6 million retains on the M2 baseline. The comparison
-is re-run when the lifetime pass is complete.
+The [M12 benchmark](features/gc-comparison.md#m12-closeout-medians-9-december-2026)
+records elapsed time, peak working set and peak private commit. ArcSharp used
+a smaller peak working set across all three workloads on that Windows x64 run.
+Its retained graph used more private commit, and the churn workload took longer.

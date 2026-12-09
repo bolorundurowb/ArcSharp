@@ -1,7 +1,8 @@
 # Getting started
 
-This guide takes you from a clean Windows machine to a native executable built
-from C# source. It takes about ten minutes, most of which is installing tools.
+This guide builds the compiler and a native executable from source. To use the
+published compiler and SDK in a project, see
+[Install a release](features/releases.md#install-a-release).
 
 ## Before you begin
 

@@ -143,7 +143,7 @@ honoured, and a namespace is part of a type's identity. A global
 
 The verification baseline, the lifetime pass, deterministic finalisers, and
 exceptions have landed, and so has M6, the ordinary C# surface. The roadmap
-records M7 through M11 as implemented. The next milestone is M12 in the
+records M7 through M12 as implemented. M13 tooling is in progress in the
 [Roadmap](docs/roadmap.md). A defect in the emitter or the runtime may still
 be fixed. A defect in binding is fixed in the Roslyn lowering.
 
@@ -278,7 +278,7 @@ with its chain function `@<Type>__finalisers`.
 ### Runtime boundary
 
 - Each runtime function called from IR needs a `declare` in
-  `EmitRuntimeDecls`, with a signature that matches the C definition: `i8*` for
+  `EmitRuntimeDecls`, with a signature that matches the C definition: `ptr` for
   object pointers, `i64` for `intptr_t`, `i32` for C `int`. A mismatch compiles
   and links but corrupts arguments at run time.
 - A null dereference, an index out of range, an invalid class cast, a
@@ -287,10 +287,10 @@ with its chain function `@<Type>__finalisers`.
   `OutOfMemoryException` and exits with code 70. The classes come from `corelib/Exceptions.cs`, and the order in
   `Emitter.RuntimeExceptionTypes` must match the `ARC_EXC_*` enum in the
   runtime. An exception that nothing catches prints `Unhandled exception.`,
-  calls `arc_report()`, and exits with code 70. A finaliser that resurrected
-  its object, and an ARC checking mode violation, print a message, call
-  `arc_report()`, and exit with code 70 directly. A finaliser that throws is
-  reported and ignored.
+  calls `arc_report()`, and exits with code 70. A finaliser that resurrects
+  its object calls `arc_report()` before exiting with code 70. An ARC
+  checking mode violation prints its diagnostic and exits with code 70.
+  A finaliser that throws is reported and ignored.
 - `arc_report()` prints `[arc] alloc=A dead=D freed=F live=L` to stderr at the
   end of `Main`, but only in a `--verify` build (`-DARC_VERIFY`). The harness
   depends on that exact format. Do not change it without updating

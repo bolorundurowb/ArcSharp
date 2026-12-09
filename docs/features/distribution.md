@@ -1,172 +1,47 @@
 # Distribution
 
-**Status: decided, not implemented.** This records how ArcSharp reaches users
-and how a release is built. It is the plan for M13 step 5. The installer is
-described in [Installer](installer.md). The compiler and the SDK already exist,
-and the work that remains is the packaging and the release workflow.
+Tagged ArcSharp releases publish a portable compiler ZIP for each native host,
+along with matching SDK and analyser NuGet packages. PolyInstall installers
+are planned. For installation and maintainer instructions, see
+[ArcSharp releases](releases.md).
 
-This document assumes two things that other changes provide. The compiler finds
-its C runtime from its own install location, and `ARCSHARP_HOME` names the
-install root. The SDK reads `ARCSHARP_HOME` when a project does not set
-`ArcSharpCompilerPath` or `ArcSharpRuntimePath`.
+| Build host | Archive suffix | Compiler target |
+|---|---|---|
+| Windows x64 | `win-x64.zip` | `windows` |
+| Linux x64 | `linux-x64.zip` | `linux-x64` |
+| Linux ARM64 | `linux-arm64.zip` | `linux-arm64` |
+| macOS ARM64 | `osx-arm64.zip` | `macos-arm64` |
 
-## Decisions
-
-1. **The portable archive is the canonical artifact.** Each release has one
-  archive per platform. The release workflow builds the archive, and the
-  installer wraps the same contents.
-2. **The installer is built with PolyInstall.** It adds the default location,
-   the `ARCSHARP_HOME` variable, the `PATH` entry, an uninstaller, and an entry
-   in Add/Remove Programs on Windows. See [Installer](installer.md).
-3. **`ARCSHARP_HOME` is the install root.** The compiler, the runtime, and the
-   SDK package all sit under it. A user who unpacks the archive by hand sets the
-   variable to that folder, and nothing else changes.
-4. **The default location is per user.** The installer proposes
-   `{LocalAppData}/ArcSharp` on each platform. The user can choose another folder
-   in the wizard, or with `--install-dir` in a silent install. The variable
-   works the way `JAVA_HOME` does. It names the folder that holds the toolchain,
-   wherever that folder is, so a user can override the default at any time.
-5. **Native prerequisites stay with the user.** The installer does not install
-   clang, the Microsoft linker, Xcode Command Line Tools, or the LLVM library
-   that macOS needs. It also does not install the .NET 11 SDK or runtime. The
-   [getting started](../getting-started.md) guide lists them.
-6. **One version number covers the compiler, the SDK, and the analyser.** A
-   release tag `vX.Y.Z` sets all three.
-
-## Why both an archive and an installer
-
-The archive costs little to support. It needs no administrator rights, it works
-on a machine that blocks installers, and a script can unpack it and use it
-without a wizard. The installer adds the parts that are awkward to do by hand: a
-default location the user can see, a variable and a `PATH` entry that survive a
-new terminal, and a clean uninstall. Offering both is cheap because the
-installer's payload is the archive's contents.
+The archive name is `arcsharp-<version>-<rid>.zip`. The compiler, SDK and
+analyser take their version from the Git tag, without its leading `v`.
+Native prerequisites include the .NET 11 SDK, Clang and a platform linker.
+The macOS ARM64 compiler uses the documented Homebrew LLVM setup.
+[Toolchain setup](../getting-started.md#before-you-begin)
 
 ## What an install contains
 
-```text
-<ARCSHARP_HOME>/
-  arcsharp.exe                apphost (named arcsharp on Linux and macOS)
-  arcsharp.dll                the compiler
-  <other .dll and .so files>  the compiler's dependencies and LLVM
-  ArcSharp.References.dll     the reference assembly Roslyn binds against
-  runtime/                    arc_runtime.c, arc_decimal.inc, arc_strings.inc
-  sdk/ArcSharp.Sdk.<version>.nupkg
-  LICENSE
-```
-
-`dotnet publish` does not copy two of these. I checked a framework-dependent
-`win-x64` publish of `ArcSharp.csproj`. It wrote 38 files, and the largest is
-`LLVM-C.dll` at about 70 MB, so the publish is roughly 90 MB before compression.
-It did not write `ArcSharp.References.dll` or the `runtime/` folder. The
-packaging step therefore copies both into the folder before it archives it.
-
-The apphost puts `arcsharp` on the `PATH` without a wrapper script. It still
-needs the .NET 11 runtime, which is one of the prerequisites.
-
-## Versions
-
-- The release tag is the version of record, and the release workflow validates
-  it with the same pattern the analyser release uses:
-  `^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$`.
-- The SDK project version is `0.1.0`. The analyser defaults to `0.1.0-dev` for
-  local packs, and its release workflow takes the package version from the tag.
-  The release workflow should fail when a committed version
-  differs from the tag, so the repository and the release cannot disagree. This
-  is a proposed check, not yet in place.
-- The sample projects pin `ArcSharp.Sdk/0.1.0`. A version bump must change those
-  pins in the same commit.
-- Hyphenated tags, such as `v0.2.0-rc.1`, are pre-releases.
+Extract the whole archive. It includes `arcsharp.dll`, its apphost and
+dependencies, and the `ArcSharp.References.dll` reference assembly. For an
+MSBuild project, use the matching `ArcSharp.Sdk` package and set
+`ArcSharpCompilerPath` to the extracted DLL. The SDK supplies the C runtime.
+For direct CLI use, point `--runtime` at a copy of `runtime/arc_runtime.c`
+from the matching source tag, with `arc_decimal.inc` and `arc_strings.inc`
+beside it. [SDK options](arcsharp-sdk.md) · [CLI reference](../cli-reference.md)
 
 ## Build and release flow
 
-### Where the SDK fits
+The release workflow packs the SDK and analyser, then runs native verification
+on all four hosts. Each host creates a ZIP from its verified compiler build,
+extracts it into a separate folder and builds and runs the SDK hello
+sample using the packages from that release. The publish job stages the
+assets on a draft GitHub Release and uses NuGet OIDC trusted publishing.
+After verifying the packages served by NuGet.org against the staged copies,
+it publishes the GitHub Release. [Release workflow](../../.github/workflows/release.yml) · [Archive smoke test](../../tools/test-release-archive.ps1)
 
-The [ArcSharp SDK](arcsharp-sdk.md) does not contain the compiler. It finds the
-compiler through `ArcSharpCompilerPath`, and an installed copy of ArcSharp makes
-that path `ARCSHARP_HOME/arcsharp.dll`. The SDK package belongs to the same
-release as the archive, so a user who unpacks or installs a release gets the
-matching SDK in `sdk/`.
+## Installer plan
 
-Until the SDK is on nuget.org, the installed `sdk/` folder is the feed. A
-project points a `nuget.config` at that folder, as the SDK document describes.
-After the manual nuget.org publication, the project drops the local feed.
-
-### The model from pull request 59
-
-[Pull request 59](https://github.com/bolorundurowb/ArcSharp/pull/59) adds a
-tag-triggered release for the analyser package. The workflow:
-
-1. starts on a push of a tag that matches `v[0-9]*`,
-2. checks the tag against the pattern above,
-3. runs `dotnet pack` with `-p:PackageVersion` set from the tag,
-4. creates the GitHub release with `gh release create --verify-tag
-   --generate-notes`, and adds `--prerelease` for hyphenated tags,
-5. leaves publication to nuget.org as a manual step.
-
-The SDK follows the same model. Its package is packed in the same workflow and
-attached to the same release as the analyser package.
-
-### The proposed release workflow
-
-One workflow, `release.yml`, extends that model to the archives and installers.
-It runs these jobs:
-
-| Job | What it does | Runner |
-|---|---|---|
-| `verify` | Runs the harness on every platform. It reuses `verify-samples.yml`, which needs a `workflow_call` trigger added. A tag that fails the harness publishes nothing | The four platforms in the verify matrix |
-| `pack` | Packs `ArcSharp.Sdk` and the analyser with `-p:PackageVersion` from the tag | Ubuntu |
-| `archive` | For each runtime identifier, runs `dotnet publish`, copies in `ArcSharp.References.dll` and `runtime/`, adds the SDK package under `sdk/`, and writes a `.zip` (Windows) or `.tar.gz` (other platforms) | One job per runtime identifier |
-| `installer` | Runs PolyInstall to build the installers from the archive contents | Ubuntu for Windows and Linux, macOS for the DMG |
-| `publish` | Writes `SHA256SUMS.txt` and creates the GitHub release with every archive, installer, and package | Ubuntu |
-
-The runtime identifiers are `win-x64`, `linux-x64`, `linux-arm64`, and `osx-arm64`.
-These map to the compiler targets `windows`, `linux-x64`, `linux-arm64`, and
-`macos-arm64`.
-
-The installer job needs two host-specific steps. PolyInstall builds an AppImage
-only on a Linux host with `mksquashfs`, and a DMG only on a macOS host with
-`hdiutil`. The installer job uses `stub-rids` so one runner can build installers
-for the other targets, as the PolyInstall README describes.
-
-### Publication to nuget.org
-
-The release does not publish to nuget.org. A maintainer pushes the analyser and
-SDK packages by hand with an API key kept outside the repository, as pull request
-59 specifies for the analyser. Automating the push is a later change, once the
-first release has been checked by hand.
-
-## Decisions still open
-
-- **Compiler packaging.** The first release is framework-dependent. That keeps
-  each archive small, and it matches the .NET 11 prerequisite that users already
-  need. A self-contained build would add the .NET runtime to every archive. Record
-  the choice again before the first release.
-- **Install scope on Windows.** The default is `user`, which needs no
-  administrator rights. A `machine` scope installs under `{ProgramFiles}` and
-  writes `ARCSHARP_HOME` to `HKLM`, so the installer needs elevation. Machine
-  scope can be added as an option later.
-- **Signing.** The first installers are unsigned. Windows may show a SmartScreen
-  warning for an unsigned installer. PolyInstall can sign with a certificate
-  supplied through the build host, when the project has one.
-- **Linux ARM64 installers.** The first installers cover `win-x64`, `linux-x64`,
-  and `osx-arm64`. Check PolyInstall's AppImage support for `linux-arm64` before
-  adding it.
-
-## Gaps in PolyInstall
-
-These are the reasons the installer needs changes in PolyInstall before the
-installer can meet the goals above. The details are in [Installer](installer.md#gaps-in-polyinstall).
-
-- A variable written with `write_registry` is not recorded, so uninstall cannot
-  remove it. The `ARCSHARP_HOME` value would outlive the install.
-- PolyInstall has no action that sets an environment variable on Linux or macOS.
-- Its `require` predicates test only the operating system, so the installer
-  cannot check for clang or the Microsoft linker.
-
-## Verification
-
-Nothing in this document runs yet. The publish check in [What an install contains](#what-an-install-contains)
-was run once on a Windows host, and it is the only evidence so far. The release
-workflow, the installer, and the `ARCSHARP_HOME` task need their own checks when
-they are built.
+A PolyInstall installer would wrap the portable compiler payload and put
+`arcsharp` on `PATH`. The proposed per-user install would set
+`ARCSHARP_HOME`, with compiler and SDK discovery work still needed. The plan
+also covers uninstall cleanup, Linux ARM64 support and signing.
+[Installer design](installer.md)

@@ -40,11 +40,11 @@ compiler exits with code `2`.
 `--runtime` defaults to `runtime/arc_runtime.c` relative to the **current
 directory**. Run the compiler from the repository root, or pass the full path.
 
-### `clang` reports `use of undefined value`
+### ArcSharp reports an LLVM verification error
 
-The source compiled, but the generated IR calls an `abstract` method, which has
-no body. Declare the method `virtual` with a default body, and `override` it.
-See [Errors from clang](diagnostics.md#errors-from-clang).
+The compiler verifies its LLVM module before writing the native object.
+Include the complete diagnostic and a small C# reproduction when
+[reporting the problem](#reporting-a-problem).
 
 ### `clang` reports that it cannot find `link.exe` or the C runtime libraries
 
@@ -52,10 +52,7 @@ See [Errors from clang](diagnostics.md#errors-from-clang).
 [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
 with the "Desktop development with C++" workload, then open a new terminal.
 
-### `warning: overriding the module target triple`
 
-Expected and harmless. `clang` adds the exact MSVC version to the target that
-the compiler wrote.
 
 ## Running a program
 

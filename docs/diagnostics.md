@@ -125,9 +125,10 @@ This code means that no class can satisfy the access. See
 
 ### ARC2050
 
-**Error. No entry point.** No class declares `static void Main()` or
-`static int Main()`. `Main` must have no parameters; `Main(string[] args)` is
-not recognised.
+**Error. No entry point.** Declare a parameterless `static Main` with return
+type `void`, `int`, `Task` or `Task<int>`. See
+[Program structure](language-reference.md#program-structure) for how Roslyn
+and ArcSharp select the entry point.
 
 ### ARC2100
 
@@ -223,12 +224,8 @@ id is reserved in the shared catalogue but is not reported yet.
 
 ## Errors from clang
 
-A few problems pass the compiler's checks and fail later, when `clang` builds
-the executable. They appear as `clang` errors followed by
-`error: clang build failed`:
-
-| `clang` message | Cause |
-|---|---|
-| `use of undefined value` | Calling an `abstract` method |
-
-This is a known defect. See [Known issues](language-reference.md#known-issues).
+ArcSharp emits a native object with LLVMSharp. Clang compiles the C runtime
+and links it with that object. If Clang exits with an error, the compiler
+prints `error: clang build failed` and returns Clang's exit code. Read the
+preceding Clang or linker message to identify the failing step.
+[Troubleshooting](troubleshooting.md#building-a-program)

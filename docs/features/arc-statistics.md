@@ -12,7 +12,7 @@ and does not read `[arc-stats]`.
 
 ## Implementation decisions
 
-- The line is opt-in. The counters advance on every run, and only the print
+- The line is opt-in. The counters advance on every verify-mode run, and only the print
   is gated, so a report from an early runtime failure still includes the
   operations performed before the failure.
 - `ARC_STATS` must be the string `1`, the same rule as `ARC_CHECK`. Any other
@@ -36,9 +36,9 @@ For a run in which every surviving object has a strong count of 1,
 
 ## Verification
 
-The counts for every sample, taken with `ARC_CHECK=1` as well as
+The M2 sample counts, taken with `ARC_CHECK=1` as well as
 `ARC_STATS=1`, are the baseline in
-[Verification](../verification.md#retain-and-release-baseline). The lifetime
-pass has to come in below those numbers without moving a destruction point.
-The harness does not assert the counts yet. It still checks program output
-and the `[arc]` line.
+[Verification](../verification.md#m2-retain-and-release-baseline). The
+[M3 results](../verification.md#m3-retain-and-release-counts) record the
+reductions after the lifetime pass. The harness asserts program output and
+the `[arc]` accounting line. The traffic measurements use `ARC_STATS=1`.

@@ -54,7 +54,7 @@ The compiler writes diagnostics and progress lines, such as
 `[arcsharp] wrote hello.obj`, to **standard error**. A program run with `--run`
 writes its own output to standard output. A program built with `--verify`
 also writes its accounting line, `[arc] alloc=... live=...`, to standard error.
-A program built without `--verify` writes nothing extra.
+The accounting line is available only in verification builds. Run-time errors can still write to standard error in release builds.
 
 In a program built with `--verify`, set the environment variable `ARC_LEAKS`
 to `1` before running it to print each object still alive when `Main`
