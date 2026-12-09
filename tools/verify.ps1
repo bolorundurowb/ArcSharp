@@ -300,6 +300,19 @@ try {
         $script:fail++
     }
 
+    Write-Host "--- language server unit tests ---"
+    $lspTestProject = Join-Path $root "lsp/ArcSharp.LanguageServer.Tests/ArcSharp.LanguageServer.Tests.csproj"
+    $lspTests = Invoke-Captured @("test", $lspTestProject, "-c", "Release", "--nologo", "-v", "q")
+    if ($lspTests.ExitCode -eq 0) {
+        Write-Host "PASS  language server tests"
+        $script:pass++
+    }
+    else {
+        Write-Host "FAIL  language server tests"
+        Write-Host ($lspTests.Out + $lspTests.Err)
+        $script:fail++
+    }
+
     Write-Host "--- reference surface ---"
     $surfaceDll = Join-Path $root "ref/ArcSharp.References/bin/Release/net11.0/ArcSharp.References.dll"
     $surfaceProject = Join-Path $root "ref/ArcSharp.References.Check/ArcSharp.References.Check.csproj"

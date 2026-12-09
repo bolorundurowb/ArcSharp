@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <VersionPrefix>0.2.0</VersionPrefix>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net11.0</TargetFramework>
+        <LangVersion>12</LangVersion>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <InvariantGlobalization>true</InvariantGlobalization>
+        <AssemblyName>arcsharp-ls</AssemblyName>
+        <RootNamespace>ArcSharp.LanguageServer</RootNamespace>
+        <Deterministic>true</Deterministic>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <EmbeddedResource Include="../../corelib/**/*.cs" LogicalName="corelib/%(RecursiveDir)%(Filename)%(Extension)"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../../analyzers/ArcSharp.Analyzers/ArcSharp.Analyzers.csproj"/>
+        <ProjectReference Include="../../ref/ArcSharp.References/ArcSharp.References.csproj">
+            <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+        </ProjectReference>
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="4.8.0"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Include="../../ref/ArcSharp.References/bin/$(Configuration)/net11.0/ArcSharp.References.dll"
+              Link="ArcSharp.References.dll"
+              CopyToOutputDirectory="PreserveNewest"
+              Condition="Exists('../../ref/ArcSharp.References/bin/$(Configuration)/net11.0/ArcSharp.References.dll')"/>
+    </ItemGroup>
+
+    <Target Name="CopyArcSharpReferences" AfterTargets="Build">
+        <PropertyGroup>
+            <_ArcSharpReferencesDll>$(MSBuildThisFileDirectory)..\..\ref\ArcSharp.References\bin\$(Configuration)\net11.0\ArcSharp.References.dll</_ArcSharpReferencesDll>
+        </PropertyGroup>
+        <Copy SourceFiles="$(_ArcSharpReferencesDll)" DestinationFolder="$(OutputPath)" SkipUnchangedFiles="true" Condition="Exists('$(_ArcSharpReferencesDll)')"/>
+    </Target>
+
+</Project>
