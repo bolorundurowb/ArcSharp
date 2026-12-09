@@ -374,6 +374,36 @@ try {
     $releaseRun = Invoke-Captured (@("run", "--project", $appProject, "-c", "Release") + $sdkProps) -Environment $sdkEnv
     Write-SdkResult "sdk/run-release" (($releaseRun.ExitCode -eq 0) -and ($releaseRun.Out -match "Hello, ArcSharp SDK!") -and ($releaseRun.Err -notmatch '\[arc\] alloc=')) "exit=$($releaseRun.ExitCode), no accounting line" ($releaseRun.Out + $releaseRun.Err)
 
+    function Test-SdkIncrementalBuild {
+        param([string] $Name, [bool] $ExpectCompile, [string[]] $Options = @())
+        $result = Invoke-Captured (@("build", $appProject) + $sdkProps + $Options) -Environment $sdkEnv
+        $output = $result.Out + $result.Err
+        $compiled = $output -match '\[arcsharp\] wrote '
+        Write-SdkResult "sdk/$Name" (($result.ExitCode -eq 0) -and ($compiled -eq $ExpectCompile)) "exit=$($result.ExitCode), compiled=$compiled" $output
+    }
+
+    $appDirectory = Split-Path -Parent $appProject
+    $extraSource = Join-Path $appDirectory "Extra.cs"
+    $sdkExecutable = "sdk_hello"
+    if ($Target -eq "windows") { $sdkExecutable += ".exe" }
+
+    Test-SdkIncrementalBuild "incremental-unchanged" $false
+    Add-Content -LiteralPath (Join-Path $appDirectory "Program.cs") -Value "// Edited source"
+    Test-SdkIncrementalBuild "incremental-edited-source" $true
+    Set-Content -LiteralPath $extraSource -Value "class Extra {}"
+    (Get-Item -LiteralPath $extraSource).LastWriteTimeUtc = [DateTime]::UtcNow.AddDays(-1)
+    Test-SdkIncrementalBuild "incremental-added-source" $true
+    Remove-Item -LiteralPath $extraSource
+    Test-SdkIncrementalBuild "incremental-removed-source" $true
+    Test-SdkIncrementalBuild "incremental-changed-option" $true @("-p:ArcSharpVerify=false")
+    Test-SdkIncrementalBuild "incremental-same-option" $false @("-p:ArcSharpVerify=false")
+    Remove-Item -LiteralPath (Join-Path $appDirectory "bin/Debug/$sdkExecutable") -ErrorAction SilentlyContinue
+    Test-SdkIncrementalBuild "incremental-missing-executable" $true @("-p:ArcSharpVerify=false")
+    if ($Target -eq "windows") {
+        Remove-Item -LiteralPath (Join-Path $appDirectory "bin/Debug/sdk_hello.pdb") -ErrorAction SilentlyContinue
+        Test-SdkIncrementalBuild "incremental-missing-pdb" $true @("-p:ArcSharpVerify=false")
+    }
+
     $noCompiler = Invoke-Captured @("build", $appProject) -Environment $sdkEnv
     Write-SdkResult "sdk/missing-compiler" (($noCompiler.ExitCode -ne 0) -and (($noCompiler.Out + $noCompiler.Err) -match "Set ArcSharpCompilerPath")) "exit=$($noCompiler.ExitCode), names the property" ($noCompiler.Out + $noCompiler.Err)
 

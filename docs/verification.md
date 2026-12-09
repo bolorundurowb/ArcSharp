@@ -34,6 +34,16 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
+## Incremental SDK build checks
+
+On 9 December 2026, `tools\verify.ps1` reported **275 passed, 0 failed**
+on Windows x64 with .NET SDK 11.0.101.
+
+The SDK checks exercise two successive builds of the same project, then edit,
+add and remove a source file, change an option, and delete the executable.
+Windows also checks that deleting the PDB triggers a rebuild. The harness
+checks whether each build invokes the compiler.
+
 ## Results (119 samples, Windows x64, 7 December 2026)
 
 `tools\verify.ps1` reported **267 passed, 0 failed** with the .NET 11.0.100 SDK.
