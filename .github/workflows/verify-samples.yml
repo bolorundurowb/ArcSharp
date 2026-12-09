@@ -75,6 +75,12 @@ jobs:
               run: ./tools/test-release-archive.ps1 -Version $env:RELEASE_VERSION -Rid $env:RELEASE_RID -WorkDir $env:RUNNER_TEMP
 
             - uses: actions/upload-artifact@v4
+              if: failure()
+              with:
+                  name: diagnostic-${{ matrix.rid }}
+                  path: ${{ runner.temp }}/archive-build.log
+
+            - uses: actions/upload-artifact@v4
               if: inputs.version != ''
               with:
                   name: compiler-${{ matrix.rid }}

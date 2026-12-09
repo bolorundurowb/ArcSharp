@@ -2,7 +2,7 @@ name: Release ArcSharp
 
 on:
     push:
-        tags: [ 'v[0-9]*' ]
+        branches: [ 'bg/release-archive-diagnostics' ]
 
 permissions:
     contents: read
@@ -26,10 +26,7 @@ jobs:
             -   id: version
                 shell: bash
                 run: |
-                    number='(0|[1-9][0-9]*)'
-                    pre='(0|[1-9][0-9]*|[0-9a-z-]*[a-z-][0-9a-z-]*)'
-                    [[ "$GITHUB_REF_NAME" =~ ^v$number\.$number\.$number(-$pre(\.$pre)*)?$ ]]
-                    version="${GITHUB_REF_NAME#v}"
+                    version=0.1.0-dev
                     echo "version=$version" >> "$GITHUB_OUTPUT"
                     for project in sdk/ArcSharp.Sdk analyzers/ArcSharp.Analyzers; do
                         dotnet pack "$project" -c Release -o "$RUNNER_TEMP/packages" -p:Version="$version"
@@ -45,60 +42,3 @@ jobs:
         uses: ./.github/workflows/verify-samples.yml
         with:
             version: ${{ needs.pack.outputs.version }}
-
-    publish:
-        needs: [ pack, verify ]
-        runs-on: ubuntu-24.04
-        environment: nuget
-        permissions:
-            contents: write
-        env:
-            GH_TOKEN: ${{ github.token }}
-            GH_REPO: ${{ github.repository }}
-            VERSION: ${{ needs.pack.outputs.version }}
-        steps:
-            -   uses: actions/checkout@v7
-                with:
-                    persist-credentials: false
-            -   uses: actions/setup-dotnet@v6
-                with:
-                    global-json-file: global.json
-            -   uses: actions/download-artifact@v4
-                with:
-                    path: artifacts
-                    merge-multiple: true
-            -   name: Stage release and publish original packages
-                env:
-                    NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
-                shell: bash
-                run: |
-                    set -euo pipefail
-                    tag="$GITHUB_REF_NAME"
-                    if ! gh release view "$tag" >/dev/null 2>&1; then
-                        flags=(--draft --verify-tag --generate-notes)
-                        [[ "$VERSION" != *-* ]] || flags+=(--prerelease)
-                        gh release create "$tag" --title "ArcSharp $VERSION" "${flags[@]}"
-                    fi
-                    [[ "$(gh release view "$tag" --json isDraft --jq .isDraft)" == true ]] || exit 0
-                    mkdir original
-                    for file in artifacts/*; do
-                        name="$(basename "$file")"
-                        if ! gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx "$name" >/dev/null; then
-                            gh release upload "$tag" "$file"
-                        fi
-                        gh release download "$tag" --pattern "$name" --dir original
-                    done
-                    for id in ArcSharp.Analyzers ArcSharp.Sdk; do
-                        package="original/$id.$VERSION.nupkg"
-                        dotnet nuget push "$package" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
-                        url="https://api.nuget.org/v3-flatcontainer/${id,,}/$VERSION/${id,,}.$VERSION.nupkg"
-                        curl -fsSL --retry 15 --retry-all-errors --retry-delay 15 "$url" -o public.nupkg
-                        python3 tools/check-release-package.py "$package" public.nupkg
-                    done
-                    gh release view "$tag" --json body --jq .body > notes.md
-                    echo >> notes.md
-                    for id in ArcSharp.Sdk ArcSharp.Analyzers; do
-                        echo "- [$id $VERSION](https://www.nuget.org/packages/$id/$VERSION)" >> notes.md
-                    done
-                    echo "- [Installation and prerequisites](https://github.com/$GH_REPO/blob/$tag/docs/features/releases.md)" >> notes.md
-                    gh release edit "$tag" --notes-file notes.md --draft=false

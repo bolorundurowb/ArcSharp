@@ -29,7 +29,7 @@ $buildProperties = @(
     "-p:ArcSharpCompilerPath=$installed/arcsharp.dll"
     "-p:ArcSharpClangPath=$clang"
 )
-dotnet build $project -c Release @buildProperties
+dotnet build $project -c Release @buildProperties --tl:off "-flp:logfile=$WorkDir/archive-build.log;verbosity=diagnostic"
 $output = dotnet run --project $project -c Release --no-build @buildProperties
 if ($output -notcontains 'Hello, ArcSharp SDK!')
 {
