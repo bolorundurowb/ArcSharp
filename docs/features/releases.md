@@ -25,9 +25,13 @@ SDK builds currently rely on compiler diagnostics.
 
 ## Publish a release
 
-1. Before the first tag, configure the GitHub Actions environment `nuget` with
-   the secret `NUGET_API_KEY`. The NuGet account and key must be authorised to
-   publish both package IDs, including new packages on the first release.
+1. Before tagging, create a [Trusted Publishing policy](https://www.nuget.org/account/trustedpublishing)
+   on NuGet.org with repository owner `bolorundurowb`, repository `ArcSharp`,
+   workflow file `release.yml` and environment `nuget`. In the GitHub Actions
+   environment `nuget`, set the configuration variable `NUGET_USER` to the
+   NuGet.org profile username that created the policy. That account must be
+   authorised to publish both package IDs. GitHub Actions uses OIDC to obtain
+   a short-lived publishing credential from NuGet.org.
 2. Tag the intended commit with `vMAJOR.MINOR.PATCH`, optionally followed by
    a lower-case prerelease suffix such as `-preview.1`, and push the tag. The
    tag supplies the release version for all artifacts.

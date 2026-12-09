@@ -52,6 +52,7 @@ jobs:
         environment: nuget
         permissions:
             contents: write
+            id-token: write
         env:
             GH_TOKEN: ${{ github.token }}
             GH_REPO: ${{ github.repository }}
@@ -67,9 +68,8 @@ jobs:
                 with:
                     path: artifacts
                     merge-multiple: true
-            -   name: Stage release and publish original packages
-                env:
-                    NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+            -   name: Stage release assets
+                id: stage
                 shell: bash
                 run: |
                     set -euo pipefail
@@ -88,6 +88,21 @@ jobs:
                         fi
                         gh release download "$tag" --pattern "$name" --dir original
                     done
+                    echo "publish=true" >> "$GITHUB_OUTPUT"
+            -   name: Sign in to NuGet with OIDC
+                if: steps.stage.outputs.publish == 'true'
+                uses: NuGet/login@v1
+                id: nuget-login
+                with:
+                    user: ${{ vars.NUGET_USER }}
+            -   name: Publish and verify original packages
+                if: steps.stage.outputs.publish == 'true'
+                env:
+                    NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+                shell: bash
+                run: |
+                    set -euo pipefail
+                    tag="$GITHUB_REF_NAME"
                     for id in ArcSharp.Analyzers ArcSharp.Sdk; do
                         package="original/$id.$VERSION.nupkg"
                         dotnet nuget push "$package" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
