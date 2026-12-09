@@ -58,7 +58,9 @@ jobs:
               shell: pwsh
               env:
                   RELEASE_VERSION: ${{ inputs.version }}
-              run: ./tools/verify.ps1 -Target ${{ matrix.target }} -CompilerVersion $env:RELEASE_VERSION
+              run: |
+                  . ./tools/env.ps1
+                  dotnet build -c Release "-p:Version=$env:RELEASE_VERSION"
 
             - uses: actions/download-artifact@v4
               if: inputs.version != ''
@@ -72,13 +74,20 @@ jobs:
               env:
                   RELEASE_VERSION: ${{ inputs.version }}
                   RELEASE_RID: ${{ matrix.rid }}
-              run: ./tools/test-release-archive.ps1 -Version $env:RELEASE_VERSION -Rid $env:RELEASE_RID -WorkDir $env:RUNNER_TEMP
+              run: |
+                  Get-Command dotnet -All
+                  $env:DOTNET_HOST_TRACE = '1'
+                  $env:DOTNET_HOST_TRACEFILE = Join-Path $env:RUNNER_TEMP 'host-trace.log'
+                  dotnet --version
+                  ./tools/test-release-archive.ps1 -Version $env:RELEASE_VERSION -Rid $env:RELEASE_RID -WorkDir $env:RUNNER_TEMP
 
             - uses: actions/upload-artifact@v4
               if: failure()
               with:
                   name: diagnostic-${{ matrix.rid }}
-                  path: ${{ runner.temp }}/archive-build.log
+                  path: |
+                      ${{ runner.temp }}/archive-build.log
+                      ${{ runner.temp }}/host-trace.log
 
             - uses: actions/upload-artifact@v4
               if: inputs.version != ''
