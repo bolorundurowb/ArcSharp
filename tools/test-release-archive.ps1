@@ -6,6 +6,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+. "$PSScriptRoot/env.ps1"
 $root = Split-Path $PSScriptRoot
 $build = Join-Path $root 'bin/Release/net11.0'
 $archive = Join-Path $WorkDir "arcsharp-$Version-$Rid.zip"
