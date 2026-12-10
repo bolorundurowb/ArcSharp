@@ -18,7 +18,7 @@ Errors fail compilation with exit code `1`. Warnings fail compilation only when 
 |---|---|
 | `CS` | Roslyn C# syntax, type checking, ref-safety, and binding against `ArcSharp.References` |
 | `ARC2xxx` | ArcSharp lowering, configuration, entry point, and definite-assignment checks |
-| `ARC3xxx` | Shared catalogue reported by both the compiler and [`ArcSharp.Analyzers`](/projects-and-tooling/#using-arcsharpanalyzers-in-ordinary-net-projects) |
+| `ARC3xxx` | Shared catalogue reported by both the compiler and [`ArcSharp.Analyzers`](/projects-and-tooling#using-arcsharpanalyzers-in-ordinary-net-projects) |
 
 ## Compiler diagnostics (`ARC2xxx`)
 
@@ -62,7 +62,7 @@ If resurrection is hidden behind another method call, the runtime aborts with `R
 
 ### `ARC2017`
 
-**Error — Dynamic access cannot be bound.** No concrete, non-generic class declared in the program has an accessible member matching the dynamic call, the call is ambiguous between overloads, a `void` result was used as a value, or the result cannot convert to the target type. See [Limited `dynamic`](/low-level-and-interop/#limited-dynamic).
+**Error — Dynamic access cannot be bound.** No concrete, non-generic class declared in the program has an accessible member matching the dynamic call, the call is ambiguous between overloads, a `void` result was used as a value, or the result cannot convert to the target type. See [Limited `dynamic`](/low-level-and-interop#limited-dynamic).
 
 ### `ARC2050`
 
@@ -105,4 +105,4 @@ The program remains legal, but an intact cycle leaks at run time. Break real cyc
 
 ## Errors from Clang and the linker
 
-If Clang fails while compiling `arc_runtime.c` or linking the object file, the compiler prints `error: clang build failed` and returns Clang's exit code. Inspect the preceding Clang or linker message; see [Troubleshooting](/troubleshooting/#building-a-program).
+If Clang fails while compiling `arc_runtime.c` or linking the object file, the compiler prints `error: clang build failed` and returns Clang's exit code. Inspect the preceding Clang or linker message; see [Troubleshooting](/troubleshooting#building-a-program).

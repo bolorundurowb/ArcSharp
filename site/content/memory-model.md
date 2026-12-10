@@ -114,10 +114,10 @@ after release
 ### Finalisation rules and `GC` APIs
 
 - **`GC.SuppressFinalize(obj)`:** sets a flag bit in the object header to skip the user finaliser. Field teardown and reclamation still happen at the last strong release.
-- **No resurrection:** storing `this` (or a reference derived from `this`) out of a finaliser is rejected at compile time with [`ARC2016`](/diagnostics/#arc2016). If a store is hidden behind another method call and the strong count is above zero when the finaliser returns, the runtime aborts with `ResurrectionException` and exit code **70**.
+- **No resurrection:** storing `this` (or a reference derived from `this`) out of a finaliser is rejected at compile time with [`ARC2016`](/diagnostics#arc2016). If a store is hidden behind another method call and the strong count is above zero when the finaliser returns, the runtime aborts with `ResurrectionException` and exit code **70**.
 - **Throwing finalisers:** an exception thrown inside `~T()` is reported to stderr (`[arc] exception in finaliser of ...`) and ignored so teardown continues. Any in-flight exception that triggered the release is preserved.
-- **`GC.Collect()` and `GC.WaitForPendingFinalizers()`:** accepted as no-ops and reported with info [`ARC3200`](/diagnostics/#arc3200).
-- **`GC.ReRegisterForFinalize`:** rejected with [`ARC3001`](/diagnostics/#arc3001).
+- **`GC.Collect()` and `GC.WaitForPendingFinalizers()`:** accepted as no-ops and reported with info [`ARC3200`](/diagnostics#arc3200).
+- **`GC.ReRegisterForFinalize`:** rejected with [`ARC3001`](/diagnostics#arc3001).
 
 ## Why cycles leak
 
@@ -148,7 +148,7 @@ class Program
 [arc] alloc=2 dead=0 freed=0 live=2
 ```
 
-The compiler warns about visible strong cycles in declared types (including through structs, arrays, static fields, and event/lambda captures) with [`ARC3100`](/diagnostics/#arc3100). The program still compiles; ignoring the warning leaves the leak in place.
+The compiler warns about visible strong cycles in declared types (including through structs, arrays, static fields, and event/lambda captures) with [`ARC3100`](/diagnostics#arc3100). The program still compiles; ignoring the warning leaves the leak in place.
 
 ## Breaking cycles with `WeakReference<T>`
 

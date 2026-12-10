@@ -8,7 +8,7 @@ description: Why ArcSharp exists, and how it compares with the full .NET runtime
 C# gives you two memory models: a tracing garbage collector for classes, and value semantics for structs. Most approaches that avoid the collector today do so by giving up classes. ArcSharp takes a third route. It keeps classes, interfaces, inheritance, generics, closures, and async methods, and replaces the tracing collector with **automatic reference counting (ARC)**, so that memory is reclaimed deterministically on the thread that releases the last strong reference.
 
 > [!NOTE]
-> This page describes design intent and trade-offs. Statements about other runtimes are general characterisations. Measured figures from the shared workloads live in [Verification & benchmarks](/verification/#comparing-with-the-net-garbage-collector).
+> This page describes design intent and trade-offs. Statements about other runtimes are general characterisations. Measured figures from the shared workloads live in [Verification & benchmarks](/verification#comparing-with-the-net-garbage-collector).
 
 ## The problem
 
@@ -30,7 +30,7 @@ The usual escape hatch is to stop allocating heap objects altogether. That works
 | **Cycles** | Not collected. The compiler warns (`ARC3100`) and an ignored warning leaks. `WeakReference<T>` breaks them. |
 | **Language surface** | Classes, interfaces, inheritance, generics, collections, LINQ, and single-threaded `async`/`await` remain available. |
 
-The cost is explicit: a 24-byte header per heap object, retain and release traffic (reduced where the lifetime pass proves borrows, moves, or confined allocations), no heap compaction, and a cycle responsibility that the programmer owns. See the [Memory model](/memory-model/) for the full contract.
+The cost is explicit: a 24-byte header per heap object, retain and release traffic (reduced where the lifetime pass proves borrows, moves, or confined allocations), no heap compaction, and a cycle responsibility that the programmer owns. See the [Memory model](/memory-model) for the full contract.
 
 ## Comparison
 
@@ -83,7 +83,7 @@ Projects such as [bflat](https://github.com/bflattened/bflat) can compile C# to 
 
 - You depend on the full .NET base class library, compiled NuGet packages, or multi-threading. ArcSharp is single-threaded and compiles a defined C# 12 subset with its own small core library.
 - Your object graphs rely heavily on reference cycles that cannot be broken with `WeakReference<T>`.
-- You need peak single-threaded throughput on allocation-churn workloads and can tolerate GC pauses. In the [M12 closeout benchmarks](/verification/#comparing-with-the-net-garbage-collector), ArcSharp uses less peak working set and has zero pauses, while .NET finishes the churn workload faster in wall time.
+- You need peak single-threaded throughput on allocation-churn workloads and can tolerate GC pauses. In the [M12 closeout benchmarks](/verification#comparing-with-the-net-garbage-collector), ArcSharp uses less peak working set and has zero pauses, while .NET finishes the churn workload faster in wall time.
 - Native AOT or the full .NET runtime already meets your needs.
 
 ## When ArcSharp fits
@@ -95,6 +95,6 @@ Projects such as [bflat](https://github.com/bflattened/bflat) can compile C# to 
 
 ## Next steps
 
-- [Getting started](/getting-started/) to install the toolchain and run your first native program
-- [Memory model](/memory-model/) for the exact ARC and finalisation contract
-- [Verification & benchmarks](/verification/) for measured numbers against the .NET GC
+- [Getting started](/getting-started) to install the toolchain and run your first native program
+- [Memory model](/memory-model) for the exact ARC and finalisation contract
+- [Verification & benchmarks](/verification) for measured numbers against the .NET GC

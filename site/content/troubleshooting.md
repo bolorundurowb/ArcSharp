@@ -117,7 +117,7 @@ Copy-Item app.cs compare\Program.cs -Force
 dotnet run --project compare
 ```
 
-Check [Differences from .NET](/language-reference/#differences-from-net) for intentional behavioural differences.
+Check [Differences from .NET](/language-reference#differences-from-net) for intentional behavioural differences.
 
 ## Reporting a problem
 

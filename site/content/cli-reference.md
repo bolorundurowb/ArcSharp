@@ -5,7 +5,7 @@ description: Every ArcSharp compiler option, verify vs release builds, environme
 
 # Command-line reference
 
-When invoking the compiler directly (instead of through [`ArcSharp.Sdk`](/projects-and-tooling/)), run:
+When invoking the compiler directly (instead of through [`ArcSharp.Sdk`](/projects-and-tooling)), run:
 
 ```text Usage
 dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]

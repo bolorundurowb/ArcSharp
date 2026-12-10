@@ -13,7 +13,7 @@ ArcSharp supports `ref`, `out`, and `in` parameters, `ref` locals, `ref` returns
 
 - **Owner pinning:** when a `ref`, `out`, or `in` argument points inside a heap object (a class field, an inline struct field inside a class, or an array element), the caller retains the heap owner for the duration of the call. Even if the callee overwrites every external reference to that object, the storage stays alive until the call returns.
 - **`ref` locals, returns, and fields:** preserve the heap owner for the lifetime Roslyn's ref-safety rules allow.
-- **`in` parameters are read-only:** attempting to assign an `in` parameter, pass it as `ref`/`out`, or call an instance method on an `in` struct reports [`ARC2015`](/diagnostics/#arc2015).
+- **`in` parameters are read-only:** attempting to assign an `in` parameter, pass it as `ref`/`out`, or call an instance method on an `in` struct reports [`ARC2015`](/diagnostics#arc2015).
 
 ## `Span<T>`, `ReadOnlySpan<T>`, `stackalloc`, and `Memory<T>`
 
@@ -122,4 +122,4 @@ class Program
 ### Rejected `dynamic` uses
 
 - Operators, compound assignment, `await`, indexers, constructors, delegate invocation, `foreach`, boxing primitives into `dynamic`, and conversions to primitives, `string`, or interfaces report `ARC3001`.
-- A member that no declared class in the program can satisfy (or an ambiguous overload) reports [`ARC2017`](/diagnostics/#arc2017).
+- A member that no declared class in the program can satisfy (or an ambiguous overload) reports [`ARC2017`](/diagnostics#arc2017).

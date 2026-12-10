@@ -69,7 +69,7 @@ If none of the `.cs` inputs, compiler path, runtime path, or build options have 
 ### Current SDK limits
 
 - `OutputType` must be `Exe` (the SDK builds native executables, not compiled libraries).
-- The SDK passes every `.cs` file on the compiler command line. Very large projects on Windows can hit the 32,000-character command-line limit until response files arrive in [M14](/roadmap/#milestone-status).
+- The SDK passes every `.cs` file on the compiler command line. Very large projects on Windows can hit the 32,000-character command-line limit until response files arrive in [M14](/roadmap#milestone-status).
 
 ### Testing a locally packed SDK
 
@@ -126,8 +126,9 @@ dotnet bin/Release/net11.0/arcsharp.dll samples/mf_main.cs samples/mf_lib.cs `
 
 Namespaces are part of a type's identity, and `using` directives work across files.
 
-> [!PLANNED]
-> Sharing reusable source libraries via `ProjectReference` and source-only NuGet `PackageReference`s (with `@response` files and `--check` mode) is planned for [M14](/roadmap/#milestone-status). Until then, share code by passing source files together or vendoring them in your project.
+::: info Planned
+Sharing reusable source libraries via `ProjectReference` and source-only NuGet `PackageReference`s (with `@response` files and `--check` mode) is planned for [M14](/roadmap#milestone-status). Until then, share code by passing source files together or vendoring them in your project.
+:::
 
 ---
 
@@ -142,6 +143,6 @@ Keep all files from an extracted compiler archive together (`arcsharp.dll`, `Arc
 
 ## Next steps
 
-- [Language reference](/language-reference/) for the complete supported C# 12 subset
-- [Memory model](/memory-model/) to understand object lifetimes, finalisers, and cycles
-- [Command-line reference](/cli-reference/) for all compiler flags
+- [Language reference](/language-reference) for the complete supported C# 12 subset
+- [Memory model](/memory-model) to understand object lifetimes, finalisers, and cycles
+- [Command-line reference](/cli-reference) for all compiler flags

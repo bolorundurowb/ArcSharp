@@ -111,7 +111,7 @@ Hello, ArcSharp!
 [arc] alloc=6 dead=6 freed=6 live=0
 ```
 
-Debug builds pass `--verify` automatically so you see the `[arc]` accounting line. Use `-c Release` to build an optimised (`-O2`) release binary with no accounting output. See [Projects and tooling](/projects-and-tooling/) for all SDK properties, `ArcSharp.Analyzers`, and incremental builds.
+Debug builds pass `--verify` automatically so you see the `[arc]` accounting line. Use `-c Release` to build an optimised (`-O2`) release binary with no accounting output. See [Projects and tooling](/projects-and-tooling) for all SDK properties, `ArcSharp.Analyzers`, and incremental builds.
 
 ---
 
@@ -172,7 +172,7 @@ When a program is built with `--verify` (or Debug mode in `ArcSharp.Sdk`), the r
 | `freed` | Allocations whose memory was returned once weak bookkeeping finished |
 | `live` | `alloc` minus `dead`: objects still alive when the program exited |
 
-`live=0` means every allocated object was reclaimed. A non-zero `live` count usually means a reference cycle or an object held in a static field. Set `ARC_LEAKS=1` when running a `--verify` build to print every surviving object with its allocation site and call stack; see [Finding leaks](/memory-model/#finding-leaks).
+`live=0` means every allocated object was reclaimed. A non-zero `live` count usually means a reference cycle or an object held in a static field. Set `ARC_LEAKS=1` when running a `--verify` build to print every surviving object with its allocation site and call stack; see [Finding leaks](/memory-model#finding-leaks).
 
 ## Useful shortcuts from source
 
@@ -194,6 +194,6 @@ pwsh -NoProfile -File tools/verify.ps1
 
 ## Next steps
 
-- [Projects and tooling](/projects-and-tooling/) to configure `ArcSharp.Sdk` and install `ArcSharp.Analyzers`
-- [Language reference](/language-reference/) to see the supported C# 12 subset
-- [Memory model](/memory-model/) before writing classes that hold references to each other
+- [Projects and tooling](/projects-and-tooling) to configure `ArcSharp.Sdk` and install `ArcSharp.Analyzers`
+- [Language reference](/language-reference) to see the supported C# 12 subset
+- [Memory model](/memory-model) before writing classes that hold references to each other

@@ -7,7 +7,7 @@ description: The supported C# 12 subset in ArcSharp, what is rejected, and where
 
 ArcSharp compiles a defined subset of C# 12. Valid ArcSharp source is also valid C# that the standard .NET toolchain accepts, so you can build the same program with `dotnet build` and compare behaviour directly.
 
-This reference covers the core language surface. Dedicated guides cover the [Memory model](/memory-model/), [Core library and LINQ](/core-library/), [Delegates, events and async](/delegates-and-async/), and [Spans, pointers and dynamic](/low-level-and-interop/).
+This reference covers the core language surface. Dedicated guides cover the [Memory model](/memory-model), [Core library and LINQ](/core-library), [Delegates, events and async](/delegates-and-async), and [Spans, pointers and dynamic](/low-level-and-interop).
 
 ## Program structure
 
@@ -16,7 +16,7 @@ A program is one or more `.cs` files compiled together. Their type declarations 
 - `using` directives are honoured. The compiler adds a global `using System`, so `Console` resolves without an explicit directive.
 - Block-scoped and file-scoped `namespace` declarations are part of a type's identity.
 - Only type declarations may appear at the top level; top-level statements are not supported (`ARC3001`).
-- The entry point must be a parameterless `static Main` returning `void`, `int`, `Task`, or `Task<int>`. Returning `int` or `Task<int>` sets the process exit code. `Main(string[] args)` is not recognised and reports [`ARC2050`](/diagnostics/#arc2050).
+- The entry point must be a parameterless `static Main` returning `void`, `int`, `Task`, or `Task<int>`. Returning `int` or `Task<int>` sets the process exit code. `Main(string[] args)` is not recognised and reports [`ARC2050`](/diagnostics#arc2050).
 
 ## Types
 
@@ -32,7 +32,7 @@ A program is one or more `.cs` files compiled together. Their type declarations 
 | `long`, `ulong` | 64 bits | |
 | `float` | 32 bits | |
 | `double` | 64 bits | |
-| `decimal` | 128 bits | Exact base-ten arithmetic up to scale 28; see [Core library and LINQ](/core-library/#decimal) |
+| `decimal` | 128 bits | Exact base-ten arithmetic up to scale 28; see [Core library and LINQ](/core-library#decimal) |
 
 Integer arithmetic wraps on overflow by default. Inside a `checked` block or expression, integer overflow and out-of-range numeric conversions raise `OverflowException`. `unchecked` restores wrapping behaviour. For `float` and `double`, comparisons involving `NaN` return `true` for `!=` and `false` for `==`, `<`, `<=`, `>`, and `>=`.
 
@@ -93,7 +93,7 @@ Limits: generic `static abstract` methods, generic interface methods on structs,
 - Properties (auto-properties, get-only auto-properties assigned in constructors, custom get/set bodies) and indexers, including `++`, `--`, and compound updates through accessors.
 - Partial classes across files, extension methods, nested types (in non-generic types), and expression-bodied members (`=> expr`).
 - Method and constructor overloading, named arguments, optional parameter defaults, and `params T[]`.
-- Deterministic finalisers `~T()` on classes; see [Finalisation](/memory-model/#finalisation).
+- Deterministic finalisers `~T()` on classes; see [Finalisation](/memory-model#finalisation).
 
 Not supported: `sealed`, default interface accessor bodies, and ref-returning properties or indexers. Note that a reference-typed parameter cannot be reassigned inside a method (`ARC2001`); copy it to a local first.
 
@@ -106,11 +106,11 @@ Not supported: `sealed`, default interface accessor bodies, and ref-returning pr
 | `for`, `while`, `do` / `while`, `break`, `continue` | Supported |
 | `switch` | Constant labels, supported pattern cases with `when` guards, and `default` |
 | `foreach` | Single-dimensional arrays and `IEnumerable<T>` / reference enumerators |
-| `yield return`, `yield break` | Iterator methods and property getters; see [Core library and LINQ](/core-library/#iterators) |
+| `yield return`, `yield break` | Iterator methods and property getters; see [Core library and LINQ](/core-library#iterators) |
 | `using` / `await using` | Declaration and expression forms on reference types implementing `IDisposable` or `IAsyncDisposable` |
 | `try` / `catch` / `finally` / `throw` | Typed catch, catch-all, rethrow (`throw;`), and runtime exceptions |
 | `checked` / `unchecked` | Overflow checking for integer arithmetic and conversions |
-| `unsafe` / `fixed` | Scoped pointers and pinned arrays/fields; see [Spans, pointers and dynamic](/low-level-and-interop/#scoped-unsafe-pointers-and-fixed) |
+| `unsafe` / `fixed` | Scoped pointers and pinned arrays/fields; see [Spans, pointers and dynamic](/low-level-and-interop#scoped-unsafe-pointers-and-fixed) |
 
 Not supported (`ARC3001`): `goto`, `lock`, exception filters (`catch ... when`), throw expressions, `using var` without a block, multiple resources in one `using`, and by-reference `foreach`.
 
@@ -156,4 +156,4 @@ Most differences are deliberate consequences of deterministic ARC:
 
 ## Known issues
 
-No compiler defects are currently recorded in the repository's known-issues list. If you encounter unexpected behaviour, compare it against `dotnet run` and see [Troubleshooting](/troubleshooting/#reporting-a-problem).
+No compiler defects are currently recorded in the repository's known-issues list. If you encounter unexpected behaviour, compare it against `dotnet run` and see [Troubleshooting](/troubleshooting#reporting-a-problem).
