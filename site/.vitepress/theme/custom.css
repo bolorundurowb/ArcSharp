@@ -1,0 +1,15 @@
+:root {
+  --vp-c-brand-1: #2f6bdb;
+  --vp-c-brand-2: #2457b8;
+  --vp-c-brand-3: #1e499c;
+  --vp-c-brand-soft: #e4edfc;
+  --arc-accent: #0a7d68;
+}
+
+.dark {
+  --vp-c-brand-1: #7fa8f5;
+  --vp-c-brand-2: #9abaf7;
+  --vp-c-brand-3: #b4ccf9;
+  --vp-c-brand-soft: #24344f;
+  --arc-accent: #56d9b8;
+}
