@@ -37,7 +37,7 @@ jobs:
                       runner: macos-26
         runs-on: ${{ matrix.runner }}
         env:
-            PACKAGE_VERSION: ${{ inputs.version || ((matrix.rid == 'win-x64' || matrix.rid == 'linux-x64') && '0.0.0-ci') || '' }}
+            PACKAGE_VERSION: ${{ inputs.version }}
         steps:
             - uses: actions/checkout@v7
               with:
@@ -56,22 +56,23 @@ jobs:
                   test -f "$llvm_prefix/lib/libLLVM.dylib"
                   echo "ARCSHARP_LLVM_LIBRARY=$llvm_prefix/lib/libLLVM.dylib" >> "$GITHUB_ENV"
 
+            - name: Select the local SDK package for PR installer verification
+              if: inputs.version == '' && (matrix.rid == 'win-x64' || matrix.rid == 'linux-x64')
+              shell: pwsh
+              run: |
+                  [xml] $sdk = Get-Content ./sdk/ArcSharp.Sdk/ArcSharp.Sdk.csproj -Raw
+                  "PACKAGE_VERSION=$($sdk.Project.PropertyGroup.Version)" >> $env:GITHUB_ENV
+                  "VERIFY_SDK_FEED=$(Join-Path $env:RUNNER_TEMP 'release-feed')" >> $env:GITHUB_ENV
+
             - name: Run verification harness
               shell: pwsh
-              run: ./tools/verify.ps1 -Target ${{ matrix.target }} -CompilerVersion $env:PACKAGE_VERSION
+              run: ./tools/verify.ps1 -Target ${{ matrix.target }} -CompilerVersion $env:PACKAGE_VERSION -SdkFeed $env:VERIFY_SDK_FEED
 
             - uses: actions/download-artifact@v4
               if: inputs.version != ''
               with:
                   name: packages
                   path: ${{ runner.temp }}/release-feed
-
-            - name: Pack a local SDK for installer verification
-              if: inputs.version == '' && env.PACKAGE_VERSION != ''
-              shell: pwsh
-              run: |
-                  $feed = Join-Path $env:RUNNER_TEMP 'release-feed'
-                  dotnet pack ./sdk/ArcSharp.Sdk/ArcSharp.Sdk.csproj -c Release -o $feed "-p:Version=$env:PACKAGE_VERSION" --tl:off
 
             - name: Archive and test the compiler
               if: env.PACKAGE_VERSION != ''
