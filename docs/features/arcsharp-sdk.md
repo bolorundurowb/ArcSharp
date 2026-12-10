@@ -19,8 +19,9 @@ A project file looks like this:
 </Project>
 ```
 
-Point the build at the compiler with `ArcSharpCompilerPath`. The path is the
-`arcsharp.dll` from a built compiler:
+An installer sets `ARCSHARP_HOME` for SDK discovery. With a portable archive,
+set `ARCSHARP_HOME` to the extracted directory or pass `ArcSharpCompilerPath`
+explicitly. The explicit path points to `arcsharp.dll`:
 
 ```powershell
 dotnet build -c Release -p:ArcSharpCompilerPath=C:\src\ArcSharp\bin\Release\net11.0\arcsharp.dll
@@ -54,7 +55,7 @@ Set these in the project file or on the command line with `-p:`.
 
 | Property | Default | Meaning |
 |---|---|---|
-| `ArcSharpCompilerPath` | none, required | The `arcsharp.dll` that runs the compiler |
+| `ArcSharpCompilerPath` | `arcsharp.dll` under `ARCSHARP_HOME` when set | The `arcsharp.dll` that runs the compiler |
 | `ArcSharpClangPath` | `clang` | The `clang` executable that links the program |
 | `ArcSharpRuntimePath` | `runtime/arc_runtime.c` in the package | The C runtime, passed as `--runtime` |
 | `ArcSharpTarget` | From `RuntimeIdentifier` or the .NET host RID | The `--target` value |
@@ -160,7 +161,7 @@ the following:
 - `dotnet run` in Debug prints `Hello, ArcSharp SDK!` and the accounting line
   `[arc] alloc=6 dead=6 freed=6 live=0`.
 - `dotnet run -c Release` prints the same output and no accounting line.
-- A build without `ArcSharpCompilerPath` fails and names the property.
+- A build without either discovery setting fails and names both settings.
 - A build of `samples/negative/break.cs` fails and reports `CS0139`.
 - Unchanged builds skip compilation. Changes to sources or options and missing
   outputs trigger compilation.

@@ -21,6 +21,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <None Update="runtime/arc_runtime.c;runtime/*.inc" CopyToOutputDirectory="PreserveNewest"/>
         <Compile Remove="samples/**/*.cs"/>
         <None Include="samples/**/*.cs"/>
         <Compile Remove="bench/**/*.cs"/>

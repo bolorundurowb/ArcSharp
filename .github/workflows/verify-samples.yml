@@ -36,6 +36,8 @@ jobs:
                       target: macos-arm64
                       runner: macos-26
         runs-on: ${{ matrix.runner }}
+        env:
+            PACKAGE_VERSION: ${{ inputs.version || ((matrix.rid == 'win-x64' || matrix.rid == 'linux-x64') && '0.0.0-ci') || '' }}
         steps:
             - uses: actions/checkout@v7
               with:
@@ -56,9 +58,7 @@ jobs:
 
             - name: Run verification harness
               shell: pwsh
-              env:
-                  RELEASE_VERSION: ${{ inputs.version }}
-              run: ./tools/verify.ps1 -Target ${{ matrix.target }} -CompilerVersion $env:RELEASE_VERSION
+              run: ./tools/verify.ps1 -Target ${{ matrix.target }} -CompilerVersion $env:PACKAGE_VERSION
 
             - uses: actions/download-artifact@v4
               if: inputs.version != ''
@@ -66,17 +66,47 @@ jobs:
                   name: packages
                   path: ${{ runner.temp }}/release-feed
 
-            - name: Archive and test the tagged compiler
-              if: inputs.version != ''
+            - name: Pack a local SDK for installer verification
+              if: inputs.version == '' && env.PACKAGE_VERSION != ''
+              shell: pwsh
+              run: dotnet pack sdk/ArcSharp.Sdk -c Release -o "$env:RUNNER_TEMP/release-feed" "-p:Version=$env:PACKAGE_VERSION"
+
+            - name: Archive and test the compiler
+              if: env.PACKAGE_VERSION != ''
               shell: pwsh
               env:
-                  RELEASE_VERSION: ${{ inputs.version }}
                   RELEASE_RID: ${{ matrix.rid }}
-              run: ./tools/test-release-archive.ps1 -Version $env:RELEASE_VERSION -Rid $env:RELEASE_RID -WorkDir $env:RUNNER_TEMP
+              run: ./tools/test-release-archive.ps1 -Version $env:PACKAGE_VERSION -Rid $env:RELEASE_RID -WorkDir $env:RUNNER_TEMP
 
             - uses: actions/upload-artifact@v4
               if: inputs.version != ''
               with:
                   name: compiler-${{ matrix.rid }}
                   path: ${{ runner.temp }}/arcsharp-*.zip
+                  if-no-files-found: error
+
+            - uses: bolorundurowb/PolyInstall/.github/actions/setup-polyinstall@v3.0.0
+              if: env.PACKAGE_VERSION != '' && matrix.rid != 'linux-arm64'
+              with:
+                  version: v3.0.0
+                  rid: ${{ matrix.rid }}
+
+            - name: Build and verify the installer
+              if: env.PACKAGE_VERSION != '' && matrix.rid != 'linux-arm64'
+              shell: pwsh
+              env:
+                  RELEASE_RID: ${{ matrix.rid }}
+              run: |
+                  $work = Join-Path $env:RUNNER_TEMP 'arcsharp-installer'
+                  $archive = Join-Path $env:RUNNER_TEMP "arcsharp-$env:PACKAGE_VERSION-$env:RELEASE_RID.zip"
+                  $name = "arcsharp-$env:PACKAGE_VERSION-$env:RELEASE_RID-setup"
+                  if ($IsWindows) { $name += '.exe' }
+                  ./tools/build-installer.ps1 -Version $env:PACKAGE_VERSION -Rid $env:RELEASE_RID -Archive $archive -WorkDir $work
+                  ./tools/test-installer.ps1 -Installer (Join-Path $work "dist/$name") -Version $env:PACKAGE_VERSION -Feed (Join-Path $env:RUNNER_TEMP 'release-feed') -WorkDir (Join-Path $work 'test')
+
+            - uses: actions/upload-artifact@v4
+              if: inputs.version != '' && matrix.rid != 'linux-arm64'
+              with:
+                  name: installer-${{ matrix.rid }}
+                  path: ${{ runner.temp }}/arcsharp-installer/dist/arcsharp-*-setup*
                   if-no-files-found: error

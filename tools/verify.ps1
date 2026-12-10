@@ -320,7 +320,7 @@ try {
     # so an earlier packed copy cannot be reused.
     $sdkProject = Join-Path $root "sdk/ArcSharp.Sdk/ArcSharp.Sdk.csproj"
     $sdkFeed = Join-Path $build "sdk-feed"
-    $sdkEnv = @{ NUGET_PACKAGES = Join-Path $build "sdk-packages" }
+    $sdkEnv = @{ NUGET_PACKAGES = Join-Path $build "sdk-packages"; ARCSHARP_HOME = "" }
     $sdkProps = @(
         "-p:ArcSharpCompilerPath=$dll",
         "-p:ArcSharpClangPath=$Clang",

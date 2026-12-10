@@ -97,7 +97,7 @@ for supported constructs and known issues.
 - [Incremental SDK builds](features/incremental-builds.md)
 - [SDK, analyser and compiler releases](features/releases.md)
 - [Distribution and portable archives](features/distribution.md)
-- [Installer (planned)](features/installer.md)
+- [Installer](features/installer.md)
 - [Comparing ArcSharp with the .NET garbage collector](features/gc-comparison.md)
 
 ## Logo
