@@ -1,0 +1,109 @@
+---
+title: Command-line reference
+description: Every ArcSharp compiler option, verify vs release builds, environment variables, output streams, exit codes, and reading generated LLVM IR.
+---
+
+# Command-line reference
+
+When invoking the compiler directly (instead of through [`ArcSharp.Sdk`](/projects-and-tooling)), run:
+
+```text Usage
+dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
+```
+
+## Compiler options
+
+| Option | Default | Meaning |
+|---|---|---|
+| `<input.cs> ...` | *(required)* | One or more `.cs` files merged into one compilation |
+| `-o <base>` | First input's stem in current directory | Output path **without** extension (`.ll`, `.obj`/`.o`, `.exe`, `.pdb` added automatically) |
+| `--target <name>` | `windows` | Target triple: `windows` (`x86_64-pc-windows-msvc`), `linux-x64` (`x86_64-pc-linux-gnu`), `linux-arm64` (`aarch64-unknown-linux-gnu`), or `macos-arm64` (`arm64-apple-macosx11.0.0`) |
+| `--clang <path>` | `clang` on `PATH` | Clang driver used to compile the C runtime and link the native executable |
+| `--runtime <path>` | `runtime/arc_runtime.c` | Path to `arc_runtime.c` (keep `arc_decimal.inc` and `arc_strings.inc` beside it) |
+| `--run` | Off | Execute the native binary immediately after linking |
+| `--verify` | Off | Compile the runtime with `-DARC_VERIFY`: enables the `[arc]` line, `ARC_CHECK`, `ARC_LEAKS`, and `ARC_STATS` |
+| `-O0`, `-O1`, `-O2`, `-O3` | `-O0` | LLVM optimisation level run in-process before writing the object file |
+| `--no-bounds` | Off | Omit ordinary array bounds checks (pinned array pointer offsets still check bounds) |
+| `--emit-llvm` | Off | Write the unoptimised LLVM module to `<base>.ll` and stop |
+| `--dump-ownership` | Off | Print lifetime pass ownership classifications and moves to stderr |
+| `-Werror` | Off | Treat compiler warnings (such as `ARC2100` and `ARC3100`) as errors |
+| `-h`, `--help` | | Print a one-line usage summary |
+
+Missing option values, unknown targets, unknown optimisation levels, or a missing `clang` executable exit with code **2**.
+
+## Files written
+
+| Mode | Output files |
+|---|---|
+| `--emit-llvm` | `<base>.ll` |
+| Native build (Windows) | `<base>.obj`, `<base>.exe`, and `<base>.pdb` |
+| Native build (Linux / macOS) | `<base>.o` and `<base>` |
+
+## Verify vs release builds and environment variables
+
+A release build (without `--verify`) compiles out all accounting counters, runtime checks, and leak tracking while keeping exact ARC destruction, finalisers, and language runtime exceptions.
+
+In a program built with `--verify`, these environment variables control diagnostics at run time:
+
+| Variable | Effect (in `--verify` builds only) |
+|---|---|
+| `ARC_LEAKS=1` | Prints every surviving object (`root=static` or `root=unreachable`), its source site, allocation call stack, and any unreachable cycles |
+| `ARC_CHECK=1` | Enables runtime ARC checking mode; traps retain/release of a dead object, negative counts, or weak loads of freed memory with `[arc-check]` and exit code `70` |
+| `ARC_STATS=1` | Prints `[arc-stats] retain=R release=S` on stderr after the `[arc]` line |
+
+For the compiler itself on macOS ARM64:
+
+| Variable | Effect |
+|---|---|
+| `ARCSHARP_LLVM_LIBRARY` | Path to Homebrew's `libLLVM.dylib` (for example `$(brew --prefix llvm@22)/lib/libLLVM.dylib`) |
+
+## Output streams
+
+- Compiler progress lines (`[arcsharp] wrote ...`) and diagnostics go to **stderr**.
+- Program output goes to **stdout**.
+- The `[arc]` accounting line and runtime error reports go to **stderr**.
+
+Scripts invoking the compiler must check the process exit code rather than treating stderr output as failure.
+
+## Exit codes
+
+### Compiler exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | Compilation succeeded (and with `--run`, the program also exited with `0`) |
+| `1` | Compilation failed due to errors, warnings under `-Werror`, or an LLVM object-writer failure |
+| `2` | Usage error (missing input, unknown option/target/optimisation level) or failed to launch `clang` / `--run` |
+| Other | `clang`'s exit code if linking failed, or the program's own exit code with `--run` |
+
+### Compiled program exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | `void`/`Task` `Main` finished normally, or `int`/`Task<int>` `Main` returned `0` |
+| Any integer | Value returned by `static int Main()` or `static async Task<int> Main()` |
+| `70` | Unhandled exception, finaliser resurrection (`ResurrectionException`), allocation failure (`OutOfMemoryException`), or an `ARC_CHECK=1` violation |
+
+## Repository helper scripts
+
+| Script | Purpose |
+|---|---|
+| `tools/verify.ps1 [-Target <t>] [-Clang <path>] [-OptLevel <0..3>]` | Build the compiler and run the full verification suite |
+| `tools/build-windows.ps1 <file.cs> [-Out <base>] [-Run] [-Clang <path>]` | Build the compiler and compile one C# file on Windows |
+| `tools/compare-gc.ps1 [-Runs 5] [-Workload <name>]` | Benchmark ArcSharp against the .NET GC on `bench/` workloads |
+| `tools/env.ps1` | Dot-source (`. tools\env.ps1`) on Windows to add default LLVM to `PATH` |
+
+## Reading generated LLVM IR
+
+Pass `--emit-llvm` to inspect `<base>.ll`. Emitted symbols follow a predictable naming scheme:
+
+| Symbol pattern | Meaning |
+|---|---|
+| `<Type>__<Method>__<n>` | Method with `n` parameters |
+| `<Type>__ctor__<n>` | Constructor with `n` parameters |
+| `@<Type>__sf__<Field>` | Static field |
+| `@<Type>__ti` | `TypeInfo` descriptor |
+| `@<Type>__deinit` | Generated teardown function |
+| `<Type>__$finaliser__0` / `@<Type>__finalisers` | User `~T()` body and derived-to-base chain |
+
+Calls to `arc_retain`, `arc_release`, `arc_assign_take`, and `arc_store_strong` show every reference-counting operation the lifetime pass kept.

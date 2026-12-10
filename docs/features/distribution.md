@@ -1,8 +1,9 @@
 # Distribution
 
 Tagged ArcSharp releases publish a portable compiler ZIP for each native host,
-along with matching SDK and analyser NuGet packages. PolyInstall installers
-are planned. For installation and maintainer instructions, see
+along with matching SDK and analyser NuGet packages. Windows x64, Linux x64
+and macOS ARM64 also get PolyInstall setup binaries. For installation and
+maintainer instructions, see
 [ArcSharp releases](releases.md).
 
 | Build host | Archive suffix | Compiler target |
@@ -21,27 +22,24 @@ The macOS ARM64 compiler uses the documented Homebrew LLVM setup.
 ## What an install contains
 
 Extract the whole archive. It includes `arcsharp.dll`, its apphost and
-dependencies, and the `ArcSharp.References.dll` reference assembly. For an
+dependencies, the `ArcSharp.References.dll` reference assembly and the C runtime sources. For an
 MSBuild project, use the matching `ArcSharp.Sdk` package and set
 `ArcSharpCompilerPath` to the extracted DLL. The SDK supplies the C runtime.
-For direct CLI use, point `--runtime` at a copy of `runtime/arc_runtime.c`
-from the matching source tag, with `arc_decimal.inc` and `arc_strings.inc`
-beside it. [SDK options](arcsharp-sdk.md) · [CLI reference](../cli-reference.md)
+The CLI uses the bundled runtime when there is no runtime in the working directory. [SDK options](arcsharp-sdk.md) · [CLI reference](../cli-reference.md)
 
 ## Build and release flow
 
 The release workflow packs the SDK and analyser, then runs native verification
 on all four hosts. Each host creates a ZIP from its verified compiler build,
 extracts it into a separate folder and builds and runs the SDK hello
-sample using the packages from that release. The publish job stages the
+sample using the packages from that release. Each installer runs a discovery
+and uninstall smoke test on its target host before upload. The publish job stages the
 assets on a draft GitHub Release and uses NuGet OIDC trusted publishing.
 After verifying the packages served by NuGet.org against the staged copies,
 it publishes the GitHub Release. [Release workflow](../../.github/workflows/release.yml) · [Archive smoke test](../../tools/test-release-archive.ps1)
 
-## Installer plan
+## Installer
 
-A PolyInstall installer would wrap the portable compiler payload and put
-`arcsharp` on `PATH`. The proposed per-user install would set
-`ARCSHARP_HOME`, with compiler and SDK discovery work still needed. The plan
-also covers uninstall cleanup, Linux ARM64 support and signing.
-[Installer design](installer.md)
+The per-user setup adds `arcsharp` to `PATH` and sets `ARCSHARP_HOME`
+for SDK discovery. See [Installer](installer.md) for setup, uninstall and
+verification instructions.
