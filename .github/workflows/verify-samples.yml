@@ -69,7 +69,9 @@ jobs:
             - name: Pack a local SDK for installer verification
               if: inputs.version == '' && env.PACKAGE_VERSION != ''
               shell: pwsh
-              run: dotnet pack sdk/ArcSharp.Sdk -c Release -o "$env:RUNNER_TEMP/release-feed" "-p:Version=$env:PACKAGE_VERSION"
+              run: |
+                  $feed = Join-Path $env:RUNNER_TEMP 'release-feed'
+                  dotnet pack ./sdk/ArcSharp.Sdk/ArcSharp.Sdk.csproj -c Release -o $feed "-p:Version=$env:PACKAGE_VERSION" --tl:off
 
             - name: Archive and test the compiler
               if: env.PACKAGE_VERSION != ''
