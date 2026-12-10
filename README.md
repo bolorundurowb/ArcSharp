@@ -105,8 +105,9 @@ on shared workloads. [Benchmark method and results](docs/features/gc-comparison.
 
 ## Status
 
-ArcSharp is a proof of concept. M12 is complete, and M13 covers project
-tooling, including [incremental SDK builds](docs/features/incremental-builds.md).
+ArcSharp is a proof of concept. M13 tooling is complete, including
+[incremental SDK builds](docs/features/incremental-builds.md) and the
+[language server](docs/features/language-server.md).
 Native CI checks sample output, ARC accounting, diagnostics and
 runtime failures across all four target platforms. [Roadmap](docs/roadmap.md) · [Verification results](docs/verification.md)
 

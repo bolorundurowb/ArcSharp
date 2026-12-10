@@ -30,6 +30,8 @@
         <None Include="analyzers/**/*.cs"/>
         <Compile Remove="ref/**/*.cs"/>
         <None Include="ref/**/*.cs"/>
+        <Compile Remove="lsp/**/*.cs"/>
+        <None Include="lsp/**/*.cs"/>
         <Compile Remove="corelib/**/*.cs"/>
         <EmbeddedResource Include="corelib/**/*.cs" LogicalName="corelib/%(RecursiveDir)%(Filename)%(Extension)"/>
     </ItemGroup>

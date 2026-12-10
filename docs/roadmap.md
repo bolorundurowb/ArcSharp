@@ -186,6 +186,10 @@ The latest local results are in [Verification](verification.md).
   [Exceptions](features/exceptions.md).
 - Diagnostics with stable codes and severities, `-Werror`, definite-assignment
   warnings (`ARC2100`), and `ARC3001` for unsupported constructs.
+- M13 tooling includes the SDK, analyser, incremental builds, compiler
+  distribution, and the [language server](features/language-server.md).
+  The server evaluates per-project source inputs and refreshes diagnostics
+  across affected open files.
 - A Roslyn analyser that reports `ARC3001` and `ARC3100` in an ordinary
   `dotnet build`, with a shared catalogue and xUnit tests.
 - Multi-file compilation.
@@ -672,7 +676,10 @@ stepped through `samples/inherit.cs` on Windows x64. See the
    and SDK together to NuGet.org with OIDC trusted publishing.
 3. **Implemented.** [Incremental SDK builds](features/incremental-builds.md)
    reuse the native executable when the build inputs and options are unchanged.
-4. Add a language server on Roslyn's workspace.
+4. **Implemented.** [Language server](features/language-server.md) on Roslyn's
+   workspace (`lsp/ArcSharp.LanguageServer`), providing diagnostics (`CS*`,
+   `ARC3001`, `ARC3100`, `ARC3200`), hover, go-to-definition, completion, and
+   document symbols over JSON-RPC stdio.
 5. **Implemented.** The release workflow verifies and attaches compiler ZIPs
    for all four native platforms and PolyInstall setup binaries for Windows
    x64, Linux x64 and macOS ARM64. The SDK and analyser ship as matching NuGet

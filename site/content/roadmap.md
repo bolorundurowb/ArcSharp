@@ -1,11 +1,11 @@
 ---
 title: Roadmap
-description: Settled architectural decisions, the compatibility target, completed milestones M1 through M12, M13 tooling, and planned M14 shared source libraries.
+description: Settled architectural decisions, the compatibility target, completed milestones M1 through M13, and planned M14 shared source libraries.
 ---
 
 # Roadmap
 
-ArcSharp is developed milestone by milestone against a defined **compatibility target**, not as an open-ended reimplementation of the entire .NET framework. Milestones **M1 through M12 are complete**, **M13 (Tooling)** is in progress, and **M14 (Shared source libraries)** is planned next.
+ArcSharp is developed milestone by milestone against a defined **compatibility target**, not as an open-ended reimplementation of the entire .NET framework. Milestones **M1 through M13 are complete**, and **M14 (Shared source libraries)** is planned next.
 
 ## Settled architectural decisions
 
@@ -35,7 +35,7 @@ ArcSharp is developed milestone by milestone against a defined **compatibility t
 | **M10 — Spans and ref structs** | `Span<T>`, `ReadOnlySpan<T>`, `Memory<T>`, `stackalloc`, ref locals, ref returns, ref fields | Complete |
 | **M11 — Limited surfaces** | Limited reflection (`typeof`/`GetType`), compile-time `dynamic`, scoped `unsafe` pointers and `fixed` | Complete |
 | **M12 — Production backend** | LLVMSharp C API object writer, `-O0`–`-O3`, PDB/DWARF debug info, `--verify` mode, 4-platform native CI | Complete |
-| **M13 — Tooling** | `ArcSharp.Sdk`, `ArcSharp.Analyzers` NuGet publishing, incremental SDK builds, portable archives; language server & installer remaining | In progress |
+| **M13 — Tooling** | `ArcSharp.Sdk`, `ArcSharp.Analyzers` NuGet publishing, incremental SDK builds, compiler archives and installers, language server | Complete |
 | **M14 — Shared source libraries** | `@response` files, `--check` library mode, `--origin` labels, `--nowarn`, `ProjectReference` and source-only NuGet packages | Planned |
 
 ## Compatibility target summary
