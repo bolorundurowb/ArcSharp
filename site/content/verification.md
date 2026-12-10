@@ -1,0 +1,86 @@
+---
+title: Verification and benchmarks
+description: The end-to-end verification harness, four-platform native CI matrix, M2 to M3 retain/release reductions, and M12 closeout .NET GC comparison medians.
+---
+
+# Verification and benchmarks
+
+ArcSharp's single test gate is `tools/verify.ps1`, which builds the compiler, compiles and executes every sample natively, checks exact stdout, exit codes, and `[arc]` accounting, verifies must-fail diagnostics, runs the Roslyn analyser xUnit suite, checks `ref/ArcSharp.References.Check`, and tests `ArcSharp.Sdk` (including incremental builds and release builds).
+
+## Verification harness and CI matrix
+
+GitHub Actions runs `tools/verify.ps1` on every pull request targeting `master` across all four native targets:
+
+| Platform | Target flag | Runner |
+|---|---|---|
+| **Windows x64** | `--target windows` | `windows-2025` |
+| **Linux x64** | `--target linux-x64` | `ubuntu-24.04` |
+| **Linux ARM64** | `--target linux-arm64` | `ubuntu-24.04-arm` |
+| **macOS ARM64** | `--target macos-arm64` | `macos-26` (Homebrew LLVM 22) |
+
+### Latest recorded runs
+
+- **Incremental SDK build verification (9 December 2026, Windows x64, .NET SDK 11.0.101):** **275 passed, 0 failed**, including 119 sample programs, 5 leak-report checks (`ARC_LEAKS=1`), 111 must-fail diagnostics, runtime abort and CLI checks, cycle and `ARC3200` diagnostics, analyser unit tests, reference surface checks, `ArcSharp.Sdk` incremental build checks, and 5 release-mode (non-`--verify`) checks.
+- **Four-platform CI matrix (M12 closeout):** all four native targets passed in the `-O2` verification harness, and LLDB source-level stepping was verified against emitted PDBs on Windows x64 and DWARF line tables on Linux x64.
+
+Run the suite locally from the repository root:
+
+```powershell Windows
+powershell -ExecutionPolicy Bypass -File tools\verify.ps1
+```
+
+```bash Linux / macOS
+pwsh -NoProfile -File tools/verify.ps1
+```
+
+### Headline ARC check: cycle vs `WeakReference<T>`
+
+`samples/cycle_strong.cs` and `samples/cycle_weak.cs` build the exact same parent/child graph, differing only in the back-reference type:
+
+```arc-output Strong cycle leaks; WeakReference<T> reclaims everything
+cycle_strong:  public Parent owner;                 -> [arc] alloc=3 dead=1 freed=1 live=2
+cycle_weak:    public WeakReference<Parent> owner;  -> [arc] alloc=4 dead=4 freed=4 live=0
+```
+
+Deliberate leak samples (`cycle_strong`, `cycle_struct`, `finaliser_cycle`, `lambda_cycle`, `event_cycle`) are explicitly asserted to leak and to emit `ARC3100`, documenting the cycle contract rather than hiding it.
+
+## Lifetime pass impact (M2 → M3)
+
+With `ARC_STATS=1`, the M3 lifetime pass reduced total strong retains across the original 34 baseline samples from **418 to 369** and releases from **799 to 750** while keeping identical output, identical `[arc]` accounting, and identical destruction timing observed via `WeakReference<T>`.
+
+| Sample | M2 retains | M3 retains | M2 releases | M3 releases |
+|---|---:|---:|---:|---:|
+| `inherit` | 17 | 12 | 22 | 17 |
+| `refarray` | 26 | 18 | 33 | 25 |
+| `properties` | 11 | 7 | 13 | 9 |
+| `multifile` | 1 | 0 | 5 | 4 |
+| `generics` | 141 | 123 | 213 | 195 |
+
+---
+
+## Comparing with the .NET garbage collector
+
+`tools/compare-gc.ps1` compiles three shared workloads (`bench/`) with both ArcSharp (`-O2 --verify`) and `.NET 11` (`dotnet build -c Release`, workstation concurrent GC, tiered compilation and dynamic PGO disabled) and checks that both runtimes produce identical checksums and `live=0` on ArcSharp:
+
+- **`baseline`:** prints a line and exits (startup and empty runtime footprint).
+- **`retained`:** allocates 50 buckets of 8,000 objects (400,000 live objects) and holds them until `Main` returns.
+- **`churn`:** holds the retained set, then allocates and replaces 5 successive batches of 25 buckets × 8,000 objects (1,400,360 total allocations).
+
+### M12 closeout medians (9 December 2026)
+
+Windows x64, .NET SDK 11.0.101, Clang 22.1.8, 5 measured runs after 2 warm-ups (`tools\compare-gc.ps1 -Runs 5`):
+
+| Workload | Runtime | Median elapsed | Peak working set | Peak private commit |
+|---|---|---:|---:|---:|
+| `baseline` | ArcSharp | 16.9 ms | 4.0 MiB | 0.6 MiB |
+| `baseline` | .NET | 59.5 ms | 22.9 MiB | 6.3 MiB |
+| `retained` | ArcSharp | 72.1 ms | 25.2 MiB | 23.4 MiB |
+| `retained` | .NET | 60.9 ms | 35.1 MiB | 18.7 MiB |
+| `churn` | ArcSharp | 181.2 ms | 35.9 MiB | 34.7 MiB |
+| `churn` | .NET | 91.2 ms | 60.8 MiB | 44.2 MiB |
+
+### What the numbers show
+
+- **Lower peak working set across all three workloads:** ArcSharp stayed 10–25 MiB lower in peak working set than .NET, and dropped churn batches immediately instead of holding garbage until a GC cycle (34.7 MiB vs 44.2 MiB peak private commit on `churn`).
+- **Zero GC pauses:** On the `churn` workload, .NET suspended twice per run (~19–24 ms total GC pause time inside a ~91–106 ms process). ArcSharp has no collector and zero pauses.
+- **Honest trade-offs:** ArcSharp's 24-byte object header and 8-byte slot layout cost more private commit for a large stable graph (`retained`: 23.4 MiB vs 18.7 MiB), and retain/release traffic (plus `--verify` counters in the benchmark build) makes the `churn` workload slower in total wall time (181.2 ms vs 91.2 ms).

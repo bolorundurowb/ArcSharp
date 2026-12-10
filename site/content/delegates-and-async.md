@@ -1,0 +1,138 @@
+---
+title: Delegates, events and async
+description: Single and multicast delegates, lambdas, nested closures, local functions, field-like events, and single-threaded async/await in ArcSharp.
+---
+
+# Delegates, events and async
+
+ArcSharp supports callbacks, closures, events, and cooperative asynchronous methods using ordinary ARC-owned heap objects. Because closures and event subscriptions hold strong references, understanding how they interact with reference counting is essential for avoiding leaks.
+
+## Delegates
+
+Both custom `delegate` declarations (generic and non-generic) and the standard `System.Action`, `System.Func`, and `System.Predicate<T>` types are supported.
+
+- Bind a delegate from a static or instance method group, a local function, or a lambda.
+- Combine and remove handlers with `+`, `-`, `+=`, and `-=`, compare delegates with `==` and `!=`, and invoke with `d(...)` or `d?.Invoke(...)`.
+- A multicast delegate is an immutable linked list of handler nodes; invoking it runs each handler in order and returns the value of the last handler.
+- A delegate holds a **strong reference** to its target object (or closure environment). When the last reference to the delegate is released, the target is released as well.
+
+```csharp Multicast delegates
+using System;
+
+delegate int Transform(int value);
+
+class Multiplier
+{
+    public int Factor;
+    public Multiplier(int factor) { Factor = factor; }
+    public int Apply(int x) => x * Factor;
+}
+
+class Program
+{
+    static void Main()
+    {
+        var m = new Multiplier(3);
+        Transform t = m.Apply;
+        t += x => x + 10;
+        Console.WriteLine(t(4)); // 14 (last handler's return value)
+    }
+}
+```
+
+Limits (`ARC3001`): delegates cannot bind to library methods or struct instance methods, and lambdas cannot take `ref` or `out` parameters.
+
+## Lambdas, closures, and local functions
+
+Expression and block lambdas can be nested and can capture local variables, `foreach` iteration variables (fresh cell per iteration), by-value parameters, and class receivers (`this`). Captured variables live in ARC-managed capture cells so they stay alive as long as the closure does.
+
+Synchronous local functions support recursion (including mutual recursion), generic specialisation, `ref`/`out`/`in` parameters, and conversion to delegates. Anonymous `delegate(...) { ... }` methods are rejected with `ARC3001`.
+
+### Closure capture cycles
+
+Because a closure holds strong references to captured variables and `this`, storing a lambda inside a field of the object it captures forms a strong cycle:
+
+```csharp Capture cycle (warns ARC3100 and leaks)
+using System;
+
+class Publisher
+{
+    public Action OnTick;
+
+    public void Wire()
+    {
+        // Publisher -> OnTick (delegate) -> closure -> this (Publisher)
+        OnTick = () => Console.WriteLine(this);
+    }
+}
+```
+
+`ARC3100` warns when a lambda or event handler captures its owner into a delegate or event field. Break the cycle by capturing a `WeakReference<Publisher>` instead, or by clearing the delegate field (`OnTick = null;`) when done.
+
+## Events
+
+Classes can declare non-virtual field-like events (instance or static) with `+=` and `-=`:
+
+```csharp Field-like event
+using System;
+
+class Button
+{
+    public event Action Clicked;
+
+    public void Press()
+    {
+        Clicked?.Invoke();
+    }
+}
+```
+
+Custom `add`/`remove` accessors, `virtual`/`abstract`/`override`/`extern` events, and events on interfaces or structs report `ARC3001`.
+
+## Single-threaded `async` and `await`
+
+ArcSharp supports `async` class methods returning `Task`, `Task<T>`, or `ValueTask`, running cooperatively on the single thread.
+
+```csharp Cooperative async method and Task<int> Main
+using System;
+using System.Threading.Tasks;
+
+class Program
+{
+    static async Task<int> ComputeAsync()
+    {
+        await Task.Yield();
+        return 42;
+    }
+
+    static async Task Main()
+    {
+        int value = await ComputeAsync();
+        Console.WriteLine(value);
+    }
+}
+```
+
+A parameterless `Main` can return `Task` or `Task<int>`. The runtime drives the single-threaded scheduler until the entry task completes (and uses the `int` result as the process exit code for `Task<int>`).
+
+### Supported async library surface
+
+| Type | Supported members |
+|---|---|
+| `Task` | `IsCompleted`, `GetAwaiter()`, `Task.CompletedTask`, `Task.FromResult<T>(T)`, `Task.Yield()` |
+| `Task<T>` | `IsCompleted`, `GetAwaiter()` |
+| `ValueTask` | `ValueTask(Task)`, `ValueTask.CompletedTask`, `AsTask()`, `GetAwaiter()` |
+| `IAsyncDisposable` | `ValueTask DisposeAsync()` |
+
+### State machine ownership and exceptions
+
+- Each `async` method is lowered to an ARC-managed state machine. Suspended locals are stored in ordinary ARC fields and cleared on resumption.
+- An `await` on an already completed task continues synchronously; `await Task.Yield()` suspends and queues the continuation.
+- Exceptions thrown across an `await` are captured on the task and rethrown at the await site, where `try`/`catch`/`finally` handles them normally (including awaited `catch` and `finally` blocks).
+- `await using` works on reference types implementing `IAsyncDisposable` and awaits `DisposeAsync()` on normal exit, `return`, loop exit, and exception unwinding.
+- At program exit, any remaining queued continuations are released so their saved locals are reclaimed (`live=0`).
+
+### Async limits
+
+- Custom awaitables, `ValueTask<T>`, `async void`, async lambdas, async local functions, async iterators (`IAsyncEnumerable<T>`), and async methods in structs are rejected (`ARC3001`).
+- Some `await` placements inside complex expressions—such as the right operand of `??`, a field or array-element assignment value, or a call argument following a non-constant argument or an explicit receiver—are not supported. Assign the `await` result to a local variable first.

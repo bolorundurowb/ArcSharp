@@ -1,0 +1,175 @@
+---
+title: Core library and LINQ
+description: Strings and formatting, decimal arithmetic, generic collections, iterators, LINQ to objects, and anonymous types in ArcSharp.
+---
+
+# Core library and LINQ
+
+ArcSharp ships a self-contained core library written in C# under `corelib/` and embedded in the compiler, backed by string and decimal helpers in the C runtime. Every type follows the ARC memory model and releases elements deterministically.
+
+## Strings and formatting
+
+Strings store immutable length-delimited UTF-16 code units. `Length` counts code units and indexing (`str[i]`) returns a `char`. Supplementary Unicode characters occupy two code units, and console output transcodes UTF-16 to UTF-8.
+
+| API | Supported forms |
+|---|---|
+| **Search & comparison** | `Equals`, `Contains`, `IndexOf`, `StartsWith`, `EndsWith` (ordinal UTF-16 matching; `Contains` and `IndexOf` accept `string` or `char`) |
+| **Manipulation** | `Substring(start)`, `Substring(start, length)`, `Trim()`, `Replace` (`char` or `string`), `string.Concat` (2–4 strings), `string.IsNullOrEmpty`, `string.IsNullOrWhiteSpace` |
+| **Text conversion** | Parameterless `ToString()` on strings, `char`, `bool`, integers, `float`, `double`, and `decimal` |
+| **Numeric formats** | Integer `D`, `X`, `G`; floating-point `F`, `E`, `G` (upper or lower case, precision up to 99, invariant culture) |
+| **Interpolation & `string.Format`** | Ordinary `$"..."` interpolated strings and `string.Format` with escaped braces, alignment, and numeric format specifiers |
+| **`System.Text.StringBuilder`** | Empty or string constructor, `Length`, `Append` (strings and primitives), `AppendLine`, `Clear`, `ToString()` |
+
+```csharp Formatting and StringBuilder
+using System;
+using System.Text;
+
+var sb = new StringBuilder("Items: ");
+sb.Append(3);
+sb.AppendLine();
+Console.WriteLine($"hex={255:X4} fixed={3.14159:F2}");
+Console.Write(sb.ToString());
+```
+
+## `decimal`
+
+`decimal` provides 128-bit exact base-ten arithmetic with a scale up to 28 digits, including `decimal.Zero`, `One`, `MinusOne`, `MaxValue`, and `MinValue`.
+
+- Supports `+`, `-`, `*`, `/`, `%`, `++`, `--`, comparisons, `decimal?`, arrays, and class/struct fields.
+- Implicit conversions from integer types and `char`; explicit casts from `float`/`double` and to numeric types (raising `OverflowException` if out of range).
+- `ToString()` and string concatenation format the exact digits with an optional minus sign and decimal point. Parsing, rounding methods, format strings, and multi-argument `new decimal(...)` constructors are not supported.
+
+## Generic collections
+
+`System.Collections.Generic` provides five core collections:
+
+| Type | Supported members |
+|---|---|
+| `List<T>` | `Count`, indexer, `Add`, `Insert`, `Remove`, `RemoveAt`, `Clear`, `Contains`, `IndexOf`, `ToArray`, capacity constructor |
+| `Dictionary<TKey, TValue>` | `Count`, indexer, `Add`, `ContainsKey`, `TryGetValue`, `Remove`, `Clear`, capacity constructor |
+| `HashSet<T>` | `Count`, `Add`, `Contains`, `Remove`, `Clear` |
+| `Queue<T>` | `Count`, `Enqueue`, `Dequeue`, `Peek`, `Clear` |
+| `Stack<T>` | `Count`, `Push`, `Pop`, `Peek`, `Clear` |
+
+All five collections support generic `foreach` (`GetEnumerator()`), detect mutation during enumeration, and release removed or overwritten elements immediately at that statement.
+
+```csharp Collections with deterministic release
+using System;
+using System.Collections.Generic;
+
+var scores = new Dictionary<string, int>();
+scores["ada"] = 3;
+scores["ada"] = 4;
+
+var items = new List<string>();
+items.Add("alpha");
+items.Add("beta");
+foreach (var item in items)
+{
+    Console.WriteLine(item);
+}
+```
+
+### Element equality and hashing
+
+The compiler specialises equality and hashing for each closed element or key type:
+
+| Element type | Equality & hashing |
+|---|---|
+| Integers, `char`, `bool`, enums | Value equality and hash |
+| `string` | Ordinal UTF-16 equality, FNV-1a hash (`null` hashes to `0`) |
+| Class without overrides / arrays / interfaces | Reference identity |
+| Class overriding `Equals(object)` | Calls `Equals(object)` and `GetHashCode()` overrides |
+| Record class | Synthesised record `Equals` and `GetHashCode` |
+| Struct | Must declare its own `Equals(T)` and `GetHashCode()` (otherwise `ARC3001`) |
+
+`float`, `double`, `decimal`, delegates, and `object` cannot be used as collection elements or dictionary keys (`ARC3001`). Unlike .NET, `null` is accepted as a `Dictionary` key (equal only to `null`, hash `0`).
+
+## Iterators
+
+Methods and property getters returning `IEnumerable<T>`, `IEnumerator<T>`, `IEnumerable`, or `IEnumerator` can use `yield return` and `yield break`.
+
+```csharp Iterator method
+using System;
+using System.Collections.Generic;
+
+class Program
+{
+    static IEnumerable<int> EvensUpTo(int max)
+    {
+        for (int i = 0; i <= max; i += 2)
+        {
+            yield return i;
+        }
+    }
+
+    static void Main()
+    {
+        foreach (var n in EvensUpTo(6))
+        {
+            Console.WriteLine(n);
+        }
+    }
+}
+```
+
+The compiler lowers each iterator to an ARC-managed state machine. `finally` blocks and `using` statements inside an iterator execute when enumeration finishes, breaks early, or throws an exception. Iterators in structs and `yield` inside local functions report `ARC3001`.
+
+## LINQ to objects and anonymous types
+
+`System.Linq` provides lazy LINQ to objects over `IEnumerable<T>` (arrays convert implicitly to `IEnumerable<T>`) in both method syntax and query syntax (`from`, `where`, `select`, `let`, `join`, `orderby`, `group ... by`, `into`, and multiple `from` clauses).
+
+| Category | Supported operators |
+|---|---|
+| **Sources** | `Range`, `Repeat`, `Empty`, `AsEnumerable` |
+| **Filtering** | `Where` (with or without index), `Take`, `TakeWhile`, `TakeLast`, `Skip`, `SkipWhile`, `SkipLast`, `Distinct` |
+| **Projection** | `Select` (with or without index), `SelectMany`, `Zip` |
+| **Combining** | `Concat`, `Append`, `Prepend`, `Union`, `Intersect`, `Except`, `Reverse`, `DefaultIfEmpty` |
+| **Ordering** | `OrderBy`, `OrderByDescending`, `ThenBy`, `ThenByDescending` (optional `IComparer<TKey>`) |
+| **Grouping & joins** | `GroupBy`, `ToLookup`, `Join`, `GroupJoin` |
+| **Quantifiers & access** | `Any`, `All`, `Contains`, `SequenceEqual`, `Count`, `LongCount`, `First`/`FirstOrDefault`, `Last`/`LastOrDefault`, `Single`/`SingleOrDefault`, `ElementAt`/`ElementAtOrDefault` |
+| **Aggregates & conversions** | `Aggregate`, `Min`, `Max`, `MinBy`, `MaxBy`, `Sum`, `Average`, `ToList`, `ToArray`, `ToHashSet`, `ToDictionary` |
+
+```csharp LINQ query syntax with anonymous types
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+class Program
+{
+    static void Main()
+    {
+        var numbers = new List<int>();
+        for (int i = 1; i <= 6; i++)
+        {
+            numbers.Add(i);
+        }
+
+        var evens = from n in numbers
+                    where n % 2 == 0
+                    select new { n, Square = n * n };
+
+        foreach (var item in evens)
+        {
+            Console.WriteLine(item);
+        }
+
+        Console.WriteLine(numbers.Where(n => n > 3).Sum());
+    }
+}
+```
+
+```arc-output Output with --verify
+{ n = 2, Square = 4 }
+{ n = 4, Square = 16 }
+{ n = 6, Square = 36 }
+15
+[arc] alloc=57 dead=57 freed=57 live=0
+```
+
+### LINQ limits
+
+- `Cast`, `OfType`, overloads taking `IEqualityComparer<T>`, `IQueryable`, and PLINQ are not provided.
+- Ordering keys must be a primitive, `string`, a type declaring `CompareTo`, or paired with an `IComparer<TKey>`.
+- Anonymous types cannot capture or mention a generic type parameter (`ARC3001`).
+- Every operator disposes its source enumerator and releases internal buffers when enumeration ends (including on early exit such as `First()` or `Take(n)`).
