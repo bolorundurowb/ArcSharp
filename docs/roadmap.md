@@ -186,7 +186,7 @@ The latest local results are in [Verification](verification.md).
   [Exceptions](features/exceptions.md).
 - Diagnostics with stable codes and severities, `-Werror`, definite-assignment
   warnings (`ARC2100`), and `ARC3001` for unsupported constructs.
-- M13 tooling includes the SDK, analyser, incremental builds, compiler
+- M13 tooling is complete. It includes the SDK, analyser, incremental builds, compiler
   distribution, and the [language server](features/language-server.md).
   The server evaluates per-project source inputs and refreshes diagnostics
   across affected open files.
@@ -664,6 +664,8 @@ stepped through `samples/inherit.cs` on Windows x64. See the
 
 ## M13 — Tooling
 
+**Status.** Complete.
+
 **Goal.** ArcSharp as an ordinary project experience.
 
 **Steps.**
@@ -698,7 +700,7 @@ any .NET code: a project reference inside one repository, and a
 `PackageReference` across repositories. Both routes hand the compiler one list
 of `.cs` files. Nothing new is added to the native runtime.
 
-**Starts after M13.** The SDK and the analyser package are the delivery
+**Status.** Next milestone. The SDK and the analyser package are the delivery
 vehicle for steps 6 to 9. Steps 1 to 5 are compiler work and do not need the
 SDK. Until M14 lands, share a library by passing its files on the command line,
 as the `multifile` sample does, or by vendoring a pinned copy.
@@ -785,13 +787,13 @@ written.
    [`docs/language-reference.md`](language-reference.md) and the cycle rule to
    [`docs/memory-model.md`](memory-model.md): a cycle inside a library leaks in
    every application that uses it, and `WeakReference<T>` is the fix.
-6. **Local source references (needs M13).** A library project sets
+6. **Local source references.** A library project sets
    `ArcSharpLibrary` to `true`. An application's `ProjectReference` to it adds
    the library's `Compile` items to the application's list, with the project
    name as the origin, instead of linking an assembly. References through
    other projects are followed. The library project must also build under an
    ordinary `Microsoft.NET.Sdk`, so its authors can test it on .NET.
-7. **Source packages (needs M13).** `dotnet pack` on a library project produces
+7. **Source packages.** `dotnet pack` on a library project produces
    the package described in decision 1. A `PackageReference` restores it, and
    the SDK passes the direct and transitive source files once, with their
    labels. The SDK reports an error if a package provides assembly assets

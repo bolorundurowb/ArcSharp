@@ -17,10 +17,13 @@ runs it, and checks program output, exit status,
 and ARC accounting. It checks that native sample builds leave no `.ll` file
 and that the emit-only warning checks produce one. It runs every sample with [ARC checking](features/arc-checking-mode.md)
 enabled. It also compiles the must-fail samples, checks the `ARC3100` cycle
-warnings, runs the analyser unit tests, and checks the reference assembly
+warnings, runs the analyser and [language server](features/language-server.md)
+unit tests, and checks the reference assembly
 surface, including the exception, delegate and task APIs from `corelib/`. The
 CI matrix includes Windows x64, Linux x64, Linux ARM64 and macOS ARM64.
-All four jobs passed on [PR #57](https://github.com/bolorundurowb/ArcSharp/actions/runs/47576012092). The tables below record a Windows x64 run.
+All four jobs passed for the M13 closeout on
+[PR #66](https://github.com/bolorundurowb/ArcSharp/actions/runs/48599624389).
+The tables below record the earlier Windows x64 baseline.
 
 Each run prints `[arc] alloc=A dead=D freed=F live=L` to stderr:
 `alloc` = objects created, `dead` = objects whose strong count hit 0 (destructor
