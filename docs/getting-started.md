@@ -53,8 +53,9 @@ From the repository root:
 dotnet build -c Release
 ```
 
-The compiler is written to `bin/Release/net11.0/arcsharp.dll`. You run it with
-`dotnet`; there is no installed `arcsharp` command yet. The build restores
+The compiler is written to `bin/Release/net11.0/arcsharp.dll`. Run this
+local build with `dotnet`. The release installer provides an `arcsharp`
+command on `PATH`. The build restores
 `Microsoft.CodeAnalysis.CSharp` 4.8.0 and also builds `ref/ArcSharp.References`,
 the library surface the Roslyn frontend will bind against. The compiler does
 not load that assembly yet.

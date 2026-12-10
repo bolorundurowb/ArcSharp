@@ -7,6 +7,7 @@
   <Target Name="ComputeRunArguments" />
 
   <PropertyGroup>
+    <ArcSharpCompilerPath Condition="'$(ArcSharpCompilerPath)' == '' And '$(ARCSHARP_HOME)' != ''">$([MSBuild]::NormalizePath('$(ARCSHARP_HOME)', 'arcsharp.dll'))</ArcSharpCompilerPath>
     <ArcSharpClangPath Condition="'$(ArcSharpClangPath)' == ''">clang</ArcSharpClangPath>
     <ArcSharpRuntimePath Condition="'$(ArcSharpRuntimePath)' == ''">$(MSBuildThisFileDirectory)../runtime/arc_runtime.c</ArcSharpRuntimePath>
     <_ArcSharpRuntimeIdentifier Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</_ArcSharpRuntimeIdentifier>
@@ -27,7 +28,7 @@
   </PropertyGroup>
 
   <Target Name="ArcSharpValidate">
-    <Error Condition="'$(ArcSharpCompilerPath)' == ''" Text="Set ArcSharpCompilerPath to the path of arcsharp.dll." />
+    <Error Condition="'$(ArcSharpCompilerPath)' == ''" Text="Set ArcSharpCompilerPath to the path of arcsharp.dll or set ARCSHARP_HOME to its installation directory." />
     <Error Condition="'$(ArcSharpCompilerPath)' != '' And !Exists('$(ArcSharpCompilerPath)')" Text="ArcSharpCompilerPath '$(ArcSharpCompilerPath)' does not exist." />
     <Error Condition="'$(ArcSharpTarget)' == ''" Text="ArcSharp has no target for runtime identifier '$(_ArcSharpRuntimeIdentifier)'. Use win-x64, linux-x64, linux-arm64 or osx-arm64, or set ArcSharpTarget." />
     <Error Condition="'$(OutputType)' != 'Exe'" Text="ArcSharp builds only executables. Set OutputType to Exe." />

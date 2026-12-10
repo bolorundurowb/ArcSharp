@@ -24,12 +24,13 @@ C# source that both compilers accept.
 
 1. Install the .NET 11 SDK, Clang and the native linker for your platform.
    macOS ARM64 also needs a native LLVM library. [Toolchain setup](docs/getting-started.md#before-you-begin)
-2. Choose a release for your build machine and extract the entire compiler
-   archive. [GitHub Releases](https://github.com/bolorundurowb/ArcSharp/releases)
+2. Run the installer for your build machine or extract the entire portable
+   compiler archive. [GitHub Releases](https://github.com/bolorundurowb/ArcSharp/releases)
 3. Set your project SDK to `ArcSharp.Sdk/VERSION`, where `VERSION` is the
    compiler release number without the leading `v`. Enable nuget.org in
-   your NuGet sources and point the project at the extracted `arcsharp.dll`
-   with `ArcSharpCompilerPath`. Use `dotnet build` to produce the native
+   your NuGet sources. The installer sets `ARCSHARP_HOME`. For a portable
+   archive, set it to the extracted directory or point `ArcSharpCompilerPath`
+   at the extracted `arcsharp.dll`. Use `dotnet build` to produce the native
    executable or `dotnet run` to build and launch it. [Release installation](docs/features/releases.md#install-a-release) · [SDK options](docs/features/arcsharp-sdk.md)
 
 To check an ordinary .NET project for unsupported constructs and possible

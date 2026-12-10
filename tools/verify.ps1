@@ -17,7 +17,8 @@ param(
   [string] $Target,
   [ValidateSet("0", "1", "2", "3")]
   [string] $OptLevel = "2",
-  [string] $CompilerVersion
+  [string] $CompilerVersion,
+  [string] $SdkFeed
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -319,8 +320,8 @@ try {
     # because the SDK resolver ignores -p:RestoreSources. The cache is private to this run,
     # so an earlier packed copy cannot be reused.
     $sdkProject = Join-Path $root "sdk/ArcSharp.Sdk/ArcSharp.Sdk.csproj"
-    $sdkFeed = Join-Path $build "sdk-feed"
-    $sdkEnv = @{ NUGET_PACKAGES = Join-Path $build "sdk-packages" }
+    if (!$SdkFeed) { $SdkFeed = Join-Path $build "sdk-feed" }
+    $sdkEnv = @{ NUGET_PACKAGES = Join-Path $build "sdk-packages"; ARCSHARP_HOME = "" }
     $sdkProps = @(
         "-p:ArcSharpCompilerPath=$dll",
         "-p:ArcSharpClangPath=$Clang",
@@ -332,7 +333,7 @@ try {
 <configuration>
   <packageSources>
     <clear />
-    <add key="arcsharp-verify" value="$sdkFeed" />
+    <add key="arcsharp-verify" value="$SdkFeed" />
   </packageSources>
 </configuration>
 "@
@@ -362,7 +363,7 @@ try {
         return (Join-Path $dir "sdk_hello.csproj")
     }
 
-    $pack = Invoke-Captured @("pack", $sdkProject, "-c", "Release", "-o", $sdkFeed, "-v", "q") -Environment $sdkEnv
+    $pack = Invoke-Captured @("pack", $sdkProject, "-c", "Release", "-o", $SdkFeed, "-v", "q") -Environment $sdkEnv
     Write-SdkResult "sdk/pack" ($pack.ExitCode -eq 0) "exit=$($pack.ExitCode)" ($pack.Out + $pack.Err)
 
     $appProject = New-SdkProject "sdk-app" (Join-Path $root "samples/sdk/sdk_hello/Program.cs")

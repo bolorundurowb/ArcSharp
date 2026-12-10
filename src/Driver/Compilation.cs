@@ -17,7 +17,9 @@ public sealed class Options
     public bool Run;
     public bool BoundsChecks = true;
     public bool WarnAsError; // treat warnings as errors
-    public string Runtime = "runtime/arc_runtime.c";
+    public string Runtime = File.Exists("runtime/arc_runtime.c")
+        ? "runtime/arc_runtime.c"
+        : Path.Combine(AppContext.BaseDirectory, "runtime", "arc_runtime.c");
     public string Clang = "clang";
     public int OptLevel;
     public bool Verify; // build the runtime with ARC_VERIFY: accounting, checks and the [arc] line

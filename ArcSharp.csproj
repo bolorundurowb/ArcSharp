@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <VersionPrefix>0.2.0</VersionPrefix>
+        <VersionPrefix>0.3.0</VersionPrefix>
         <OutputType>Exe</OutputType>
         <TargetFramework>net11.0</TargetFramework>
         <LangVersion>12</LangVersion>
@@ -21,6 +21,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <None Update="runtime/arc_runtime.c;runtime/*.inc" CopyToOutputDirectory="PreserveNewest"/>
         <Compile Remove="samples/**/*.cs"/>
         <None Include="samples/**/*.cs"/>
         <Compile Remove="bench/**/*.cs"/>

@@ -2,7 +2,7 @@
 
     <PropertyGroup>
         <PackageId>ArcSharp.Sdk</PackageId>
-        <Version>0.2.0</Version>
+        <Version>0.3.0</Version>
         <Authors>bolorundurowb</Authors>
         <Description>MSBuild SDK that builds ArcSharp programs into native executables with dotnet build and dotnet run.</Description>
         <!-- The package ships MSBuild files only. The framework is needed to pack, not to build. -->
