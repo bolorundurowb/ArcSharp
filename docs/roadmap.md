@@ -186,6 +186,10 @@ The latest local results are in [Verification](verification.md).
   [Exceptions](features/exceptions.md).
 - Diagnostics with stable codes and severities, `-Werror`, definite-assignment
   warnings (`ARC2100`), and `ARC3001` for unsupported constructs.
+- M13 tooling includes the SDK, analyser, incremental builds, compiler
+  distribution, and the [language server](features/language-server.md).
+  The server evaluates per-project source inputs and refreshes diagnostics
+  across affected open files.
 - A Roslyn analyser that reports `ARC3001` and `ARC3100` in an ordinary
   `dotnet build`, with a shared catalogue and xUnit tests.
 - Multi-file compilation.

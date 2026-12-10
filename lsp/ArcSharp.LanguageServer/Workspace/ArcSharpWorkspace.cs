@@ -42,17 +42,22 @@ public sealed class ArcSharpWorkspace : IDisposable
         miscellaneousOptions: SymbolDisplayMiscellaneousOptions.UseSpecialTypes);
 
     private readonly AdhocWorkspace _workspace = new();
-    private readonly ProjectId _projectId;
-    private readonly Dictionary<string, DocumentId> _documentsByPath = new(StringComparer.Ordinal);
+    private readonly ImmutableArray<MetadataReference> _references;
+    private readonly (string Name, string Source)[] _coreLibrary = LoadEmbeddedCoreLibrary().ToArray();
+    private readonly Dictionary<string, List<DocumentId>> _documentsByPath = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ProjectId> _projectsByPath = new(StringComparer.Ordinal);
     private readonly HashSet<string> _syntheticPaths = new(StringComparer.Ordinal);
 
     public ArcSharpWorkspace(string? referenceAssemblyPath = null)
     {
         var referencePath = referenceAssemblyPath ?? FindReferenceAssembly();
-        var references = referencePath is not null
+        _references = referencePath is not null
             ? ImmutableArray.Create<MetadataReference>(MetadataReference.CreateFromFile(referencePath))
             : ImmutableArray<MetadataReference>.Empty;
+    }
 
+    private ProjectId AddProject(string name, string? projectPath = null)
+    {
         var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.CSharp12);
         var compilationOptions = new CSharpCompilationOptions(
             OutputKind.ConsoleApplication,
@@ -67,143 +72,158 @@ public sealed class ArcSharpWorkspace : IDisposable
                 ["CS8019"] = ReportDiagnostic.Suppress
             });
 
-        _projectId = ProjectId.CreateNewId("arcsharp-workspace");
-        var projectInfo = ProjectInfo.Create(
-            _projectId,
+        var projectId = ProjectId.CreateNewId(name);
+        _workspace.AddProject(ProjectInfo.Create(
+            projectId,
             VersionStamp.Create(),
-            name: "arcsharp-workspace",
-            assemblyName: "arcsharp-workspace",
-            language: LanguageNames.CSharp,
+            name,
+            name,
+            LanguageNames.CSharp,
+            filePath: projectPath,
             compilationOptions: compilationOptions,
             parseOptions: parseOptions,
-            metadataReferences: references);
+            metadataReferences: _references));
 
-        _workspace.AddProject(projectInfo);
-
-        AddSyntheticDocument("global-usings.cs", "global using System;");
-        foreach (var (name, source) in LoadEmbeddedCoreLibrary())
+        AddSyntheticDocument(projectId, "global-usings.cs", "global using System;");
+        foreach (var (path, source) in _coreLibrary)
         {
-            AddSyntheticDocument(name, source);
+            AddSyntheticDocument(projectId, path, source);
         }
+
+        return projectId;
     }
 
-    public void LoadDirectory(string rootPath)
+    public async Task LoadDirectoryAsync(string rootPath, CancellationToken cancellationToken)
     {
         if (!Directory.Exists(rootPath))
         {
             return;
         }
 
-        foreach (var file in EnumerateSourceFiles(rootPath))
+        foreach (var projectPath in EnumerateProjects(Path.GetFullPath(rootPath)).Order(StringComparer.Ordinal))
         {
-            var normalized = UriHelpers.NormalizePath(file);
-            if (_documentsByPath.ContainsKey(normalized))
+            cancellationToken.ThrowIfCancellationRequested();
+            var normalisedPath = UriHelpers.NormalizePath(projectPath);
+            if (_projectsByPath.ContainsKey(normalisedPath))
             {
                 continue;
             }
 
-            try
+            var inputs = await ProjectCompileInputs.ReadAsync(projectPath, cancellationToken).ConfigureAwait(false);
+            if (inputs is null)
             {
-                var text = File.ReadAllText(file);
-                AddOrUpdateDocument(file, text);
+                continue;
             }
-            catch (IOException)
+
+            var projectId = AddProject(Path.GetFileNameWithoutExtension(projectPath), projectPath);
+            _projectsByPath.Add(normalisedPath, projectId);
+            foreach (var file in inputs.DistinctBy(UriHelpers.NormalizePath))
             {
-                // Skip unreadable files during initial workspace scan.
+                cancellationToken.ThrowIfCancellationRequested();
+                var text = ReadSource(file);
+                if (text is not null)
+                {
+                    AddDocument(projectId, file, text);
+                }
             }
         }
     }
 
-    public void OpenDocument(string uri, string text)
+    public void UpdateDocument(string uri, string text)
     {
         var path = UriHelpers.ToFilePath(uri);
-        AddOrUpdateDocument(path, text);
+        var key = UriHelpers.NormalizePath(path);
+        if (!_documentsByPath.TryGetValue(key, out var documentIds))
+        {
+            AddDocument(AddProject(Path.GetFileName(path)), path, text);
+            return;
+        }
+
+        var sourceText = SourceText.From(text);
+        var solution = _workspace.CurrentSolution;
+        foreach (var documentId in documentIds)
+        {
+            solution = solution.WithDocumentText(documentId, sourceText);
+        }
+
+        _workspace.TryApplyChanges(solution);
     }
 
-    public void ChangeDocument(string uri, string text)
+    public void CloseDocument(string uri)
     {
         var path = UriHelpers.ToFilePath(uri);
-        AddOrUpdateDocument(path, text);
-    }
-
-    public bool CloseDocument(string uri)
-    {
-        var path = UriHelpers.ToFilePath(uri);
-        var normalized = UriHelpers.NormalizePath(path);
-        if (!_documentsByPath.TryGetValue(normalized, out var documentId))
+        var key = UriHelpers.NormalizePath(path);
+        if (!_documentsByPath.TryGetValue(key, out var documentIds))
         {
-            return false;
+            return;
         }
 
-        if (File.Exists(path))
+        var solution = _workspace.CurrentSolution;
+        var diskText = ReadSource(path);
+        foreach (var documentId in documentIds)
         {
-            try
+            if (solution.GetProject(documentId.ProjectId)?.FilePath is null)
             {
-                var diskText = File.ReadAllText(path);
-                AddOrUpdateDocument(path, diskText);
-                return true;
+                solution = solution.RemoveProject(documentId.ProjectId);
             }
-            catch (IOException)
+            else if (diskText is not null)
             {
-                // Fall through to remove if the file cannot be read.
+                solution = solution.WithDocumentText(documentId, SourceText.From(diskText));
+            }
+            else
+            {
+                solution = solution.RemoveDocument(documentId);
             }
         }
 
-        var updated = _workspace.CurrentSolution.RemoveDocument(documentId);
-        _workspace.TryApplyChanges(updated);
-        _documentsByPath.Remove(normalized);
-        return false;
+        documentIds.RemoveAll(id => solution.GetDocument(id) is null);
+        if (documentIds.Count == 0)
+        {
+            _documentsByPath.Remove(key);
+        }
+
+        _workspace.TryApplyChanges(solution);
     }
 
-    public async Task<IReadOnlyList<LspDiagnostic>> GetDiagnosticsAsync(string uri, CancellationToken cancellationToken)
+    public IReadOnlyList<ProjectId> GetDocumentProjects(string uri)
     {
-        var document = GetDocument(uri);
-        if (document is null)
-        {
-            return [];
-        }
+        var key = UriHelpers.NormalizePath(UriHelpers.ToFilePath(uri));
+        return _documentsByPath.TryGetValue(key, out var documentIds)
+            ? documentIds.Select(id => id.ProjectId).ToArray()
+            : [];
+    }
 
-        var project = _workspace.CurrentSolution.GetProject(_projectId);
-        if (project is null)
-        {
-            return [];
-        }
-
-        var compilation = await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false);
+    public async Task<IReadOnlyDictionary<string, List<LspDiagnostic>>> GetProjectDiagnosticsAsync(
+        ProjectId projectId, CancellationToken cancellationToken)
+    {
+        var results = new Dictionary<string, List<LspDiagnostic>>(StringComparer.Ordinal);
+        var project = _workspace.CurrentSolution.GetProject(projectId);
+        var compilation = project is null ? null : await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false);
         if (compilation is null)
         {
-            return [];
+            return results;
         }
 
-        var withAnalyzers = compilation.WithAnalyzers(Analyzers);
-        var allDiagnostics = await withAnalyzers.GetAllDiagnosticsAsync(cancellationToken).ConfigureAwait(false);
-
-        var targetPath = UriHelpers.NormalizePath(UriHelpers.ToFilePath(uri));
-        var results = new List<LspDiagnostic>();
+        var allDiagnostics = await compilation.WithAnalyzers(Analyzers)
+            .GetAllDiagnosticsAsync(cancellationToken).ConfigureAwait(false);
         foreach (var diagnostic in allDiagnostics)
         {
-            if (diagnostic.Severity == DiagnosticSeverity.Hidden)
+            if (diagnostic.Severity == DiagnosticSeverity.Hidden ||
+                !diagnostic.Location.IsInSource ||
+                diagnostic.Location.SourceTree is not { FilePath: { Length: > 0 } path } ||
+                _syntheticPaths.Contains(path))
             {
                 continue;
             }
 
-            if (!diagnostic.Location.IsInSource || diagnostic.Location.SourceTree is null)
+            var key = UriHelpers.NormalizePath(path);
+            if (!results.TryGetValue(key, out var diagnostics))
             {
-                continue;
+                diagnostics = [];
+                results.Add(key, diagnostics);
             }
 
-            var diagPath = diagnostic.Location.SourceTree.FilePath;
-            if (string.IsNullOrEmpty(diagPath) || _syntheticPaths.Contains(diagPath))
-            {
-                continue;
-            }
-
-            if (!string.Equals(UriHelpers.NormalizePath(diagPath), targetPath, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            results.Add(new LspDiagnostic(
+            diagnostics.Add(new LspDiagnostic(
                 Range: ToLspRange(diagnostic.Location.GetLineSpan()),
                 Severity: ToLspSeverity(diagnostic.Severity),
                 Code: diagnostic.Id,
@@ -388,100 +408,84 @@ public sealed class ArcSharpWorkspace : IDisposable
 
     private Document? GetDocument(string uri)
     {
-        var path = UriHelpers.ToFilePath(uri);
-        var normalized = UriHelpers.NormalizePath(path);
-        if (!_documentsByPath.TryGetValue(normalized, out var documentId))
-        {
-            return null;
-        }
-
-        return _workspace.CurrentSolution.GetDocument(documentId);
+        var key = UriHelpers.NormalizePath(UriHelpers.ToFilePath(uri));
+        return _documentsByPath.TryGetValue(key, out var documentIds)
+            ? _workspace.CurrentSolution.GetDocument(documentIds[0])
+            : null;
     }
 
-    private void AddOrUpdateDocument(string filePath, string text)
+    private void AddDocument(ProjectId projectId, string filePath, string text)
     {
         var fullPath = Path.GetFullPath(filePath);
-        var normalized = UriHelpers.NormalizePath(fullPath);
-        var sourceText = SourceText.From(text);
-
-        if (_documentsByPath.TryGetValue(normalized, out var existingId))
+        var key = UriHelpers.NormalizePath(fullPath);
+        var documentId = AddWorkspaceDocument(projectId, fullPath, text);
+        if (!_documentsByPath.TryGetValue(key, out var documentIds))
         {
-            var updated = _workspace.CurrentSolution.WithDocumentText(existingId, sourceText);
-            _workspace.TryApplyChanges(updated);
-            return;
+            documentIds = [];
+            _documentsByPath.Add(key, documentIds);
         }
 
-        var documentId = DocumentId.CreateNewId(_projectId, fullPath);
-        var documentInfo = DocumentInfo.Create(
-            documentId,
-            name: Path.GetFileName(fullPath),
-            loader: TextLoader.From(TextAndVersion.Create(sourceText, VersionStamp.Create(), fullPath)),
-            filePath: fullPath);
-        _workspace.AddDocument(documentInfo);
-        _documentsByPath[normalized] = documentId;
+        documentIds.Add(documentId);
     }
 
-    private void AddSyntheticDocument(string path, string text)
+    private void AddSyntheticDocument(ProjectId projectId, string path, string text)
     {
-        var documentId = DocumentId.CreateNewId(_projectId, path);
-        var sourceText = SourceText.From(text);
-        var documentInfo = DocumentInfo.Create(
-            documentId,
-            name: path,
-            loader: TextLoader.From(TextAndVersion.Create(sourceText, VersionStamp.Create(), path)),
-            filePath: path);
-        _workspace.AddDocument(documentInfo);
+        AddWorkspaceDocument(projectId, path, text);
         _syntheticPaths.Add(path);
     }
 
-    private static IEnumerable<string> EnumerateSourceFiles(string rootPath)
+    private DocumentId AddWorkspaceDocument(ProjectId projectId, string path, string text)
     {
+        var documentId = DocumentId.CreateNewId(projectId, path);
+        var documentInfo = DocumentInfo.Create(
+            documentId,
+            name: Path.GetFileName(path),
+            loader: TextLoader.From(TextAndVersion.Create(SourceText.From(text), VersionStamp.Create(), path)),
+            filePath: path);
+        _workspace.AddDocument(documentInfo);
+        return documentId;
+    }
+
+    private static IEnumerable<string> EnumerateProjects(string rootPath)
+    {
+        var options = new EnumerationOptions
+        {
+            AttributesToSkip = FileAttributes.ReparsePoint,
+            IgnoreInaccessible = true
+        };
         var pending = new Stack<string>();
         pending.Push(rootPath);
         while (pending.Count > 0)
         {
             var current = pending.Pop();
-            IEnumerable<string> subdirs;
-            try
+            foreach (var project in Directory.EnumerateFiles(current, "*.csproj", options))
             {
-                subdirs = Directory.EnumerateDirectories(current);
-            }
-            catch (IOException)
-            {
-                continue;
-            }
-            catch (UnauthorizedAccessException)
-            {
-                continue;
+                yield return project;
             }
 
-            foreach (var dir in subdirs)
+            foreach (var directory in Directory.EnumerateDirectories(current, "*", options))
             {
-                var name = Path.GetFileName(dir);
-                if (!IgnoredDirectories.Contains(name))
+                if (!IgnoredDirectories.Contains(Path.GetFileName(directory)))
                 {
-                    pending.Push(dir);
+                    pending.Push(directory);
                 }
             }
+        }
+    }
 
-            IEnumerable<string> files;
-            try
-            {
-                files = Directory.EnumerateFiles(current, "*.cs");
-            }
-            catch (IOException)
-            {
-                continue;
-            }
-            catch (UnauthorizedAccessException)
-            {
-                continue;
-            }
-
-            foreach (var file in files)
-            {
-                yield return file;
-            }
+    private static string? ReadSource(string path)
+    {
+        try
+        {
+            return File.ReadAllText(path);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 

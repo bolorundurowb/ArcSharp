@@ -1,6 +1,7 @@
 using System.Text.Json;
 using ArcSharp.LanguageServer.Protocol;
 using ArcSharp.LanguageServer.Workspace;
+using Microsoft.CodeAnalysis;
 
 namespace ArcSharp.LanguageServer.Server;
 
@@ -8,6 +9,7 @@ public sealed class LspServer
 {
     private readonly JsonRpcTransport _transport;
     private readonly ArcSharpWorkspace _workspace;
+    private readonly Dictionary<string, string> _openDocuments = new(StringComparer.Ordinal);
     private bool _shutdownRequested;
     private bool _exitRequested;
 
@@ -49,7 +51,7 @@ public sealed class LspServer
             case "initialize":
                 if (hasParams)
                 {
-                    LoadWorkspaceFolders(paramsElement);
+                    await LoadWorkspaceFoldersAsync(paramsElement, cancellationToken).ConfigureAwait(false);
                 }
 
                 if (hasId)
@@ -150,7 +152,7 @@ public sealed class LspServer
         }
     }
 
-    private void LoadWorkspaceFolders(JsonElement initializeParams)
+    private async Task LoadWorkspaceFoldersAsync(JsonElement initializeParams, CancellationToken cancellationToken)
     {
         if (initializeParams.TryGetProperty("workspaceFolders", out var folders) && folders.ValueKind == JsonValueKind.Array)
         {
@@ -162,7 +164,7 @@ public sealed class LspServer
                     var uri = uriProp.GetString();
                     if (!string.IsNullOrEmpty(uri))
                     {
-                        _workspace.LoadDirectory(UriHelpers.ToFilePath(uri));
+                        await _workspace.LoadDirectoryAsync(UriHelpers.ToFilePath(uri), cancellationToken).ConfigureAwait(false);
                         loadedAny = true;
                     }
                 }
@@ -179,7 +181,7 @@ public sealed class LspServer
             var rootUri = rootUriProp.GetString();
             if (!string.IsNullOrEmpty(rootUri))
             {
-                _workspace.LoadDirectory(UriHelpers.ToFilePath(rootUri));
+                await _workspace.LoadDirectoryAsync(UriHelpers.ToFilePath(rootUri), cancellationToken).ConfigureAwait(false);
                 return;
             }
         }
@@ -189,7 +191,7 @@ public sealed class LspServer
             var rootPath = rootPathProp.GetString();
             if (!string.IsNullOrEmpty(rootPath))
             {
-                _workspace.LoadDirectory(rootPath);
+                await _workspace.LoadDirectoryAsync(rootPath, cancellationToken).ConfigureAwait(false);
             }
         }
     }
@@ -208,8 +210,9 @@ public sealed class LspServer
             return;
         }
 
-        _workspace.OpenDocument(uri, text);
-        await PublishDiagnosticsAsync(uri, cancellationToken).ConfigureAwait(false);
+        _openDocuments[UriHelpers.NormalizePath(UriHelpers.ToFilePath(uri))] = uri;
+        _workspace.UpdateDocument(uri, text);
+        await PublishProjectDiagnosticsAsync(uri, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task HandleDidChangeAsync(JsonElement parameters, CancellationToken cancellationToken)
@@ -241,8 +244,8 @@ public sealed class LspServer
             return;
         }
 
-        _workspace.ChangeDocument(uri, latestText);
-        await PublishDiagnosticsAsync(uri, cancellationToken).ConfigureAwait(false);
+        _workspace.UpdateDocument(uri, latestText);
+        await PublishProjectDiagnosticsAsync(uri, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task HandleDidSaveAsync(JsonElement parameters, CancellationToken cancellationToken)
@@ -263,11 +266,11 @@ public sealed class LspServer
             var text = textProp.GetString();
             if (text is not null)
             {
-                _workspace.ChangeDocument(uri, text);
+                _workspace.UpdateDocument(uri, text);
             }
         }
 
-        await PublishDiagnosticsAsync(uri, cancellationToken).ConfigureAwait(false);
+        await PublishProjectDiagnosticsAsync(uri, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task HandleDidCloseAsync(JsonElement parameters, CancellationToken cancellationToken)
@@ -283,15 +286,11 @@ public sealed class LspServer
             return;
         }
 
-        var reloadedFromDisk = _workspace.CloseDocument(uri);
-        if (reloadedFromDisk)
-        {
-            await PublishDiagnosticsAsync(uri, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            await PublishDiagnosticsListAsync(uri, Array.Empty<LspDiagnostic>(), cancellationToken).ConfigureAwait(false);
-        }
+        _openDocuments.Remove(UriHelpers.NormalizePath(UriHelpers.ToFilePath(uri)));
+        var affectedProjects = _workspace.GetDocumentProjects(uri);
+        _workspace.CloseDocument(uri);
+        await PublishDiagnosticsListAsync(uri, [], cancellationToken).ConfigureAwait(false);
+        await PublishProjectDiagnosticsAsync(affectedProjects, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<LspHover?> HandleHoverAsync(JsonElement parameters, CancellationToken cancellationToken)
@@ -342,10 +341,29 @@ public sealed class LspServer
         return await _workspace.GetDocumentSymbolsAsync(uri, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task PublishDiagnosticsAsync(string uri, CancellationToken cancellationToken)
+    private Task PublishProjectDiagnosticsAsync(string uri, CancellationToken cancellationToken) =>
+        PublishProjectDiagnosticsAsync(_workspace.GetDocumentProjects(uri), cancellationToken);
+
+    private async Task PublishProjectDiagnosticsAsync(IReadOnlyList<ProjectId> affectedProjects, CancellationToken cancellationToken)
     {
-        var diagnostics = await _workspace.GetDiagnosticsAsync(uri, cancellationToken).ConfigureAwait(false);
-        await PublishDiagnosticsListAsync(uri, diagnostics, cancellationToken).ConfigureAwait(false);
+        var projectDiagnostics = new Dictionary<ProjectId, IReadOnlyDictionary<string, List<LspDiagnostic>>>();
+        foreach (var (path, uri) in _openDocuments)
+        {
+            var projectId = _workspace.GetDocumentProjects(uri).FirstOrDefault();
+            if (projectId is null || !affectedProjects.Contains(projectId))
+            {
+                continue;
+            }
+
+            if (!projectDiagnostics.TryGetValue(projectId, out var diagnostics))
+            {
+                diagnostics = await _workspace.GetProjectDiagnosticsAsync(projectId, cancellationToken).ConfigureAwait(false);
+                projectDiagnostics.Add(projectId, diagnostics);
+            }
+
+            IReadOnlyList<LspDiagnostic> fileDiagnostics = diagnostics.TryGetValue(path, out var items) ? items : [];
+            await PublishDiagnosticsListAsync(uri, fileDiagnostics, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private Task PublishDiagnosticsListAsync(string uri, IReadOnlyList<LspDiagnostic> diagnostics, CancellationToken cancellationToken)

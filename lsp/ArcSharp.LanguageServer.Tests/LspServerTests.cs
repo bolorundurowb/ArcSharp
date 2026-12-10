@@ -144,6 +144,64 @@ public sealed class LspServerTests
     }
 
     [Fact]
+    public async Task WorkspaceKeepsProjectCompileItemsAndLooseFilesSeparate()
+    {
+        await using var harness = new ServerTestHarness();
+        const string program = "class Program { static void Main() { } }";
+        const string project = """
+            <Project Sdk="Microsoft.NET.Sdk">
+                <ItemGroup>
+                    <Compile Remove="Excluded.cs" />
+                </ItemGroup>
+            </Project>
+            """;
+        harness.WriteFile("First/First.csproj", project);
+        harness.WriteFile("First/Program.cs", program);
+        harness.WriteFile("First/Excluded.cs", program);
+        harness.WriteFile("Second/Second.csproj", project);
+        harness.WriteFile("Second/Program.cs", program);
+        harness.WriteFile("Standalone.cs", program);
+        await harness.InitializeAsync();
+
+        foreach (var path in new[] { "First/Program.cs", "Second/Program.cs", "First/Excluded.cs", "Standalone.cs" })
+        {
+            var uri = harness.FileUri(path);
+            await harness.OpenDocumentAsync(uri, program);
+            var notification = await harness.ReadNotificationAsync("textDocument/publishDiagnostics", uri);
+            Assert.Empty(GetDiagnosticCodes(notification));
+        }
+    }
+
+    [Fact]
+    public async Task DidChangeAndDidCloseRefreshDiagnosticsInOtherOpenDocuments()
+    {
+        await using var harness = new ServerTestHarness();
+        const string program = "class Program { static void Main() { Helper.Run(); } }";
+        const string incompleteHelper = "class Helper { }";
+        const string completeHelper = "class Helper { public static void Run() { } }";
+        harness.WriteFile("Example.csproj", """<Project Sdk="Microsoft.NET.Sdk" />""");
+        harness.WriteFile("Program.cs", program);
+        harness.WriteFile("Helper.cs", incompleteHelper);
+        await harness.InitializeAsync();
+
+        var helperUri = harness.FileUri("Helper.cs");
+        var programUri = harness.FileUri("Program.cs");
+        await harness.OpenDocumentAsync(helperUri, incompleteHelper);
+        await harness.ReadNotificationAsync("textDocument/publishDiagnostics", helperUri);
+        await harness.OpenDocumentAsync(programUri, program);
+        var broken = await harness.ReadNotificationAsync("textDocument/publishDiagnostics", programUri);
+        Assert.Contains("CS0117", GetDiagnosticCodes(broken));
+
+        await harness.ChangeDocumentAsync(helperUri, completeHelper);
+        var fixedDiagnostics = await harness.ReadNotificationAsync("textDocument/publishDiagnostics", programUri);
+        Assert.Empty(GetDiagnosticCodes(fixedDiagnostics));
+
+        await harness.SendNotificationAsync("textDocument/didClose", new { textDocument = new { uri = helperUri } });
+        var restored = await harness.ReadNotificationAsync("textDocument/publishDiagnostics", programUri);
+        Assert.Contains("CS0117", GetDiagnosticCodes(restored));
+    }
+
+    [Fact]
     public async Task HoverReturnsSymbolSignature()
     {
         await using var harness = new ServerTestHarness();
@@ -183,6 +241,9 @@ public sealed class LspServerTests
     public async Task DefinitionJumpsToDeclarationAcrossWorkspaceFiles()
     {
         await using var harness = new ServerTestHarness();
+        harness.WriteFile("Example.csproj", """<Project Sdk="Microsoft.NET.Sdk" />""");
+        harness.WriteFile("Helper.cs", "");
+        harness.WriteFile("Main.cs", "");
         await harness.InitializeAsync();
 
         var libUri = harness.FileUri("Helper.cs");
@@ -346,6 +407,13 @@ public sealed class LspServerTests
 
         public string FileUri(string fileName) => UriHelpers.FromFilePath(Path.Combine(_tempDir, fileName));
 
+        public void WriteFile(string relativePath, string text)
+        {
+            var path = Path.Combine(_tempDir, relativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(path) ?? _tempDir);
+            File.WriteAllText(path, text);
+        }
+
         public async Task InitializeAsync()
         {
             await SendRequestAsync("initialize", new { rootUri = UriHelpers.FromFilePath(_tempDir) });
@@ -402,14 +470,16 @@ public sealed class LspServerTests
             }, CancellationToken.None);
         }
 
-        public async Task<JsonElement> ReadNotificationAsync(string expectedMethod)
+        public async Task<JsonElement> ReadNotificationAsync(string expectedMethod, string? uri = null)
         {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             while (true)
             {
-                using var doc = await _clientTransport.ReadMessageAsync(CancellationToken.None);
+                using var doc = await _clientTransport.ReadMessageAsync(timeout.Token);
                 Assert.NotNull(doc);
                 var root = doc!.RootElement;
-                if (root.TryGetProperty("method", out var methodProp) && methodProp.GetString() == expectedMethod)
+                if (root.TryGetProperty("method", out var methodProp) && methodProp.GetString() == expectedMethod &&
+                    (uri is null || root.GetProperty("params").GetProperty("uri").GetString() == uri))
                 {
                     return root.Clone();
                 }

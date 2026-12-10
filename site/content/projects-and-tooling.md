@@ -111,6 +111,16 @@ Roslyn runs the analyser during ordinary `dotnet build` runs and inside editors 
 
 ---
 
+## Language server
+
+`arcsharp-ls` provides diagnostics, hover, completion, go-to-definition and
+document symbols. It evaluates the source files for each project separately
+and updates diagnostics in affected open files when you edit a dependency.
+
+[Build and configure the language server](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/features/language-server.md).
+
+---
+
 ## Multi-file programs and sharing code
 
 ArcSharp does not load compiled `.dll` assemblies—all code in a program is compiled together so the compiler has full ownership and lifetime visibility.

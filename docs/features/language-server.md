@@ -28,13 +28,29 @@ workspace.
 
 | Feature | LSP method | Behaviour |
 |---|---|---|
-| Lifecycle | `initialize`, `initialized`, `shutdown`, `exit` | Loads `.cs` files under the workspace root, excluding `bin/`, `obj/`, `.git/`, `.vs/`, and `node_modules/`. Returns exit code `0` after `shutdown`, or `1` otherwise. |
+| Lifecycle | `initialize`, `initialized`, `shutdown`, `exit` | Discovers projects under the workspace root, excluding `bin/`, `obj/`, `.git/`, `.vs/`, and `node_modules/`. Returns exit code `0` after `shutdown`, or `1` otherwise. |
 | Document sync | `textDocument/didOpen`, `didChange`, `didSave`, `didClose` | Full-document sync (`TextDocumentSyncKind.Full`). Closing a file reloads it from disk if it exists, or removes it from the workspace. |
 | Diagnostics | `textDocument/publishDiagnostics` | Runs Roslyn compilation diagnostics together with `UnsupportedConstructAnalyzer` (`ARC3001`, `ARC3200`) and `StrongCycleAnalyzer` (`ARC3100`). |
 | Hover | `textDocument/hover` | Shows the resolved symbol's C# signature in a Markdown code block. |
 | Go to definition | `textDocument/definition` | Jumps to symbol declarations across files in the workspace. |
 | Completion | `textDocument/completion` | Suggests members after `.` and in-scope symbols elsewhere. |
 | Document symbols | `textDocument/documentSymbol` | Returns a hierarchy of namespaces, types, and members. |
+
+## Workspace and diagnostics
+
+Each project uses its evaluated MSBuild `Compile` items, including explicit
+includes and exclusions. The server evaluates `.csproj` files under the
+workspace roots on startup using `dotnet msbuild -getItem:Compile`. It runs no
+build targets. Open trusted workspaces with the SDKs their projects require
+available to `dotnet`. Restart the server after changing project membership
+on disk. When a project cannot be evaluated, the server reports the failure
+to stderr and can still open its files individually.
+
+Files outside these projects are compiled individually. If multiple projects
+include a file, its editor buffer updates each project and editor requests use
+the first project discovered. Opening, editing, saving or closing a file
+refreshes diagnostics for open files in affected projects. Closing a file
+clears its diagnostics and restores its on-disk contents to its project.
 
 ## Decisions
 
@@ -65,5 +81,5 @@ non-existent files.
 `lsp/ArcSharp.LanguageServer.Tests` tests JSON-RPC framing and end-to-end LSP
 sessions over anonymous pipes: lifecycle exit codes, clean diagnostics,
 `ARC3001` and `ARC3100` reporting, live edits clearing diagnostics, hover,
-cross-file go-to-definition, member completion after `.`, and document symbols.
+cross-file go-to-definition, project isolation, cross-file diagnostic refresh, member completion after `.`, and document symbols.
 `tools/verify.ps1` runs this test suite as part of the verification harness.
