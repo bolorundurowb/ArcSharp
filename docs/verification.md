@@ -34,6 +34,19 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
+## Installer checks
+
+On 10 December 2026, `tools/verify.ps1 -Target macos-arm64` reported
+**274 passed, 0 failed** with .NET SDK 11.0.100. The installer smoke test
+also passed on macOS ARM64 with PolyInstall v3.0.0. It built and ran the CLI sample from outside the install
+directory, ran the same sample through the matching SDK using `ARCSHARP_HOME`,
+and confirmed that uninstall removed the runtime, compiler and added shell
+settings while preserving an existing shell setting. Pull requests run the
+installer check on Windows x64 and Linux x64 using a local CI package. The
+tagged workflow runs the check on each installer host before uploading the
+setup binary.
+See [Installer](features/installer.md#build-and-verify).
+
 ## Incremental SDK build checks
 
 On 9 December 2026, `tools\verify.ps1` reported **275 passed, 0 failed**

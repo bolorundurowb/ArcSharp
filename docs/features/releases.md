@@ -12,15 +12,17 @@ version. From 1.0 onwards, give them a new major version.
 Choose a version from [GitHub Releases](https://github.com/bolorundurowb/ArcSharp/releases).
 Install the .NET 11 SDK, Clang and the native linker for your platform. macOS
 ARM64 also requires the [LLVM setup for macOS](native-targets.md#native-llvm-on-macos-arm64).
-Download the compiler ZIP for the computer running the build and extract the
-whole archive. Supported hosts are `win-x64`, `linux-x64`, `linux-arm64` and
-`osx-arm64`. The [distribution guide](distribution.md#what-an-install-contains)
+Run the [per-user setup binary](installer.md) for Windows x64, Linux x64 or
+macOS ARM64, then open a new terminal. Portable compiler ZIPs are available
+for those hosts and Linux ARM64. Extract the entire ZIP if you use that
+option. The [distribution guide](distribution.md#what-an-install-contains)
 also covers direct CLI use.
 
 Set the project SDK to `ArcSharp.Sdk/VERSION`, replacing `VERSION` with the
 release number without the leading `v`. Enable nuget.org in your NuGet sources.
-Pass the extracted DLL's path when building or running, for example
-`dotnet run -p:ArcSharpCompilerPath=/opt/arcsharp/arcsharp.dll`. The SDK supplies
+The SDK uses `ARCSHARP_HOME` after setup. For an extracted ZIP, set
+`ARCSHARP_HOME` to the extracted directory or pass the DLL path explicitly,
+for example `dotnet run -p:ArcSharpCompilerPath=/opt/arcsharp/arcsharp.dll`. The SDK supplies
 the C runtime. It uses `clang` from `PATH` by default. Set `ArcSharpClangPath`
 if Clang is installed elsewhere. For diagnostics in an ordinary C# project, install
 `ArcSharp.Analyzers` at the same version with `PrivateAssets="all"`.
@@ -40,10 +42,12 @@ SDK builds currently rely on compiler diagnostics.
    tag supplies the release version for all artifacts.
 3. Actions packs the two packages and runs the verification harness on all
    four hosts. Each host also extracts its compiler archive, restores the
-   tagged SDK from a private feed and runs the SDK hello sample.
-4. The publish job stages both packages and all four archives on one draft
-   GitHub Release. It pushes both staged packages to NuGet.org before waiting
-   up to 15 minutes per package for the feed to serve it. It compares each
+   tagged SDK from a private feed and runs the SDK hello sample. The Windows
+   x64, Linux x64 and macOS ARM64 jobs build an installer from that archive
+   and verify CLI discovery, SDK discovery and uninstall before uploading it.
+4. The publish job stages both packages, all four archives and the tested
+   installers on one draft GitHub Release. It pushes both staged packages to
+   NuGet.org and waits up to 15 minutes per package for the feed to serve it. It compares each
    downloaded package with the staged copy, allowing for the repository
    signature. It then publishes the release with generated notes, links to the
    two packages and installation instructions. A prerelease tag produces a

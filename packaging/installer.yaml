@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=https://bolorundurowb.github.io/PolyInstall/schema/v1.json
+metadata:
+  id: org.arcsharp.compiler
+  name: ArcSharp
+  version: '@VERSION@'
+  publisher: ArcSharp contributors
+build:
+  output_dir: dist
+  output_name: 'arcsharp-@VERSION@-@RID@-setup'
+  targets: ['@TARGET@']
+  windows:
+    install_scope: user
+    register_arp: true
+ui:
+  mode: silent
+  wizard_steps:
+    - type: destination
+      title: Install location
+      default_path: '{LocalAppData}/ArcSharp'
+files:
+  - source_dir: payload
+    include: ['**/*']
+tasks:
+  post_install:
+    - action: add_to_path
+      parameters:
+        path: '{AppDir}'
+        scope: user
+    - action: set_environment_variable
+      parameters:
+        name: ARCSHARP_HOME
+        value: '{AppDir}'
+        scope: user
+    - require: 'os.isUnix'
+      action: set_permissions
+      parameters:
+        path: '{AppDir}/arcsharp'
+        mode: '755'
