@@ -53,7 +53,8 @@ These are settled. The milestones follow them.
 | **Intermediate representation** | The ownership tree between Roslyn and LLVM. Stock CIL is not a stage in the pipeline. CIL emitted for the CLR no longer records which store escapes or when the last strong reference dies, and both the lifetime pass and deterministic finalisation need those facts. Consuming precompiled assemblies is not a target. |
 | **Cycles** | Closed. `ARC3100` warns when a cycle is visible in the type graph. The program still compiles. If the developer, or a library they use, ignores the warning, the cycle leaks and its finalisers do not run. There is no backup collector. `WeakReference<T>` is how a cycle is broken. |
 | **Finalisation** | Specified in the [memory model](memory-model.md#finalisation). A finaliser runs synchronously when the last strong reference is released, on that thread, derived class before base, before the object's children are released. Lexical scope is not the trigger. `Dispose()` stays separate. Resurrection and `GC.ReRegisterForFinalize` are rejected. `GC.Collect` and `GC.WaitForPendingFinalizers` are documented no-ops. The compiler may delete a redundant retain, and it must not move a finaliser past the last release. |
-| **Shared libraries** | A library is C# source. ArcSharp does not load a compiled assembly, so a library is compiled together with the program that uses it, in one compilation. Local source references and source-only NuGet packages both feed one list of `.cs` files to the compiler. There is no ArcSharp-specific manifest, resolver, or Git fetcher. See [M14](#m14--shared-source-libraries). |
+| **Libraries consumed by ArcSharp** | A library is C# source. ArcSharp does not load a compiled assembly, so a library is compiled together with the program that uses it, in one compilation. Local source references and source-only NuGet packages both feed one list of `.cs` files to the compiler. There is no ArcSharp-specific manifest, resolver, or Git fetcher. See [M14](#m14--shared-source-libraries). |
+| **Libraries exported by ArcSharp** | [M15](#m15--native-library-exports) plans native shared libraries with an explicit C ABI for .NET and other host applications. |
 | **Distribution** | Each platform has a portable compiler archive. Per-user PolyInstall setup binaries for Windows x64, Linux x64 and macOS ARM64 set `ARCSHARP_HOME` to the install root. Native prerequisites such as clang and the MSVC linker stay with the user. See [Distribution](features/distribution.md). |
 | **Order** | Roslyn first, before any new language feature. The lifetime pass and finalisers come before the language features that create hidden lifetimes: exceptions, delegates, iterators, and `async`. |
 
@@ -865,6 +866,42 @@ diagnostic. The boundary rules are documented. The medians from
 - Source generators and analysers that run during the restore.
 
 ---
+
+## M15 — Native library exports
+
+**Goal.** Compile ArcSharp source into a native shared library that .NET
+applications can load with `DllImport` and other languages can call through
+a C foreign function interface. [M14](#m14--shared-source-libraries) covers
+sharing source between ArcSharp projects. M15 covers exporting native
+entry points to host applications.
+
+**Starts after M14.**
+
+1. **Shared library output.** Add a compiler and SDK library mode that links
+   the ArcSharp runtime and emits a Windows x64 `.dll` without requiring
+   `Main`. Extend it to Linux x64 and ARM64 `.so` files and macOS ARM64
+   `.dylib` files.
+2. **Explicit C ABI exports.** Let authors opt in individual static methods
+   under stable public names. Generate wrappers with the platform C calling
+   convention and publish the corresponding C declarations. Start with
+   signed and unsigned fixed-width integers, `float`, `double`, and
+   `void` returns. Diagnose duplicate export names and unsupported signatures.
+   Keep runtime internals out of the public symbol table.
+3. **Runtime boundary.** Define initialisation and shutdown for library
+   calls and release library-owned state during shutdown. Define how export
+   wrappers translate escaping ArcSharp exceptions to an error status and
+   clear the pending exception before returning to the host. Specify and
+   enforce the runtime's single-threaded, non-reentrant calling contract.
+   Document process-fatal runtime failures separately from recoverable errors.
+4. **Scope.** Defer strings, arrays, structs, object handles, callbacks, and
+   importing arbitrary native functions from ArcSharp. Future reference
+   exports need an explicit ownership contract.
+
+**Done when.** A .NET host using `DllImport` and a C host using the published
+declarations can call the same exports on each supported native target.
+The verification harness checks exported symbols, rejected signatures,
+repeated calls, recovery after an exported call raises an exception, and ARC
+accounting after shutdown. Document how to build and consume a shared library.
 
 ## Not scheduled
 
