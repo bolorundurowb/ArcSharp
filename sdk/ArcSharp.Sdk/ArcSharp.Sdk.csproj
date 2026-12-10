@@ -2,6 +2,7 @@
 
     <PropertyGroup>
         <PackageId>ArcSharp.Sdk</PackageId>
+        <PackageProjectUrl>https://bolorundurowb.github.io/ArcSharp/</PackageProjectUrl>
         <Version>0.3.0</Version>
         <Authors>bolorundurowb</Authors>
         <Description>MSBuild SDK that builds ArcSharp programs into native executables with dotnet build and dotnet run.</Description>

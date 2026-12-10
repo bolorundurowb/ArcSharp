@@ -12,7 +12,7 @@
         <Description>Roslyn diagnostics for ArcSharp's supported C# subset and possible strong reference cycles.</Description>
         <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
         <PackageIcon>logo-mark.png</PackageIcon>
-        <PackageProjectUrl>https://github.com/bolorundurowb/ArcSharp</PackageProjectUrl>
+        <PackageProjectUrl>https://bolorundurowb.github.io/ArcSharp/</PackageProjectUrl>
         <RepositoryUrl>https://github.com/bolorundurowb/ArcSharp</RepositoryUrl>
         <RepositoryType>git</RepositoryType>
         <PackageReadmeFile>analyser-package.md</PackageReadmeFile>
