@@ -11,6 +11,8 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 | Option | Default | Meaning |
 |---|---|---|
 | `<input.cs> ...` | Required | One or more source files. Their types are merged into one program. |
+| `@<file>` | | Insert arguments from a response file in place. |
+| `--origin <label>` | Unlabelled | Associate an origin with the source files that follow. |
 | `-o <base>` | The first input's name, in the current directory | Output path **without** an extension. The compiler adds `.ll`, `.exe`, `.pdb`, `.obj`, or `.o` as appropriate. |
 | `--clang <path>` | `clang` on `PATH` | Select the Clang driver that compiles the C runtime and links the native executable. |
 | `--run` | Off | Run the executable after building it. |
@@ -27,7 +29,7 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 | `-Werror` | Off | Treat warnings as errors. |
 | `-h`, `--help` | | Print a one-line usage summary. |
 
-The options `-o`, `--target`, `--runtime` and `--clang` require values. A
+The options `-o`, `--target`, `--runtime`, `--clang` and `--origin` require values. A
 missing value produces `error: option <name> requires a value` and exit code
 `2`. An unknown target also exits with code `2`. An unknown optimisation
 level, such as `-O4`, is reported as `error: unknown optimisation level '4',
@@ -36,6 +38,39 @@ expected 0, 1, 2 or 3` and also exits with code `2`.
 If the compiler cannot start `clang` or the program built with `--run`, the compiler reports `error: could not run '<tool>': ...`
 and exits with code `2`. On Windows, `. tools\env.ps1` adds the default LLVM
 folder to `PATH` if it exists.
+
+## Response files and origin labels
+
+Pass `@<file>` to insert arguments where it appears on the command line.
+Write one argument per line. The compiler trims surrounding whitespace and
+skips blank lines and lines whose first non-whitespace character is `#`.
+Put an option and its value on separate lines. Paths containing spaces go
+on one line without quotes. Relative paths are resolved from the working
+directory of the compiler. Response files cannot include other response
+files. An unreadable response file or a nested reference exits with code `2`.
+
+For example, save this as `inputs.rsp` at the repository root.
+
+```text
+# Application sources come first.
+samples/mf_main.cs
+
+--origin
+Example.Library/1.0.0
+samples/mf_lib.cs
+```
+
+Then run the compiler from the repository root.
+
+```powershell
+dotnet bin/Release/net11.0/arcsharp.dll '@inputs.rsp' --emit-llvm -o "$env:TEMP/multifile"
+```
+
+The compiler preserves source order after expansion. Each `--origin <label>`
+applies to subsequent sources until the next `--origin`, including across a
+response-file boundary. List the application's own files before the first
+label. A label must contain a non-whitespace character and cannot begin with
+`-`. For a missing input, the usage error includes its label as `[from <label>]`.
 
 ## What the compiler writes
 
@@ -77,7 +112,7 @@ capture both streams from PowerShell.
 |---|---|
 | `0` | Success. With `--run`, the program also exited with `0`. |
 | `1` | Compilation failed because of errors, or because of warnings with `-Werror`. The LLVM C API could not build the object file. |
-| `2` | A usage error: no input file, an input file that does not exist, an unknown option, or an option with no value. Also a tool or program that could not be started (`clang` or `--run`). |
+| `2` | A usage error: no input file, an input file that does not exist, an invalid response file, an unknown option, or an option with no value. Also a tool or program that could not be started (`clang` or `--run`). |
 | `-532462766` (`0xE0434352`) | The compiler crashed with an unhandled .NET exception. |
 | Other | `clang`'s exit code if the build failed. With `--run`, the program's own exit code. |
 

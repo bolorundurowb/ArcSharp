@@ -7,9 +7,11 @@ using ArcSharp.Diagnostics;
 
 namespace ArcSharp.Driver;
 
+public sealed record SourceInput(string Path, string? Origin);
+
 public sealed class Options
 {
-    public List<string> Inputs = new(); // one or more .cs source files
+    public List<SourceInput> Inputs { get; } = [];
     public string Output = "";
     public string Target = "windows";
     public bool EmitLlvmOnly;
@@ -54,14 +56,15 @@ public static class Compilation
         var diags = new List<(string file, Diagnostic d)>();
         foreach (var input in o.Inputs)
         {
-            if (!File.Exists(input))
+            if (!File.Exists(input.Path))
             {
-                Console.Error.WriteLine($"error: input not found: {input}");
+                var origin = input.Origin is null ? "" : $" [from {input.Origin}]";
+                Console.Error.WriteLine($"error: input not found: {input.Path}{origin}");
                 return 2;
             }
         }
 
-        var program = RoslynFrontend.Bind(o.Inputs, diags);
+        var program = RoslynFrontend.Bind(o.Inputs.Select(input => input.Path).ToArray(), diags);
 
         foreach (var (file, d) in diags)
         {
@@ -94,7 +97,7 @@ public static class Compilation
         using var module = emittedModule;
 
         var baseName = string.IsNullOrEmpty(o.Output)
-            ? Path.GetFileNameWithoutExtension(o.Inputs[0])
+            ? Path.GetFileNameWithoutExtension(o.Inputs[0].Path)
             : o.Output;
         if (o.EmitLlvmOnly)
         {

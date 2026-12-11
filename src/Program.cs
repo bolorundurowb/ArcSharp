@@ -1,14 +1,20 @@
 using ArcSharp.Driver;
 
-var o = new Options();
-for (var i = 0; i < args.Length; i++)
+if (!TryExpandResponseFiles(args, out var arguments))
 {
-    var a = args[i];
+    return 2;
+}
+
+var o = new Options();
+string? origin = null;
+for (var i = 0; i < arguments.Count; i++)
+{
+    var a = arguments[i];
     switch (a)
     {
         case "-o":
         {
-            if (!TryTakeValue(args, ref i, a, out var output))
+            if (!TryTakeValue(arguments, ref i, a, out var output))
             {
                 return 2;
             }
@@ -18,12 +24,28 @@ for (var i = 0; i < args.Length; i++)
         }
         case "--target":
         {
-            if (!TryTakeValue(args, ref i, a, out var target))
+            if (!TryTakeValue(arguments, ref i, a, out var target))
             {
                 return 2;
             }
 
             o.Target = target;
+            break;
+        }
+        case "--origin":
+        {
+            if (!TryTakeValue(arguments, ref i, a, out var label))
+            {
+                return 2;
+            }
+
+            if (string.IsNullOrWhiteSpace(label) || label.StartsWith('-'))
+            {
+                Console.Error.WriteLine("error: option --origin requires a label that does not start with '-'");
+                return 2;
+            }
+
+            origin = label;
             break;
         }
         case "--emit-llvm": o.EmitLlvmOnly = true; break;
@@ -34,7 +56,7 @@ for (var i = 0; i < args.Length; i++)
         case "-Werror": o.WarnAsError = true; break;
         case "--runtime":
         {
-            if (!TryTakeValue(args, ref i, a, out var runtime))
+            if (!TryTakeValue(arguments, ref i, a, out var runtime))
             {
                 return 2;
             }
@@ -44,7 +66,7 @@ for (var i = 0; i < args.Length; i++)
         }
         case "--clang":
         {
-            if (!TryTakeValue(args, ref i, a, out var clang))
+            if (!TryTakeValue(arguments, ref i, a, out var clang))
             {
                 return 2;
             }
@@ -59,7 +81,7 @@ for (var i = 0; i < args.Length; i++)
         case "-h":
         case "--help":
             Console.WriteLine(
-                "usage: arcsharp <input.cs> [input2.cs ...] [-o name] [--target windows|linux-x64|linux-arm64|macos-arm64] [--emit-llvm] [--dump-ownership] [--run] [--no-bounds] [--verify] [-O0|-O1|-O2|-O3] [-Werror] [--runtime path] [--clang path]");
+                "usage: arcsharp <input.cs> [input2.cs ...] [@file] [--origin label] [-o name] [--target windows|linux-x64|linux-arm64|macos-arm64] [--emit-llvm] [--dump-ownership] [--run] [--no-bounds] [--verify] [-O0|-O1|-O2|-O3] [-Werror] [--runtime path] [--clang path]");
             return 0;
         default:
             if (a.StartsWith('-'))
@@ -74,16 +96,65 @@ for (var i = 0; i < args.Length; i++)
                 return 2;
             }
 
-            o.Inputs.Add(a);
+            o.Inputs.Add(new SourceInput(a, origin));
             break;
     }
 }
 
 return Compilation.Run(o);
 
-static bool TryTakeValue(string[] args, ref int i, string option, out string value)
+static bool TryExpandResponseFiles(string[] args, out List<string> arguments)
 {
-    if (i + 1 >= args.Length)
+    arguments = [];
+    foreach (var argument in args)
+    {
+        if (!argument.StartsWith('@'))
+        {
+            arguments.Add(argument);
+            continue;
+        }
+
+        var path = argument[1..];
+        if (path.Length == 0)
+        {
+            Console.Error.WriteLine("error: @ requires a response file path");
+            return false;
+        }
+
+        try
+        {
+            var lineNumber = 0;
+            foreach (var line in File.ReadLines(path))
+            {
+                lineNumber++;
+                var value = line.Trim();
+                if (value.Length == 0 || value.StartsWith('#'))
+                {
+                    continue;
+                }
+
+                if (value.StartsWith('@'))
+                {
+                    Console.Error.WriteLine($"error: nested response file in '{path}' at line {lineNumber}");
+                    return false;
+                }
+
+                arguments.Add(value);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            Console.Error.WriteLine($"error: could not read response file '{path}': {e.Message}");
+            return false;
+        }
+    }
+
+    return true;
+}
+
+static bool TryTakeValue(IReadOnlyList<string> args, ref int i, string option, out string value)
+{
+    if (i + 1 >= args.Count)
     {
         Console.Error.WriteLine($"error: option {option} requires a value");
         value = "";

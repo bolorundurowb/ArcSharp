@@ -16,6 +16,8 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 | Option | Default | Meaning |
 |---|---|---|
 | `<input.cs> ...` | *(required)* | One or more `.cs` files merged into one compilation |
+| `@<file>` | | Insert arguments from a response file in place. |
+| `--origin <label>` | Unlabelled | Associate an origin with the source files that follow. |
 | `-o <base>` | First input's stem in current directory | Output path **without** extension (`.ll`, `.obj`/`.o`, `.exe`, `.pdb` added automatically) |
 | `--target <name>` | `windows` | Target triple: `windows` (`x86_64-pc-windows-msvc`), `linux-x64` (`x86_64-pc-linux-gnu`), `linux-arm64` (`aarch64-unknown-linux-gnu`), or `macos-arm64` (`arm64-apple-macosx11.0.0`) |
 | `--clang <path>` | `clang` on `PATH` | Clang driver used to compile the C runtime and link the native executable |
@@ -30,6 +32,39 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 | `-h`, `--help` | | Print a one-line usage summary |
 
 Missing option values, unknown targets, unknown optimisation levels, or a missing `clang` executable exit with code **2**.
+
+## Response files and origin labels
+
+Pass `@<file>` to insert arguments where it appears on the command line.
+Write one argument per line. The compiler trims surrounding whitespace and
+skips blank lines and lines whose first non-whitespace character is `#`.
+Put an option and its value on separate lines. Paths containing spaces go
+on one line without quotes. Relative paths are resolved from the working
+directory of the compiler. Response files cannot include other response
+files. An unreadable response file or a nested reference exits with code `2`.
+
+For example, save this as `inputs.rsp` at the repository root.
+
+```text
+# Application sources come first.
+samples/mf_main.cs
+
+--origin
+Example.Library/1.0.0
+samples/mf_lib.cs
+```
+
+Then run the compiler from the repository root.
+
+```powershell
+dotnet bin/Release/net11.0/arcsharp.dll '@inputs.rsp' --emit-llvm -o "$env:TEMP/multifile"
+```
+
+The compiler preserves source order after expansion. Each `--origin <label>`
+applies to subsequent sources until the next `--origin`, including across a
+response-file boundary. List the application's own files before the first
+label. A label must contain a non-whitespace character and cannot begin with
+`-`. For a missing input, the usage error includes its label as `[from <label>]`.
 
 ## Files written
 

@@ -93,6 +93,7 @@ for supported constructs and known issues.
 - [Verify build mode](features/verify-build-mode.md)
 - [Debug information and allocation stacks](features/debug-information.md)
 - [Native platform targets](features/native-targets.md)
+- [Response files and input origins](features/response-files.md)
 - [ArcSharp SDK](features/arcsharp-sdk.md)
 - [Incremental SDK builds](features/incremental-builds.md)
 - [Language server](features/language-server.md)
