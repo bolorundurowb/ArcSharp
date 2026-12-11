@@ -12,12 +12,14 @@
         <PackageType>MSBuildSdk</PackageType>
         <PackageLicenseFile>LICENSE</PackageLicenseFile>
         <PackageIcon>logo-mark.png</PackageIcon>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
         <IsPackable>true</IsPackable>
         <IncludeBuildOutput>false</IncludeBuildOutput>
         <IncludeSymbols>false</IncludeSymbols>
     </PropertyGroup>
 
     <ItemGroup>
+        <None Include="README.md" Pack="true" PackagePath="/"/>
         <None Include="Sdk/**" Pack="true" PackagePath="Sdk/"/>
         <None Include="../../runtime/*" Pack="true" PackagePath="runtime/"/>
         <None Include="../../LICENSE" Pack="true" PackagePath="/"/>
