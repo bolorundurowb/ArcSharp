@@ -8,6 +8,26 @@ on:
                 required: true
     pull_request:
         branches: [master]
+        paths:
+            - '.github/workflows/verify-samples.yml'
+            - 'ArcSharp.csproj'
+            - 'global.json'
+            - 'src/**'
+            - 'corelib/**'
+            - 'runtime/**'
+            - 'ref/**'
+            - 'samples/**'
+            - 'analyzers/**'
+            - 'lsp/**'
+            - 'sdk/**'
+            - 'tools/env.ps1'
+            - 'tools/verify.ps1'
+            - 'tools/test-release-archive.ps1'
+            - 'tools/build-installer.ps1'
+            - 'tools/test-installer.ps1'
+            - 'packaging/installer.yaml'
+            - 'LICENSE'
+            - 'docs/assets/logo-mark.png'
 
 permissions:
     contents: read
