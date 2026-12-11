@@ -47,13 +47,10 @@ SDK builds currently rely on compiler diagnostics.
    and verify CLI discovery, SDK discovery and uninstall before uploading it.
 4. The publish job stages both packages, all four archives and the tested
    installers on one draft GitHub Release. It pushes both staged packages to
-   NuGet.org and waits up to 15 minutes per package for the feed to serve it. It compares each
-   downloaded package with the staged copy, allowing for the repository
-   signature. It then publishes the release with generated notes, links to the
+   NuGet.org. Once both pushes succeed, it publishes the release with generated notes, links to the
    two packages and installation instructions. A prerelease tag produces a
    GitHub prerelease and prerelease NuGet packages.
 
 If a publish job fails, inspect its log and rerun the failed job for the same
-tag. It reuses existing draft assets and checks packages already on the feed.
-If the feed contains different content for that version, the job stops. Fix
-the discrepancy and issue a new version if the released payload must change.
+tag. It reuses existing draft assets and skips package versions already on
+NuGet.org. Issue a new version if a published package needs to change.
