@@ -47,6 +47,12 @@ tagged workflow runs the check on each installer host before uploading the
 setup binary.
 See [Installer](features/installer.md#build-and-verify).
 
+## Windows verification with language server tests
+
+On 11 December 2026, `tools\verify.ps1` reported **276 passed, 0 failed**
+on Windows x64 with .NET SDK 11.0.101. This run includes the language
+server unit test check.
+
 ## Incremental SDK build checks
 
 On 9 December 2026, `tools\verify.ps1` reported **275 passed, 0 failed**
