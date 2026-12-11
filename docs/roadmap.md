@@ -728,36 +728,31 @@ this milestone.
 | `ARC3100` for a cycle inside library code prints no file. | A cycle warning cannot yet be traced to its package. Step 4 fixes it. |
 | An unsupported BCL type, such as `System.Threading.Tasks`, gives `CS0234` in the library file. | The same rule applies. The diagnostic must say which package needs the API. |
 
-**Decisions to settle first.** Step 1 settles each of these and records them in
-a feature document, `docs/features/source-libraries.md`, before any code is
-written.
+**Design decisions.** The [shared source libraries design](features/source-libraries.md)
+records these decisions before implementation.
 
 1. **The package convention.** A source package puts its files under
    `contentFiles/cs/any/`, marks them `buildAction="Compile"`, and carries the
    tag `arcsharp-source`. NuGet then adds the files to the consumer's
    `Compile` items with `NuGetPackageId` and `NuGetPackageVersion` metadata,
-   which is what the SDK reads. The open question is what the SDK does with a
-   package that ships `.cs` content without the tag. The default is to refuse
-   it with an error, because the package author has not said the source is
-   compatible. A source library that references another source package must
-   allow `contentFiles` to flow through that reference. Set `PrivateAssets`
+   which is what the SDK reads. The SDK rejects packages that supply C# compile
+   content without the tag, because the tag records the author's opt-in. A
+   source library that references another source package must allow
+   `contentFiles` to flow through that reference. Set `PrivateAssets`
    to `analyzers;build` on the source dependency so the generated NuGet
    dependency includes its content files. The consumer reads the resolved
    `Compile` items for both direct and transitive source packages.
 2. **The origin label.** `<package id>/<version>` for a package, and the
    project name for a project reference. It appears in diagnostics.
-3. **Warnings from library code.** Whether `-Werror` applies to them. The
-   default is that it does, because an ignored `ARC3100` leaks, and the
-   escape is the `--nowarn` option from step 4.
-4. **Reserved namespaces.** Whether a package may declare types in `System` or
-   `System.*`. The default is an error, because the embedded `corelib` owns
-   that space and may grow into any name a package picked.
+3. **Warnings from library code.** `-Werror` applies because an ignored
+   `ARC3100` leaks. Step 4 adds `--nowarn` to suppress individual warnings.
+4. **Reserved namespaces.** ArcSharp rejects library type declarations in
+   `System` and `System.*` so the embedded core library can add types there.
 
 **Steps.**
 
-1. **Design record.** Write `docs/features/source-libraries.md` with the four
-   decisions above, the table of observations, and the trade-offs. Link it from
-   `docs/README.md`.
+1. **Complete.** The [shared source libraries design](features/source-libraries.md)
+   records the four decisions, compiler observations and trade-offs.
 2. **Response files, origin labels, and a fixed order.** Add `@<file>` to the
    command line, with one argument per line, blank lines ignored, and `#`
    comments. Add `--origin <label>`, which applies to the inputs that follow it

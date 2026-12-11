@@ -30,7 +30,7 @@ for supported constructs and known issues.
 | Document | What it covers |
 |---|---|
 | [Architecture](architecture.md) | The pipeline as it is today, the object layout, the ARC rules, and the decisions that bound the direction |
-| [Roadmap](roadmap.md) | Fourteen milestones from today's compiler to the end goal, one at a time: Roslyn first, then a verification baseline, the lifetime pass, finalisers, and the rest of the compatibility target. That target is a subset of C# and the libraries, not the whole framework |
+| [Roadmap](roadmap.md) | Fifteen milestones from today's compiler to the end goal, one at a time: Roslyn first, then a verification baseline, the lifetime pass, finalisers, and the rest of the compatibility target. That target is a subset of C# and the libraries, not the whole framework |
 | [Verification](verification.md) | The test harness and the results of the latest recorded run |
 | [`analyzers/`](../analyzers/) | The Roslyn analyser, the shared `ARC3xxx` catalogue, and their xUnit tests |
 | [`AGENTS.md`](../AGENTS.md) | Contributor guide: the invariants you must preserve and the change checklist |
@@ -100,6 +100,10 @@ for supported constructs and known issues.
 - [Distribution and portable archives](features/distribution.md)
 - [Installer](features/installer.md)
 - [Comparing ArcSharp with the .NET garbage collector](features/gc-comparison.md)
+
+## Planned features
+
+- [Shared source libraries design](features/source-libraries.md)
 
 ## Logo
 
