@@ -59,7 +59,7 @@ The guides are ordered from simple, everyday usage to advanced features and comp
 |---|---|
 | [Why ArcSharp](/why-arcsharp) | Design trade-offs and comparison with .NET, Native AOT, zero-allocation C#, and bflat/Burst |
 | [Getting started](/getting-started) | Prerequisites for all four platforms, using a release or building from source, and running your first program |
-| [Projects and tooling](/projects-and-tooling) | `ArcSharp.Sdk`, MSBuild properties, incremental builds, `ArcSharp.Analyzers`, and multi-file projects |
+| [Projects and tooling](/projects-and-tooling) | `ArcSharp.Sdk`, MSBuild properties, incremental builds, `ArcSharp.Analyzers`, multi-file projects, and the language server |
 | [Language reference](/language-reference) | The supported C# 12 subset, unsupported constructs, and differences from .NET |
 | [Memory model](/memory-model) | Strong and weak references, deterministic finalisation, breaking cycles, and finding leaks |
 | [Core library and LINQ](/core-library) | Strings, formatting, `decimal`, generic collections, iterators, LINQ, and anonymous types |
@@ -70,4 +70,4 @@ The guides are ordered from simple, everyday usage to advanced features and comp
 | [Troubleshooting](/troubleshooting) | Fixing build failures, exit code 70, leaks, and native debugging with PDBs |
 | [Architecture](/architecture) | Compiler pipeline, object header and `TypeInfo` layout, ARC rules, and the lifetime pass |
 | [Verification & benchmarks](/verification) | The test harness, 4-platform native CI matrix, and .NET GC comparison medians |
-| [Roadmap](/roadmap) | Settled decisions, compatibility target, completed milestones (M1–M12), M13 tooling, and M14 |
+| [Roadmap](/roadmap) | Settled decisions, compatibility target, completed milestones (M1–M13), and M14 shared source libraries |

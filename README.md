@@ -108,6 +108,7 @@ on shared workloads. [Benchmark method and results](docs/features/gc-comparison.
 ArcSharp is a proof of concept. M13 tooling is complete, including
 [incremental SDK builds](docs/features/incremental-builds.md) and the
 [language server](docs/features/language-server.md).
+[M14, shared source libraries](docs/roadmap.md#m14--shared-source-libraries), is next.
 Native CI checks sample output, ARC accounting, diagnostics and
 runtime failures across all four target platforms. [Roadmap](docs/roadmap.md) · [Verification results](docs/verification.md)
 

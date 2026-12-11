@@ -5,7 +5,7 @@ description: The end-to-end verification harness, four-platform native CI matrix
 
 # Verification and benchmarks
 
-ArcSharp's single test gate is `tools/verify.ps1`, which builds the compiler, compiles and executes every sample natively, checks exact stdout, exit codes, and `[arc]` accounting, verifies must-fail diagnostics, runs the Roslyn analyser xUnit suite, checks `ref/ArcSharp.References.Check`, and tests `ArcSharp.Sdk` (including incremental builds and release builds).
+ArcSharp's single test gate is `tools/verify.ps1`, which builds the compiler, compiles and executes every sample natively, checks exact stdout, exit codes, and `[arc]` accounting, verifies must-fail diagnostics, runs the Roslyn analyser and language server xUnit suites, checks `ref/ArcSharp.References.Check`, and tests `ArcSharp.Sdk` (including incremental builds and release builds).
 
 ## Verification harness and CI matrix
 

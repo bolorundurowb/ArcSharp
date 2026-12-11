@@ -546,6 +546,7 @@ The [compatibility target](roadmap.md#compatibility-target) is the bound. These 
 | Roslyn and ArcSharp diagnostics with codes and severities | Implemented                        |
 | `ARC3001` unsupported-construct diagnostics            | Implemented (compiler and analyser)   |
 | `ARC3100` possible strong-cycle warning                 | Implemented (compiler and analyser)   |
+| [Language server](features/language-server.md) | Implemented (diagnostics, hover, definitions, completion and document symbols) |
 | Roslyn analyser + unit tests (`analyzers/`)            | Implemented (125 xUnit cases)         |
 | Multi-file compilation (merged type declarations)      | Implemented                           |
 | Definite-assignment analysis (conservative, warns)     | Implemented                           |
