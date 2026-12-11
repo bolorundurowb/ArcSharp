@@ -60,6 +60,20 @@ add and remove a source file, change an option, and delete the executable.
 Windows also checks that deleting the PDB triggers a rebuild. The harness
 checks whether each build invokes the compiler.
 
+## Response-file and origin checks
+
+On 11 December 2026, `tools/verify.ps1` reported **281 passed, 0 failed**
+on Windows x64 with .NET SDK 11.0.101.
+
+| Sample | What it checks | ARC accounting | Output |
+|---|---|---|---|
+| `multifile_response` | A direct application input and a response file with a labelled library path containing spaces and compiler options | alloc=4 dead=4 freed=4 **live=0** | `twice=42` |
+
+The usage checks also exercise a missing origin value, a missing response
+file, a nested response-file reference, and an origin change that takes
+effect across a response-file boundary. See
+[Response files and input origins](features/response-files.md).
+
 ## Results (119 samples, Windows x64, 7 December 2026)
 
 `tools\verify.ps1` reported **267 passed, 0 failed** with the .NET 11.0.100 SDK.

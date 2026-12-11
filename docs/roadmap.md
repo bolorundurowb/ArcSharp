@@ -760,14 +760,11 @@ written.
 1. **Design record.** Write `docs/features/source-libraries.md` with the four
    decisions above, the table of observations, and the trade-offs. Link it from
    `docs/README.md`.
-2. **Response files, origin labels, and a fixed order.** Add `@<file>` to the
-   command line, with one argument per line, blank lines ignored, and `#`
-   comments. Add `--origin <label>`, which applies to the inputs that follow it
-   until the next `--origin`. The application's own files come first and carry
-   no label. The compiler keeps the order it is given. The SDK owns the order
-   it generates: dependencies before dependents, then ordinal path order.
-   Update `Program.cs`, `Options`, the usage text, and
-   [`docs/cli-reference.md`](cli-reference.md).
+2. **Implemented.** [Response files and input origins](features/response-files.md)
+   accept `@<file>` and `--origin <label>`. Put the application's unlabelled
+   files first. The compiler preserves the supplied input order. Steps 6
+   and 7 will generate the SDK's library input order with dependencies before
+   dependants and ordinal path order within each source group.
 3. **Check mode.** Add `--check`. It runs Roslyn binding, the unsupported-
    syntax and lifetime rules, and lowering, reports every diagnostic, needs no
    entry point, and writes no files. It compiles as a library for Roslyn, which

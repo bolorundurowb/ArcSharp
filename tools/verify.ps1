@@ -93,13 +93,22 @@ try {
             [string[]] $Sources,
             [int]      $ExpectedExitCode = 0,
             [switch]   $NoBounds,
-            [switch]   $UseDefaultOptimisation
+            [switch]   $UseDefaultOptimisation,
+            [switch]   $ResponseFile
         )
         $srcs = @($Sources | ForEach-Object { Join-Path $root "samples/$_.cs" })
         $outBase = Join-Path $build "out/$Name"
         $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--verify", "--run")
         if (-not $UseDefaultOptimisation) { $a += "-O$OptLevel" }
         if ($NoBounds) { $a += "--no-bounds" }
+        if ($ResponseFile) {
+            $responsePath = Join-Path $build "$Name arguments.rsp"
+            $librarySource = Join-Path $build "$Name library.cs"
+            Copy-Item -LiteralPath $srcs[1] -Destination $librarySource
+            $lines = @("  # Shared library inputs", "", "--origin", "Sample.Library/1.0.0", $librarySource) + $a[$srcs.Count..($a.Count - 1)]
+            [IO.File]::WriteAllLines($responsePath, [string[]]$lines)
+            $a = @($srcs[0], "@$responsePath")
+        }
         $run = Invoke-Captured -Arguments (@($dll) + $a) -Environment @{ ARC_CHECK = "1" }
         $out = $run.Out
         $err = $run.Err
@@ -444,6 +453,7 @@ try {
     Invoke-Sample lambda_cycle  "alloc=4 dead=1 freed=1 live=3" "lambda capture cycle"     @("lambda_cycle")
     Invoke-Sample cycle_struct  "alloc=3 dead=1 freed=1 live=2" "done (struct cycle)"        @("cycle_struct")   # strong cycle through an inline struct field
     Invoke-Sample multifile     "alloc=4 dead=4 freed=4 live=0" "twice=42"                   @("mf_main", "mf_lib")   # two source files compiled together
+    Invoke-Sample multifile_response "alloc=4 dead=4 freed=4 live=0" "twice=42" @("mf_main", "mf_lib") -ResponseFile
     Invoke-Sample numerics      "alloc=4 dead=4 freed=4 live=0" "18446744073709551615"                        @("numerics")             # byte/sbyte/short/ushort/uint/ulong
     Invoke-Sample byref         "alloc=0 dead=0 freed=0 live=0" "3"                          @("byref")                # ref/out/in parameters
     Invoke-Sample properties    "alloc=2 dead=2 freed=2 live=0" "Alice"                      @("properties")           # auto-properties
@@ -709,6 +719,15 @@ Invoke-MustFail lambda_ref_parameter "ARC3001" @("lambda_ref_parameter")
 
     Write-Host "--- command line must report an error instead of crashing ---"
     Invoke-Usage missing_option "requires a value" @((Join-Path $root "samples/fib.cs"), "-o")
+    Invoke-Usage missing_origin "option --origin requires a value" @("--origin")
+    $missingResponse = Join-Path $build "missing.rsp"
+    Invoke-Usage missing_response_file "could not read response file '$missingResponse'" @("@$missingResponse")
+    $nestedResponse = Join-Path $build "nested.rsp"
+    [IO.File]::WriteAllLines($nestedResponse, [string[]]@("# Comment", "@other.rsp"))
+    Invoke-Usage nested_response_file "nested response file in '$nestedResponse' at line 2" @("@$nestedResponse")
+    $originResponse = Join-Path $build "origin.rsp"
+    [IO.File]::WriteAllLines($originResponse, [string[]]@("--origin", "First/1.0.0", (Join-Path $root "samples/mf_main.cs"), "--origin", "Second/2.0.0"))
+    Invoke-Usage origin_across_response_boundary "input not found: missing-library.cs [from Second/2.0.0]" @("@$originResponse", "missing-library.cs")
     Invoke-Usage unknown_target "unknown target" @((Join-Path $root "samples/fib.cs"), "--target", "invalid")
     $missingTool = Join-Path $build "no-such-tool.exe"
     Invoke-Usage missing_clang "could not run" @(
