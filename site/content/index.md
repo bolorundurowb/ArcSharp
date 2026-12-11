@@ -27,7 +27,7 @@ The source you write is ordinary C#. It also builds with `dotnet build`, so you 
 
 ## Quick try-it
 
-If you want to use ArcSharp in a project right away, install a release archive and set `<Project Sdk="ArcSharp.Sdk/0.2.0">` as described in [Getting started](/getting-started) and [Projects and tooling](/projects-and-tooling).
+If you want to use ArcSharp in a project right away, install a release archive and set `<Project Sdk="ArcSharp.Sdk/0.3.1">` as described in [Getting started](/getting-started) and [Projects and tooling](/projects-and-tooling).
 
 To try a sample directly from a clone of the repository on Windows x64:
 

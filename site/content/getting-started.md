@@ -56,10 +56,10 @@ Add that `export` line to your shell profile if you use ArcSharp regularly.
 This is the fastest way to build a normal C# project into a native ArcSharp executable.
 
 1. Download the compiler ZIP for your host (`win-x64`, `linux-x64`, `linux-arm64`, or `osx-arm64`) from [GitHub Releases](https://github.com/bolorundurowb/ArcSharp/releases) and extract the entire archive (for example to `C:\tools\arcsharp` or `/opt/arcsharp`).
-2. Create a new folder with a project file named `hello.csproj`, replacing `0.2.0` with your release version (without the leading `v`):
+2. Create a new folder with a project file named `hello.csproj`, replacing `0.3.1` with your release version (without the leading `v`):
 
 ```xml hello.csproj
-<Project Sdk="ArcSharp.Sdk/0.2.0">
+<Project Sdk="ArcSharp.Sdk/0.3.1">
   <PropertyGroup>
     <AssemblyName>hello</AssemblyName>
   </PropertyGroup>

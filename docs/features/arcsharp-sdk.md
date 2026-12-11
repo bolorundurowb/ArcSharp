@@ -10,7 +10,7 @@ produces a native executable. The project file names the SDK in place of
 A project file looks like this:
 
 ```xml
-<Project Sdk="ArcSharp.Sdk/0.3.0">
+<Project Sdk="ArcSharp.Sdk/0.3.1">
 
   <PropertyGroup>
     <AssemblyName>hello</AssemblyName>

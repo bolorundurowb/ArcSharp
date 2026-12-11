@@ -12,7 +12,7 @@ Once you have run your first single-file program, `ArcSharp.Sdk` and `ArcSharp.A
 `ArcSharp.Sdk` replaces `Microsoft.NET.Sdk` in your `.csproj` file so that `dotnet build` produces a native executable and `dotnet run` builds and launches it.
 
 ```xml app.csproj
-<Project Sdk="ArcSharp.Sdk/0.2.0">
+<Project Sdk="ArcSharp.Sdk/0.3.1">
 
   <PropertyGroup>
     <AssemblyName>app</AssemblyName>
@@ -97,7 +97,7 @@ If you are authoring or migrating C# code in a standard `Microsoft.NET.Sdk` proj
 
 ```xml Ordinary .NET project
 <ItemGroup>
-  <PackageReference Include="ArcSharp.Analyzers" Version="0.2.0" PrivateAssets="all" />
+  <PackageReference Include="ArcSharp.Analyzers" Version="0.3.1" PrivateAssets="all" />
 </ItemGroup>
 ```
 
