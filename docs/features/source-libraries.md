@@ -15,7 +15,7 @@ The roadmap records these observations from compiler probes on 27 November
 | All inputs join one compilation. Namespaces are part of type identity. | Library authors use their own namespace to avoid collisions. |
 | One input can access an `internal` type declared in another. | The application and its libraries share an assembly boundary. Authors must account for that when exposing members. |
 | Duplicate type definitions produce Roslyn diagnostics such as `CS0101`, `CS0111` and `CS0121`. | Diagnostics need to identify the owners of the conflicting files. |
-| Competing entry points produce `CS0017`. A library with no entry point produces `CS5001`. | The compiler needs a check mode that binds a library independently of an executable entry point. |
+| Competing entry points produce `CS0017`. A library with no entry point produces `CS5001`. | Use [library check mode](library-check.md) to bind a library independently of an executable entry point. |
 | Reordering inputs changes the order of declarations in emitted LLVM IR. | The SDK needs a deterministic file order for reproducible builds. |
 | `ARC3001` and Roslyn errors include the file and line, even in methods the program never calls. | Origin labels can extend those diagnostics with package or project provenance. |
 | `ARC3100` currently lacks a source location. | Cycle warnings need a source location before they can identify their origin. |

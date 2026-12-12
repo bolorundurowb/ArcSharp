@@ -66,6 +66,15 @@ add and remove a source file, change an option, and delete the executable.
 Windows also checks that deleting the PDB triggers a rebuild. The harness
 checks whether each build invokes the compiler.
 
+## Library check mode
+
+On 12 December 2026 the full Windows x64 harness reported **287 passed, 0 failed** with .NET SDK 11.0.101.
+
+The harness checks a library without an entry point, compares diagnostics for
+open and closed generic code, and checks a strong cycle with and without
+`-Werror`. Each case checks that the output directory stays empty. See
+[Checking source libraries](features/library-check.md).
+
 ## Response-file and origin checks
 
 On 11 December 2026, `tools/verify.ps1` reported **281 passed, 0 failed**

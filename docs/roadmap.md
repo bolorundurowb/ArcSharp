@@ -724,7 +724,7 @@ this milestone.
 | Every input joins one compilation, and a namespace is part of a type's identity. | Libraries need their own namespaces. This is the whole isolation model. |
 | An `internal` type in one input is usable from another input. | Package boundaries do not hide `internal` members. Authors must not rely on them being private. This is documented, not fixed. |
 | Two inputs that define the same type give `CS0101`, `CS0111`, and `CS0121`. The messages name the files, not the package. | Duplicate types are already an error. The message needs the package that owns each file. |
-| A second `Main` gives `CS0017`. A library with no `Main` gives `CS5001` and nothing else. | A library cannot be checked on its own. Step 3 adds a check mode. |
+| A second `Main` gives `CS0017`. A library with no `Main` gives `CS5001` and nothing else. | Use `--check` to check the library on its own. |
 | Swapping the input order changes the order of declarations in the `.ll` file, not their content. | The list must be in a fixed order for a reproducible build. Step 2 sets it. |
 | `ARC3001` and `CS` errors in library code carry the file and line, including in methods nobody calls. | Unsupported constructs in a library are already found. They only need the package name. |
 | `ARC3100` for a cycle inside library code prints no file. | A cycle warning cannot yet be traced to its package. Step 4 fixes it. |
@@ -760,12 +760,7 @@ records these decisions before implementation.
    files first. The compiler preserves the supplied input order. Steps 6
    and 7 will generate the SDK's library input order with dependencies before
    dependants and ordinal path order within each source group.
-3. **Check mode.** Add `--check`. It runs Roslyn binding, the unsupported-
-   syntax and lifetime rules, and lowering, reports every diagnostic, needs no
-   entry point, and writes no files. It compiles as a library for Roslyn, which
-   removes `CS5001`. The step also finds out, and documents, which diagnostics
-   fire for generic code that nothing instantiates, because a check run must
-   not claim more than it covers.
+3. **Implemented.** [Library check mode](features/library-check.md) runs the frontend and lifetime analysis without an entry point or output files. The harness checks diagnostic coverage in open and closed generic code.
 4. **Diagnostics from library code.** Every diagnostic from a labelled input
    ends with `[from <label>]`. `ARC3100` gains a file and line, taken from the
    first type in the cycle. Duplicate-type errors name both owners. Add

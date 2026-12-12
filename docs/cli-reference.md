@@ -21,6 +21,7 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 | `--target linux-x64` | | Emit IR for `x86_64-pc-linux-gnu`. |
 | `--target linux-arm64` | | Emit IR for `aarch64-unknown-linux-gnu`. |
 | `--target macos-arm64` | | Emit IR for `arm64-apple-macosx11.0.0`. |
+| `--check` | Off | Check source files as a library without an entry point or output files. See [Checking source libraries](features/library-check.md). |
 | `--emit-llvm` | Off | Print the assembled module to `.ll` using the native LLVM library, then stop. |
 | `--dump-ownership` | Off | Print reference ownership classifications and moves to stderr. |
 | `--no-bounds` | Off | Leave out array bounds checks. An out-of-range index then reads or writes arbitrary memory. |
@@ -76,6 +77,7 @@ label. A label must contain a non-whitespace character and cannot begin with
 
 | Command | Files written |
 |---|---|
+| `--check` | None |
 | `--emit-llvm` | `<base>.ll` |
 | Native build | `<base>.obj`, `<base>.exe` and `<base>.pdb` on Windows, or `<base>.o` and `<base>` on Linux and macOS |
 

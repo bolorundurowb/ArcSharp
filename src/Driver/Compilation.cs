@@ -14,6 +14,7 @@ public sealed class Options
     public List<SourceInput> Inputs { get; } = [];
     public string Output = "";
     public string Target = "windows";
+    public bool Check;
     public bool EmitLlvmOnly;
     public bool DumpOwnership;
     public bool Run;
@@ -64,7 +65,7 @@ public static class Compilation
             }
         }
 
-        var program = RoslynFrontend.Bind(o.Inputs.Select(input => input.Path).ToArray(), diags);
+        var program = RoslynFrontend.Bind(o.Inputs.Select(input => input.Path).ToArray(), diags, o.Check);
 
         foreach (var (file, d) in diags)
         {
@@ -86,6 +87,11 @@ public static class Compilation
         }
 
         var lifetime = LifetimeAnalysis.Analyze(program, o.DumpOwnership ? Console.Error : null);
+        if (o.Check)
+        {
+            return 0;
+        }
+
         var emitter = new Emitter(program, triple, lifetime, o.BoundsChecks);
         using var context = LlvmObjectWriter.CreateContext();
         if (!emitter.TryEmitModule(context, out var emittedModule, out var emitError))
