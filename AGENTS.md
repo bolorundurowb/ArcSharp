@@ -235,9 +235,10 @@ These rules are what keep every sample at `live=0`. They are described in
   zero afterwards aborts the process (`ResurrectionException`, exit code 70).
   `~T()` is accepted on classes only. `GC.SuppressFinalize` sets a flag bit in
   the weak word, and `GC.ReRegisterForFinalize` stays rejected.
-- **Counts are non-atomic and the model is single-threaded.** Do not introduce
-  threads or shared state. Threads are outside the compatibility target, and
-  the roadmap lists them as not scheduled.
+- **The current runtime is single-threaded with non-atomic counts.** Preserve
+  this invariant until the publication and shared-reference protocols in M17
+  are implemented. M17 plans worker-pool tasks with non-atomic counts for
+  confined objects and synchronised counts for shared graphs.
 
 Over-retaining is acceptable. Eliding ARC operations requires a lifetime
 proof that preserves destruction timing. Every heap object keeps the same
@@ -436,7 +437,12 @@ in the same change and link it from `docs/README.md`. Record the implementation
 decisions and why they were made, including relevant constraints, trade-offs,
 and how the behaviour is verified.
 
-Keep the documentation accurate in the same change that alters behaviour.
+For every feature addition, change or removal, update the affected documentation
+website pages under `site/content/` in the same change as the implementation and
+the guides under `docs/`. Keep supported APIs, examples, limits and milestone status
+consistent across both. When adding or moving a website page, update links and
+navigation in `site/.vitepress/config.mts` as needed. Run `npm run build` from
+`site/` and check that the affected pages are reachable before marking the change complete.
 
 The documentation lives in `docs/`, with `docs/README.md` as its index.
 `README.md` at the root is the landing page, and this file stays at the root
