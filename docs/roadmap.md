@@ -66,7 +66,7 @@ This is the language and library surface ArcSharp is aiming at. It is not what
 the compiler accepts today; the [language reference](language-reference.md)
 describes that. Anything outside this table is not scheduled. In particular,
 the rest of the .NET base class library, a tracing collector, CLR resurrection,
-and threads are not targets.
+and unrestricted threading APIs are outside the target. M17 adds parallel tasks.
 
 | Feature | Target | Today | Milestone | Notes |
 |---|---|---|---|---|
@@ -80,6 +80,8 @@ and threads are not targets.
 | `IDisposable` / `using` | Full | `using` runs `Dispose()` on normal completion, on `return`, and while an exception unwinds, then releases the resource. | [Shipped](#where-we-are) | Disposal stays an explicit call. A finaliser does not call `Dispose()`. |
 | `Span<T>` / `ref` struct | Full | A `ref` that would outlive the call is rejected. | [M10](#m10--spans-and-ref-structs) | Roslyn's escape rules stay. Stack storage does not, by itself, keep a heap object alive. |
 | `WeakReference<T>` | Full | Supported, including as a field, a local, and a generic argument. | [Shipped](#where-we-are) | The native weak reference. It does not keep the target alive. |
+| Parallel tasks | Thread-confined and shared ARC objects | Single-threaded runtime | [M17](#m17--parallel-tasks-and-selective-atomic-reference-counting) | Publish shared graphs before workers can access them. |
+| Extended base class library | Selected process, file, text, time and JSON APIs | Planned | [M16](#m16--extended-base-class-library) | Streaming I/O and deterministic disposal. |
 | Reflection | Limited | [Implemented](features/reflection.md). | [M11](#m11--limited-surfaces) | Metadata for type names, bases, fields, and methods. |
 | `dynamic` | Limited | [Implemented](features/dynamic.md). | [M11](#m11--limited-surfaces) | Accepted only when the call binds to a member this compiler can already lower. The CLR runtime binder is not a target. |
 | `unsafe` / pointers | Limited | [Implemented](features/unsafe-pointers.md). | [M11](#m11--limited-surfaces) | A pointer into an ARC object must not outlive the lifetime the compiler has proved for that object. Pointer arithmetic does not bypass a retain, a release, or a finaliser. |
@@ -897,14 +899,46 @@ The verification harness checks exported symbols, rejected signatures,
 repeated calls, recovery after an exported call raises an exception, and ARC
 accounting after shutdown. Document how to build and consume a shared library.
 
+## M16 — Extended base class library
+
+**Starts after M15.** Target a small native command-line tool that streams files, aggregates records with the existing collections and writes a machine-readable report. Deliver standard library members in workload order.
+
+1. **Process and console.** Support `Main(string[] args)`, redirected standard input, output and error, and environment variable lookup. Exercise quoting, missing variables and exit codes through a child process.
+2. **Files and text.** Add path composition, directory enumeration, file opening, disposable byte streams, buffered readers and writers, UTF-8 encoding, integer `TryParse` and ordinal string comparison. Document encoding errors and file exceptions. Verify file handles close on success and when an exception unwinds.
+3. **Time and JSON.** Provide elapsed time through `Stopwatch` and `TimeSpan`, UTC timestamps through `DateTimeOffset.UtcNow`, and streaming JSON reader and writer operations. Cover escaped text, malformed input and tokens split across buffers.
+
+**Completion.** Document the supported overloads in the guides and on the website. Run a harness fixture on each native target that processes UTF-8 input larger than its read buffer, checks the report on stdout and diagnostics on stderr, and verifies handle cleanup and zero live ARC objects on success and handled failure.
+
+---
+
+## M17 — Parallel tasks and selective atomic reference counting
+
+**Starts after M16.** Run independent tasks concurrently on a native worker pool. Adopt the distinction used by [Lean 4](https://lean-lang.org/doc/reference/latest/Run-Time-Code/Reference-Counting/) between thread-confined objects with non-atomic counts and objects shared across workers with synchronised counts. ArcSharp must also preserve mutable C# field semantics, weak references and synchronous finalisation.
+
+1. **Define publication.** Before a worker can observe a captured object or result, transition its reachable graph to shared counting. Handle cycles, existing aliases, weak targets and later stores into shared fields, arrays and statics. Specify the ordering between promotion and publication. Keep shared objects in shared mode for the rest of their lifetime.
+2. **Make reference acquisition safe.** Coordinate reading and retaining a shared slot with replacement and last release. Define weak promotion during destruction. Apply borrow and move optimisations across shared accesses only with a lifetime proof. Document the synchronisation application code needs for compound mutations.
+3. **Schedule and unwind work.** Start with a documented subset of `Task.Run` and `await`. Synchronise task completion and continuation registration. Isolate pending exceptions and destruction worklists per worker, and define shutdown with queued work. Preserve exactly-once, derived-before-base finalisation on the last-releasing thread. Keep the M15 native entry contract in force.
+4. **Verify both paths.** Demonstrate overlapping CPU jobs on separate workers using a rendezvous. Force interleavings for publication, slot replacement, weak promotion and final release. Check exception delivery, finaliser thread identity and ARC accounting on every native target. Confirm confined objects keep non-atomic operations and measure single-thread overhead and parallel throughput.
+
+---
+
 ## Not scheduled
+
+### Priorities for future evaluation
+
+These options are ranked by feasibility and value to small native applications. Each would require a separate scope decision.
+
+1. **Overlapping asynchronous I/O.** Timers, cancellation and an external completion queue would allow a single application thread to serve several pending operations. This directly extends M16 for tools that spend time waiting.
+2. **Explicit OS threads.** Direct thread creation, joining and thread-affine APIs would extend the worker-pool surface planned in M17.
+3. **Compiled NuGet dependencies.** Even packages using only supported BCL calls need dependency resolution, CIL and metadata translation, and ARC rules for stores, returns and unwinding. M14 addresses libraries available as source. Reconsider CIL input only if identified binary-only packages justify that investment.
+
 
 These are outside the compatibility target, or closed. They are recorded so
 they are not reopened by accident.
 
 | Item | Status |
 |---|---|
-| Threads, atomic reference counts, and `ARC3300` | Outside the target. They need a verified concurrent ownership protocol, not only atomic counts. `async` continuations stay on one thread until then. |
+| Unrestricted threading APIs | Direct thread management remains outside M17. |
 | A tracing or backup cycle collector | Closed. See [Decisions](#decisions). |
 | CIL as an input or an intermediate stage | Closed. See [Decisions](#decisions). |
 | A headerless object layout | Closed. See [Decisions](#decisions). |
@@ -929,7 +963,7 @@ than the compiler.
 | Unsupported construct (`ARC3001`) | Error | Implemented | A construct this compiler cannot lower. Each milestone removes the entries it makes supported. |
 | Possible strong cycle (`ARC3100`) | Warning | Implemented | Classes whose strong fields can reach each other. The program stays legal, and an ignored warning leaks. `WeakReference<T>` is not an edge. |
 | ARC and CLR disagree (`ARC3200`) | Info | Implemented | `GC.Collect()` and `GC.WaitForPendingFinalizers()` are no-ops. Only these two calls report it today. `GC.KeepAlive` is not in the library, and a `TryGetTarget` check that waits for a collection is not detected. |
-| Threads (`ARC3300`) | Warning | Reserved | Cross-thread sharing, which the non-atomic counts make unsound. Not scheduled. |
+| Threads (`ARC3300`) | Warning | Reserved | Reserved for cross-thread sharing diagnostics. M17 must define the supported sharing rules before assigning this warning. |
 
 `ARC3xxx` is reserved for this catalogue. Ordinary compiler errors use the code
 range of the stage that reports them.

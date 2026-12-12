@@ -1,11 +1,11 @@
 ---
 title: Roadmap
-description: Settled architectural decisions, the compatibility target, completed milestones M1 through M13, and planned M14 shared source libraries.
+description: Settled architectural decisions, the compatibility target, completed milestones M1 through M13, and milestones M14 through M17.
 ---
 
 # Roadmap
 
-ArcSharp is developed milestone by milestone against a defined **compatibility target**, not as an open-ended reimplementation of the entire .NET framework. Milestones **M1 through M13 are complete**, and **M14 (Shared source libraries)** is planned next.
+ArcSharp is developed milestone by milestone against a defined **compatibility target**, not as an open-ended reimplementation of the entire .NET framework. Milestones **M1 through M13 are complete**, and **M14 (Shared source libraries)** comes next, followed by native library exports, an extended base class library and parallel tasks.
 
 ## Settled architectural decisions
 
@@ -36,7 +36,12 @@ ArcSharp is developed milestone by milestone against a defined **compatibility t
 | **M11 — Limited surfaces** | Limited reflection (`typeof`/`GetType`), compile-time `dynamic`, scoped `unsafe` pointers and `fixed` | Complete |
 | **M12 — Production backend** | LLVMSharp C API object writer, `-O0`–`-O3`, PDB/DWARF debug info, `--verify` mode, 4-platform native CI | Complete |
 | **M13 — Tooling** | `ArcSharp.Sdk`, `ArcSharp.Analyzers` NuGet publishing, incremental SDK builds, compiler archives and installers, language server | Complete |
-| **M14 — Shared source libraries** | `@response` files, `--check` library mode, `--origin` labels, `--nowarn`, `ProjectReference` and source-only NuGet packages | Planned |
+| **M14 — Shared source libraries** | `@response` files, `--check` library mode, `--origin` labels, `--nowarn`, `ProjectReference` and source-only NuGet packages | In progress |
+| **M15 — Native library exports** | Export a native shared library with an explicit C ABI for host applications | Planned |
+| **M16 — Extended base class library** | Command-line arguments, standard streams and environment lookup, files and directories, UTF-8 text, integer parsing, clocks and streaming JSON | Planned after M15 |
+| **M17 — Parallel tasks and selective atomic reference counting** | Worker-pool tasks, non-atomic ARC for confined objects and synchronised ARC for shared graphs | Planned after M16 |
+
+M16 targets a command-line tool that processes files larger than its read buffer and writes a machine-readable report. Verification covers output, diagnostics, deterministic handle cleanup and ARC accounting on success and failure.
 
 ## Compatibility target summary
 
@@ -52,12 +57,22 @@ ArcSharp is developed milestone by milestone against a defined **compatibility t
 | `WeakReference<T>` | Full | Fields, locals, and generic arguments |
 | Reflection, `dynamic`, `unsafe` | Limited | Metadata inspection, compile-time class `dynamic`, scoped `fixed` pointers |
 
+M17 adopts the [Lean 4 reference-counting model](https://lean-lang.org/doc/reference/latest/Run-Time-Code/Reference-Counting/) as a starting point. Before another worker sees an object, the runtime must make its reachable graph safe to share. Verification covers shared reference loads and replacement, weak promotion, exception delivery and exactly-once finalisation on the last-releasing thread. Existing releases use a single application thread.
+
+## Future priorities
+
+The following options are unscheduled, in order of feasibility and value for small applications.
+
+1. Overlap I/O on the existing scheduler with timers, cancellation and external completions.
+2. Evaluate explicit OS thread creation and joining beyond the M17 worker pool.
+3. Reconsider compiled NuGet dependencies if binary-only libraries justify a CIL importer and ownership analysis.
+
 ## Not scheduled
 
 These items are explicitly outside the compatibility target:
 
-- **Threads and atomic reference counts** (`ARC3300` reserved): requires a verified concurrent ownership and weak-promotion protocol, not just atomic increments.
+- Direct OS thread management beyond the M17 task API.
 - **Tracing or backup cycle collector:** closed decision.
 - **Compiled `.NET` assembly dependencies or side-by-side library versions.**
-- **Full .NET BCL** (networking, file I/O, reflection emit, etc.).
+- **Full .NET BCL** (beyond the M16 subset, including networking and reflection emit).
 - **32-bit and big-endian targets** (the runtime assumes 8-byte slots).
