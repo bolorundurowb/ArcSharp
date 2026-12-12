@@ -61,6 +61,8 @@ Stock CIL is not the representation that pass reads.
 
 ## 2. Compiler pipeline
 
+In [library check mode](features/library-check.md), the frontend binds the inputs as a library. The driver returns after lifetime analysis, before creating an LLVM context.
+
 What the compiler does today:
 
 ```

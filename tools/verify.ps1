@@ -720,6 +720,33 @@ Invoke-MustFail lambda_ref_parameter "ARC3001" @("lambda_ref_parameter")
     Write-Host "--- command line must report an error instead of crashing ---"
     Invoke-Usage missing_option "requires a value" @((Join-Path $root "samples/fib.cs"), "-o")
     Invoke-Usage missing_origin "option --origin requires a value" @("--origin")
+    $checkDir = Join-Path $build "check-output"
+    New-Item -ItemType Directory -Path $checkDir | Out-Null
+    $checkBase = Join-Path $checkDir "library"
+    function Invoke-LibraryCheck {
+        param([string] $Name, [string[]] $Inputs, [int] $ExitCode, [string[]] $Diagnostics)
+        $result = Invoke-Captured (@($dll, "--check", "-o", $checkBase) + $Inputs)
+        $ok = $result.ExitCode -eq $ExitCode -and
+            $result.Err -notmatch 'CS5001|ARC2050' -and
+            @(Get-ChildItem -LiteralPath $checkDir -Force).Count -eq 0
+        foreach ($diagnostic in $Diagnostics) {
+            $ok = $ok -and $result.Err.Contains($diagnostic)
+        }
+        Write-SdkResult "check/$Name" $ok "exit=$($result.ExitCode)" $result.Err
+    }
+
+    Invoke-LibraryCheck "standalone" @("samples/mf_lib.cs", "--emit-llvm", "--run") 0
+    $generic = Join-Path $build "GenericLibrary.cs"
+    $consumer = Join-Path $build "LibraryConsumer.cs"
+    [IO.File]::WriteAllText($generic, 'public class Library<T> { public static object Box() => 1; }')
+    Invoke-LibraryCheck "open-generic" @($generic) 0
+    [IO.File]::WriteAllText($consumer, 'class Consumer { public object Box() => Library<int>.Box(); }')
+    Invoke-LibraryCheck "closed-generic" @($generic, $consumer) 1 @("ARC3001", "GenericLibrary.cs")
+    [IO.File]::WriteAllText($generic, 'public class Library<T> { public int Bad() => Missing; public T Fail() => throw new Exception(); }')
+    Invoke-LibraryCheck "generic-diagnostics" @($generic) 1 @("CS0103", "ARC3001", "GenericLibrary.cs")
+    Invoke-LibraryCheck "cycle-warning" @("samples/cycle_strong.cs") 0 @("ARC3100")
+    Invoke-LibraryCheck "cycle-werror" @("samples/cycle_strong.cs", "-Werror") 1 @("ARC3100")
+
     $missingResponse = Join-Path $build "missing.rsp"
     Invoke-Usage missing_response_file "could not read response file '$missingResponse'" @("@$missingResponse")
     $nestedResponse = Join-Path $build "nested.rsp"

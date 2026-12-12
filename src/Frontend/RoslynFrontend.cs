@@ -7,7 +7,7 @@ namespace ArcSharp.Frontend;
 
 public static class RoslynFrontend
 {
-    public static BoundProgram Bind(IReadOnlyList<string> inputs, List<(string file, Diagnostic d)> diags)
+    public static BoundProgram Bind(IReadOnlyList<string> inputs, List<(string file, Diagnostic d)> diags, bool check = false)
     {
         var program = new BoundProgram();
         var reference = ReferenceAssembly();
@@ -31,7 +31,7 @@ public static class RoslynFrontend
         }
 
         var options = new CSharpCompilationOptions(
-            OutputKind.ConsoleApplication,
+            check ? OutputKind.DynamicallyLinkedLibrary : OutputKind.ConsoleApplication,
             allowUnsafe: true,
             nullableContextOptions: NullableContextOptions.Disable,
             specificDiagnosticOptions: new Dictionary<string, ReportDiagnostic>

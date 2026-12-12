@@ -192,6 +192,11 @@ sealed partial class RoslynLowering
         CycleAnalysis.Analyze(program, (line, msg) =>
             Report(line, 0, msg, DiagnosticCatalog.PossibleStrongCycleId, DiagnosticSeverity.Warning));
 
+        if (_compilation.Options.OutputKind == OutputKind.DynamicallyLinkedLibrary)
+        {
+            return;
+        }
+
         program.Entry ??= FindEntry(program.Types);
         if (program.Entry == null)
         {
