@@ -86,19 +86,16 @@ Projects such as [bflat](https://github.com/bflattened/bflat) can compile C# to 
 - You want classes, interfaces, collections, LINQ, and `async`/`await` without switching to a value-type-only dialect.
 - You want verifiable accounting (`--verify`) and leak reports (`ARC_LEAKS=1`) that prove every allocated object was reclaimed.
 
+- **A payroll batch engine.** Once a batch loses its last references, ArcSharp reclaims its payslip objects before the next batch. Native AOT leaves reclamation to the GC. Pooled structs require explicit slot recycling.
+- **A single-threaded level-streaming prototype.** ArcSharp can return an asset to the cache pool when the last scene releases it. Native AOT needs explicit lifetime tracking for that timing. Pooled structs need handles and bookkeeping to track which scenes still share each slot.
+- **A workflow engine with cancellation tests.** Run each scenario with ArcSharp's verification build and check that no job objects survive shutdown. Native AOT requires separate diagnostic tooling to check what remains reachable, while a struct pool needs its own outstanding-slot checks.
+
 ## When ArcSharp is the wrong choice
 
 - You depend on the full .NET base class library, compiled NuGet packages, or multi-threading. ArcSharp is single-threaded and compiles a defined C# 12 subset with its own small core library.
 - Your object graphs rely heavily on reference cycles that cannot be broken with `WeakReference<T>`.
 - You need peak single-threaded throughput on allocation-churn workloads and can tolerate GC pauses. In the [M12 closeout benchmarks](/verification#comparing-with-the-net-garbage-collector), ArcSharp uses less peak working set and has zero pauses, while .NET finishes the churn workload faster in wall time.
 - Native AOT or the full .NET runtime already meets your needs.
-
-Two projects illustrate that balance.
-
-- **An undo engine for a tile-map editor.** Revisions can share unchanged regions through ordinary class references. Dropping an old revision immediately reclaims its unique regions. On .NET and Native AOT, those regions wait for a collection. With pooled structs, the engine has to track which revisions still own each slot.
-- **A single-threaded dialogue engine for a game.** Several quests can share a conversation object, and its finaliser can return a speaker slot to the pool in the same turn the last quest releases it. On .NET, prompt return of the slot calls for an explicit ownership protocol. A value-type-only implementation would also need a way to represent the shared conversation, such as a table of handles.
-
-In both cases, ArcSharp keeps the class-based design and ties reclamation to an existing operation. The operation that releases the last reference also pays for cleanup.
 
 ## Next steps
 
