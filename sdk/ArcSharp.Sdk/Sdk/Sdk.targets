@@ -59,6 +59,9 @@
       <_ArcSharpDependencies Include="$(_ArcSharpCompilerDirectory)/*.dll;$(_ArcSharpCompilerDirectory)/*.json" />
       <_ArcSharpDependencies Include="$(_ArcSharpRuntimeDirectory)/*.inc" />
       <_ArcSharpDependencies Include="$(ArcSharpClangPath)" Condition="Exists('$(ArcSharpClangPath)')" />
+      <_ArcSharpDependencies Include="$(ProjectAssetsFile)" Condition="Exists('$(ProjectAssetsFile)')" />
+      <_ArcSharpDependencies Include="$(MSBuildProjectExtensionsPath)$(MSBuildProjectFile).nuget.g.props" Condition="Exists('$(MSBuildProjectExtensionsPath)$(MSBuildProjectFile).nuget.g.props')" />
+      <_ArcSharpDependencies Include="$(MSBuildProjectExtensionsPath)$(MSBuildProjectFile).nuget.g.targets" Condition="Exists('$(MSBuildProjectExtensionsPath)$(MSBuildProjectFile).nuget.g.targets')" />
       <_ArcSharpBuildSettings Include="host=$(_ArcSharpHost);compiler=$(ArcSharpCompilerPath);runtime=$(ArcSharpRuntimePath);clang=$(ArcSharpClangPath);target=$(ArcSharpTarget);optimization=$(ArcSharpOptimization);verify=$(_ArcSharpVerifyFlag);warnings=$(_ArcSharpWarnAsError);bounds=$(_ArcSharpNoBounds);output=$(TargetPath)" />
     </ItemGroup>
 
@@ -66,6 +69,7 @@
          identities as well so deletions and changes to command-line properties rebuild. -->
     <MakeDir Directories="$(IntermediateOutputPath)" />
     <CollectSources Application="$(MSBuildProjectFullPath)" Configuration="$(Configuration)"
+                    TargetFramework="$(TargetFramework)" AssetsFile="$(ProjectAssetsFile)"
                     Sources="@(Compile)" References="@(ProjectReference)">
       <Output TaskParameter="Files" ItemName="_ArcSharpSources" />
       <Output TaskParameter="Projects" ItemName="_ArcSharpDependencies" />
@@ -94,5 +98,10 @@
   <Target Name="Clean">
     <RemoveDir Directories="$(BaseIntermediateOutputPath);$(BaseOutputPath)" />
   </Target>
+
+  <Import Project="$(MSBuildToolsPath)/NuGet.targets"
+          Condition="Exists('$(MSBuildToolsPath)/NuGet.targets')" />
+  <Import Project="$(MSBuildProjectExtensionsPath)$(MSBuildProjectFile).nuget.g.targets"
+          Condition="Exists('$(MSBuildProjectExtensionsPath)$(MSBuildProjectFile).nuget.g.targets')" />
 
 </Project>
