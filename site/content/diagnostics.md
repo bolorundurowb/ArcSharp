@@ -14,6 +14,16 @@ C:\src\app.cs(6,19): error CS1002: ; expected
 
 Errors fail compilation with exit code `1`. Warnings fail compilation only when `-Werror` (or `TreatWarningsAsErrors=true`) is enabled. Info diagnostics never fail the build.
 
+Diagnostics from a file labelled with `--origin` end with `[from <label>]`.
+Duplicate-type errors identify both declarations. A cycle warning points to
+the declaration of the first type listed in the warning.
+
+Use `--nowarn ARC3100` to suppress that warning across the entire compilation,
+including application code. Repeat `--nowarn` for each uppercase code, such as
+`CS0169`. The driver filters warnings before counting them or applying
+`-Werror`. Errors and informational diagnostics remain visible. Suppression
+does nothing to reclaim a real cycle.
+
 | Range | Stage |
 |---|---|
 | `CS` | Roslyn C# syntax, type checking, ref-safety, and binding against `ArcSharp.References` |
@@ -93,7 +103,7 @@ Both the compiler and `ArcSharp.Analyzers` share `analyzers/ArcSharp.Diagnostics
 
 **Warning — Possible strong reference cycle.** Reported when a strongly connected component exists in the declared strong-field graph (including arrays, static fields, inline structs, and lambdas/event handlers that capture their owner).
 
-The program remains legal, but an intact cycle leaks at run time. Break real cycles with `WeakReference<T>`. For acyclic recursive types such as trees or singly linked lists, suppress the warning with `#pragma warning disable ARC3100` or `[SuppressMessage]`.
+The program remains legal, but an intact cycle leaks at run time. Break real cycles with `WeakReference<T>`. For acyclic recursive types such as trees or singly linked lists, suppress the analyser warning with `#pragma warning disable ARC3100` or `[SuppressMessage]`.
 
 ### `ARC3200`
 

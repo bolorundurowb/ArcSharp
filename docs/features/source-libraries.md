@@ -10,7 +10,7 @@ or vendor a pinned copy.
 The roadmap records these observations from compiler probes on 27 November
 2026. They define what the compiler and SDK need to add.
 
-| Current behaviour | Consequence for shared source |
+| Behaviour before M14 | Consequence for shared source |
 |---|---|
 | All inputs join one compilation. Namespaces are part of type identity. | Library authors use their own namespace to avoid collisions. |
 | One input can access an `internal` type declared in another. | The application and its libraries share an assembly boundary. Authors must account for that when exposing members. |
@@ -18,7 +18,7 @@ The roadmap records these observations from compiler probes on 27 November
 | Competing entry points produce `CS0017`. A library with no entry point produces `CS5001`. | Use [library check mode](library-check.md) to bind a library independently of an executable entry point. |
 | Reordering inputs changes the order of declarations in emitted LLVM IR. | The SDK needs a deterministic file order for reproducible builds. |
 | `ARC3001` and Roslyn errors include the file and line, even in methods the program never calls. | Origin labels can extend those diagnostics with package or project provenance. |
-| `ARC3100` currently lacks a source location. | Cycle warnings need a source location before they can identify their origin. |
+| `ARC3100` lacked a source location. | The [diagnostic](library-diagnostics.md) now points to the first type in the warning and carries its origin. |
 | Unsupported BCL types, such as types under `System.Threading.Tasks`, produce Roslyn errors such as `CS0234`. | A labelled diagnostic identifies which library depends on the unavailable API. |
 
 ## Package convention
@@ -48,7 +48,7 @@ help distinguish two owners when their types collide.
 
 `-Werror` applies to library warnings as well as application warnings.
 An ignored strong cycle can leak in the consuming program regardless of
-where the cycle was declared. The planned `--nowarn <code>` switch gives
+where the cycle was declared. The `--nowarn <code>` switch gives
 consumers a way to suppress a specific warning without editing a dependency.
 
 ## Reserved namespaces
@@ -68,8 +68,8 @@ appeared once in the consumer's resolved `Compile` items, each with its own
 
 The remaining M14 steps will verify both project references and restored
 packages, including a transitive dependency, against the same expected
-output and ARC accounting. They will also check that library diagnostics
-show their origin, warning suppression works with `-Werror`, a reserved
-namespace is rejected, and the SDK produces a stable input order. The
+output and ARC accounting. The harness already checks diagnostic origins and
+warning suppression under `-Werror`. Later steps will check reserved
+namespaces and the order of SDK inputs. The
 [milestone verification plan](../roadmap.md#m14--shared-source-libraries)
 lists the individual checks.

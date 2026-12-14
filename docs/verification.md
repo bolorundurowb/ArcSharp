@@ -75,6 +75,15 @@ open and closed generic code, and checks a strong cycle with and without
 `-Werror`. Each case checks that the output directory stays empty. See
 [Checking source libraries](features/library-check.md).
 
+## Library diagnostics
+
+On 14 December 2026 the full Windows x64 harness reported **296 passed, 0 failed** with .NET SDK 11.0.101.
+
+The [library diagnostics](features/library-diagnostics.md) checks cover
+duplicate owners, a cycle spanning two libraries, and selective suppression
+of Roslyn and ArcSharp warnings under `-Werror`. The harness also checks
+that errors and informational diagnostics survive suppression.
+
 ## Response-file and origin checks
 
 On 11 December 2026, `tools/verify.ps1` reported **281 passed, 0 failed**

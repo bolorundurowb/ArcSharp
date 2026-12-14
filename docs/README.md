@@ -94,6 +94,7 @@ for supported constructs and known issues.
 - [Debug information and allocation stacks](features/debug-information.md)
 - [Native platform targets](features/native-targets.md)
 - [Checking source libraries](features/library-check.md)
+- [Library diagnostics](features/library-diagnostics.md)
 - [Response files and input origins](features/response-files.md)
 - [ArcSharp SDK](features/arcsharp-sdk.md)
 - [Incremental SDK builds](features/incremental-builds.md)

@@ -19,9 +19,11 @@ namespace ArcSharp.Frontend;
 // definitions are not emitted; each closed use becomes its own type.
 sealed partial class RoslynLowering
 {
+    private readonly IReadOnlyDictionary<SyntaxTree, string> _origins;
+    private readonly Dictionary<TypeSymbol, Location?> _typeLocations = [];
     private readonly CSharpCompilation _compilation;
     private readonly List<(string file, Diagnostic d)> _diags;
-    private readonly HashSet<(string file, int line, int column, string id)> _seen = [];
+    private readonly HashSet<(SyntaxTree? tree, int line, int column, string id)> _seen = [];
     private readonly Dictionary<ITypeSymbol, TypeSymbol> _substitution = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<INamedTypeSymbol, TypeSymbol> _named = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<string, TypeSymbol> _generic = [];
@@ -56,10 +58,12 @@ sealed partial class RoslynLowering
     private readonly Stack<BoundExpr> _initialiserTargets = [];
     private readonly Dictionary<ILocalSymbol, LocalSymbol> _locals = new(SymbolEqualityComparer.Default);
 
-    internal RoslynLowering(CSharpCompilation compilation, List<(string file, Diagnostic d)> diags)
+    internal RoslynLowering(CSharpCompilation compilation, List<(string file, Diagnostic d)> diags,
+        IReadOnlyDictionary<SyntaxTree, string> origins)
     {
         _compilation = compilation;
         _diags = diags;
+        _origins = origins;
         _int = Prim("int");
         _long = Prim("long");
         _bool = Prim("bool");
@@ -188,9 +192,9 @@ sealed partial class RoslynLowering
         program.InterfaceSelectorCount = AssignInterfaceTestSlots(program.Types);
         program.MethodBodies.AddRange(_readyBodies);
 
-        DefiniteAssignment.Analyze(program, (line, msg) => Report(line, 0, msg, "ARC2100", DiagnosticSeverity.Warning));
-        CycleAnalysis.Analyze(program, (line, msg) =>
-            Report(line, 0, msg, DiagnosticCatalog.PossibleStrongCycleId, DiagnosticSeverity.Warning));
+        DefiniteAssignment.Analyze(program, (method, msg) => Report(MethodLocation(method), msg, "ARC2100", DiagnosticSeverity.Warning));
+        CycleAnalysis.Analyze(program, (type, msg) =>
+            Report(_typeLocations.GetValueOrDefault(type), msg, DiagnosticCatalog.PossibleStrongCycleId, DiagnosticSeverity.Warning));
 
         if (_compilation.Options.OutputKind == OutputKind.DynamicallyLinkedLibrary)
         {
@@ -200,7 +204,7 @@ sealed partial class RoslynLowering
         program.Entry ??= FindEntry(program.Types);
         if (program.Entry == null)
         {
-            Report(0, 0, "no static 'Main()' entry point found", "ARC2050");
+            Report(Location.None, "no static 'Main()' entry point found", "ARC2050");
         }
     }
 
@@ -465,6 +469,7 @@ sealed partial class RoslynLowering
             SourceFile = file
         };
         _sources[shell] = symbol;
+        _typeLocations[shell] = location;
         return shell;
     }
 
@@ -1076,7 +1081,7 @@ sealed partial class RoslynLowering
 
         if (type.LayoutInProgress)
         {
-            Report(type.DeclarationLine, 0, $"struct '{type.Name}' contains itself", DiagnosticCatalog.UnsupportedConstructId);
+            Report(_typeLocations.GetValueOrDefault(type), $"struct '{type.Name}' contains itself", DiagnosticCatalog.UnsupportedConstructId);
             return;
         }
 
@@ -1087,7 +1092,7 @@ sealed partial class RoslynLowering
             {
                 // The base shell was filled, including its layout, before this
                 // type listed it. A cycle here is a struct that contains itself.
-                Report(type.DeclarationLine, 0, $"struct '{type.Name}' contains itself", DiagnosticCatalog.UnsupportedConstructId);
+                Report(_typeLocations.GetValueOrDefault(type), $"struct '{type.Name}' contains itself", DiagnosticCatalog.UnsupportedConstructId);
             }
 
             type.InstanceFields.AddRange(type.BaseType.InstanceFields);
@@ -1098,7 +1103,7 @@ sealed partial class RoslynLowering
         {
             if (!field.IsManagedReference && field.Type.Kind == BoundKind.Struct && !field.Type.LayoutDone)
             {
-                Report(type.DeclarationLine, 0, $"struct '{type.Name}' contains itself", DiagnosticCatalog.UnsupportedConstructId);
+                Report(_typeLocations.GetValueOrDefault(type), $"struct '{type.Name}' contains itself", DiagnosticCatalog.UnsupportedConstructId);
             }
         }
 
@@ -1180,7 +1185,7 @@ sealed partial class RoslynLowering
                 }
                 else if (type.Kind == BoundKind.Class && !type.IsAbstract)
                 {
-                    Report(type.DeclarationLine, 0, $"'{type.Name}' does not implement '{iface.Name}.{method.Name}'", "ARC2001");
+                    Report(_typeLocations.GetValueOrDefault(type), $"'{type.Name}' does not implement '{iface.Name}.{method.Name}'", "ARC2001");
                 }
             }
         }
@@ -1732,7 +1737,7 @@ sealed partial class RoslynLowering
         var getResult = FindMethod(getAwaiter?.ReturnType, "GetResult", 0);
         if (getAwaiter == null || getResult == null || (getResult.ReturnType != _void && getResult.ReturnType != _int))
         {
-            Report(entry.DeclarationLine, 0, "an async entry point must return Task or Task<int>", "ARC2001");
+            Report(MethodLocation(entry), "an async entry point must return Task or Task<int>", "ARC2001");
             return null;
         }
 
@@ -1761,6 +1766,15 @@ sealed partial class RoslynLowering
         Report(symbol.Locations.FirstOrDefault(), message, DiagnosticCatalog.UnsupportedConstructId);
     }
 
+    private void Report(SyntaxNode node, string message, string id, DiagnosticSeverity severity = DiagnosticSeverity.Error) =>
+        Report(node.GetLocation(), message, id, severity);
+
+    private Location? MethodLocation(MethodSymbol method)
+    {
+        var symbol = _methods.FirstOrDefault(pair => pair.Value == method).Key.Symbol;
+        return symbol?.Locations.FirstOrDefault(l => l.IsInSource) ?? _typeLocations.GetValueOrDefault(method.Owner);
+    }
+
     private void Report(Location? location, string message, string id, DiagnosticSeverity severity = DiagnosticSeverity.Error)
     {
         var line = 0;
@@ -1772,17 +1786,13 @@ sealed partial class RoslynLowering
             line = span.StartLinePosition.Line + 1;
             column = span.StartLinePosition.Character + 1;
             file = span.Path;
+            if (location.SourceTree is { } tree && _origins.TryGetValue(tree, out var origin))
+            {
+                message += $" [from {origin}]";
+            }
         }
 
-        Report(line, column, message, id, severity, file);
-    }
-
-    private void Report(SyntaxNode node, string message, string id, DiagnosticSeverity severity = DiagnosticSeverity.Error) =>
-        Report(node.GetLocation(), message, id, severity);
-
-    private void Report(int line, int column, string message, string id, DiagnosticSeverity severity = DiagnosticSeverity.Error, string file = "")
-    {
-        if (!_seen.Add((file, line, column, id)))
+        if (!_seen.Add((location?.SourceTree, line, column, id)))
         {
             return;
         }

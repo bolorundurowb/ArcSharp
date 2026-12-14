@@ -13,18 +13,18 @@ namespace ArcSharp.Binding;
 // at the enclosing method's declaration line.
 public static class DefiniteAssignment
 {
-    public static void Analyze(BoundProgram program, Action<int, string> report)
+    public static void Analyze(BoundProgram program, Action<MethodSymbol, string> report)
     {
         foreach (var body in program.MethodBodies.Where(body => !body.SkipDefiniteAssignment))
         {
-            new Analyzer(body.Method.DeclarationLine, report).Run(body.Body);
+            new Analyzer(body.Method, report).Run(body.Body);
         }
     }
 
     private sealed class Analyzer
     {
-        private readonly int _line;
-        private readonly Action<int, string> _report;
+        private readonly MethodSymbol _method;
+        private readonly Action<MethodSymbol, string> _report;
         private readonly HashSet<int> _reported = new();   // one warning per local
 
         private sealed class BranchPaths
@@ -36,7 +36,11 @@ public static class DefiniteAssignment
 
         private readonly Stack<BranchPaths> _branchTargets = [];
 
-        public Analyzer(int line, Action<int, string> report) { _line = line; _report = report; }
+        public Analyzer(MethodSymbol method, Action<MethodSymbol, string> report)
+        {
+            _method = method;
+            _report = report;
+        }
 
         public void Run(BoundBlock body) => VisitStmt(body, new HashSet<int>());
 
@@ -377,7 +381,7 @@ public static class DefiniteAssignment
         {
             if (!assigned.Contains(local.Id) && _reported.Add(local.Id))
             {
-                _report(_line, $"local '{local.Name}' may be used before assignment");
+                _report(_method, $"local '{local.Name}' may be used before assignment");
             }
         }
 

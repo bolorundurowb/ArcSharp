@@ -28,6 +28,7 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 | `--no-bounds` | Off | Omit ordinary array bounds checks (pinned array pointer offsets still check bounds) |
 | `--emit-llvm` | Off | Write the unoptimised LLVM module to `<base>.ll` and stop |
 | `--dump-ownership` | Off | Print lifetime pass ownership classifications and moves to stderr |
+| `--nowarn <code>` | None | Suppress a warning across all inputs before `-Werror` applies. Repeat for multiple codes. |
 | `-Werror` | Off | Treat compiler warnings (such as `ARC2100` and `ARC3100`) as errors |
 | `-h`, `--help` | | Print a one-line usage summary |
 
@@ -64,7 +65,7 @@ The compiler preserves source order after expansion. Each `--origin <label>`
 applies to subsequent sources until the next `--origin`, including across a
 response-file boundary. List the application's own files before the first
 label. A label must contain a non-whitespace character and cannot begin with
-`-`. For a missing input, the usage error includes its label as `[from <label>]`.
+`-`. Diagnostics and missing-file errors for labelled inputs end with `[from <label>]`.
 
 ## Files written
 

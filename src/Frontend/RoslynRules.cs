@@ -21,8 +21,35 @@ sealed partial class RoslynLowering
             var severity = diagnostic.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Warning
                 ? ArcSharp.Diagnostics.DiagnosticSeverity.Warning
                 : ArcSharp.Diagnostics.DiagnosticSeverity.Error;
-            Report(diagnostic.Location, diagnostic.GetMessage(), diagnostic.Id, severity);
+            var message = diagnostic.GetMessage();
+            if (diagnostic.Id is "CS0101" or "CS0102" or "CS0260" && _origins.Count > 0)
+            {
+                message += OtherDeclarations(diagnostic.Location);
+            }
+
+            Report(diagnostic.Location, message, diagnostic.Id, severity);
         }
+    }
+
+    private string OtherDeclarations(Location location)
+    {
+        if (location.SourceTree is not { } tree ||
+            tree.GetRoot().FindToken(location.SourceSpan.Start).Parent is not MemberDeclarationSyntax declaration ||
+            _compilation.GetSemanticModel(tree).GetDeclaredSymbol(declaration) is not INamedTypeSymbol type)
+        {
+            return "";
+        }
+
+        var others = type.ContainingSymbol is INamespaceOrTypeSymbol scope
+            ? scope.GetTypeMembers(type.Name, type.Arity).SelectMany(t => t.Locations)
+            : [];
+        var owners = others.Where(l => l.IsInSource && !l.Equals(location))
+            .Select(l => l.SourceTree).OfType<SyntaxTree>()
+            .Select(other => _origins.TryGetValue(other, out var label)
+                ? $"{other.FilePath} ({label})"
+                : other.FilePath)
+            .Distinct().ToArray();
+        return owners.Length == 0 ? "" : $". Also declared in {string.Join(", ", owners)}";
     }
 
     public void ReportUnsupportedSyntax()
