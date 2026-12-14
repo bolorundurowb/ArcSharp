@@ -508,8 +508,151 @@ try {
     $unmarked = Invoke-SourceBuild
     Write-SdkResult "sdk/library-opt-in" ($unmarked.ExitCode -ne 0 -and ($unmarked.Out + $unmarked.Err) -match 'Numbers.csproj.*ArcSharpLibrary') "unmarked dependency rejected" ($unmarked.Out + $unmarked.Err)
     [IO.File]::WriteAllText($numbers, $numbersXml.Replace('</Project>', '<ItemGroup><ProjectReference Include="../TextTools/TextTools.csproj" /></ItemGroup></Project>'))
-    $circular = Invoke-SourceBuild
+    $circular = Invoke-Captured (@("build", $sourceApp, "--no-restore") + $sdkProps) -Environment $sdkEnv
     Write-SdkResult "sdk/library-cycle" ($circular.ExitCode -ne 0 -and ($circular.Out + $circular.Err) -match "Circular ArcSharp project reference") "circular dependency rejected" ($circular.Out + $circular.Err)
+
+    # Source packages: pack Numbers, TextTools (with PrivateAssets="analyzers;build") and ArcSharp.Analyzers.
+    $pkgRoot = Join-Path $build "source packages"
+    New-Item -ItemType Directory -Force -Path $pkgRoot | Out-Null
+    Set-Content -LiteralPath (Join-Path $pkgRoot "nuget.config") -Value $sdkNuGetConfig -Encoding utf8
+    $analyserPack = Invoke-Captured @("pack", (Join-Path $root "analyzers/ArcSharp.Analyzers/ArcSharp.Analyzers.csproj"), "-c", "Release", "-o", $SdkFeed, "-v", "q") -Environment $sdkEnv
+
+    $pkgNumbersDir = Join-Path $pkgRoot "Numbers"
+    New-Item -ItemType Directory -Force -Path $pkgNumbersDir | Out-Null
+    Copy-Item -LiteralPath (Join-Path $root "samples/libs/Numbers/Scale.cs") -Destination $pkgNumbersDir
+    Set-Content -LiteralPath (Join-Path $pkgNumbersDir "Numbers.csproj") -Encoding utf8 -Value @'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ArcSharpLibrary>true</ArcSharpLibrary>
+    <PackageId>Sample.Numbers</PackageId>
+    <Version>1.0.0</Version>
+    <PackageTags>arcsharp-source</PackageTags>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="Scale.cs" Pack="true" PackagePath="contentFiles/cs/any/Scale.cs" BuildAction="Compile" />
+  </ItemGroup>
+</Project>
+'@
+    $numPack = Invoke-Captured @("pack", (Join-Path $pkgNumbersDir "Numbers.csproj"), "-c", "Release", "-o", $SdkFeed, "-v", "q") -Environment $sdkEnv
+
+    $pkgTextDir = Join-Path $pkgRoot "TextTools"
+    New-Item -ItemType Directory -Force -Path $pkgTextDir | Out-Null
+    Copy-Item -LiteralPath (Join-Path $root "samples/libs/TextTools/Labels.cs") -Destination $pkgTextDir
+    Set-Content -LiteralPath (Join-Path $pkgTextDir "TextTools.csproj") -Encoding utf8 -Value @'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ArcSharpLibrary>true</ArcSharpLibrary>
+    <PackageId>Sample.TextTools</PackageId>
+    <Version>1.0.0</Version>
+    <PackageTags>arcsharp-source</PackageTags>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Sample.Numbers" Version="1.0.0" PrivateAssets="analyzers;build" />
+    <Content Include="Labels.cs" Pack="true" PackagePath="contentFiles/cs/any/Labels.cs" BuildAction="Compile" />
+  </ItemGroup>
+</Project>
+'@
+    $txtPack = Invoke-Captured @("pack", (Join-Path $pkgTextDir "TextTools.csproj"), "-c", "Release", "-o", $SdkFeed, "-v", "q") -Environment $sdkEnv
+    $packsOk = $analyserPack.ExitCode -eq 0 -and $numPack.ExitCode -eq 0 -and $txtPack.ExitCode -eq 0
+    Write-SdkResult "sdk/package-pack" $packsOk "Numbers, TextTools and analyser packed" ($analyserPack.Err + $numPack.Err + $txtPack.Err)
+
+    $pkgAppDir = Join-Path $pkgRoot "app"
+    New-Item -ItemType Directory -Force -Path $pkgAppDir | Out-Null
+    Copy-Item -LiteralPath (Join-Path $root "samples/sdk/source_app/Program.cs") -Destination $pkgAppDir
+    $pkgApp = Join-Path $pkgAppDir "pkg_app.csproj"
+    Set-Content -LiteralPath $pkgApp -Encoding utf8 -Value @'
+<Project Sdk="ArcSharp.Sdk/0.3.1">
+  <PropertyGroup>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Sample.TextTools" Version="1.0.0" />
+    <PackageReference Include="ArcSharp.Analyzers" Version="0.3.1" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
+'@
+    $pkgRun = Invoke-Captured (@("run", "--project", $pkgApp) + $sdkProps) -Environment $sdkEnv
+    $pkgArc = ($pkgRun.Err -split "`r?`n" | Where-Object { $_ -match '\[arc\] alloc=' }) -join ""
+    $pkgRunOk = $pkgRun.ExitCode -eq 0 -and $pkgRun.Out.Contains("twice=42") -and $pkgArc -ceq "[arc] alloc=3 dead=3 freed=3 live=0"
+    Write-SdkResult "sdk/package-app" $pkgRunOk "exit=$($pkgRun.ExitCode) $pkgArc" ($pkgRun.Out + $pkgRun.Err)
+
+    $pkgRsp = @(Get-Content -LiteralPath (Join-Path $pkgAppDir "obj/Debug/pkg_app.rsp") -ErrorAction SilentlyContinue)
+    $pkgOrderOk = $pkgRsp.Count -eq 7 -and
+        $pkgRsp[0] -ceq (Join-Path $pkgAppDir "Program.cs") -and
+        $pkgRsp[1] -ceq "--origin" -and $pkgRsp[2] -ceq "Sample.Numbers/1.0.0" -and $pkgRsp[3].EndsWith("Scale.cs") -and
+        $pkgRsp[4] -ceq "--origin" -and $pkgRsp[5] -ceq "Sample.TextTools/1.0.0" -and $pkgRsp[6].EndsWith("Labels.cs")
+    Write-SdkResult "sdk/package-order" $pkgOrderOk "application, transitive package, direct package, analyser excluded" ($pkgRsp -join "`n")
+
+    $lockFile = Join-Path $pkgAppDir "packages.lock.json"
+    $lockedRestore = Invoke-Captured @("restore", $pkgApp, "--locked-mode", "--force-evaluate") -Environment $sdkEnv
+    Write-SdkResult "sdk/package-locked-restore" ((Test-Path -LiteralPath $lockFile) -and $lockedRestore.ExitCode -eq 0) "packages.lock.json verified in locked mode" ($lockedRestore.Out + $lockedRestore.Err)
+
+    # Untagged C# compile content package must be rejected.
+    $untaggedDir = Join-Path $pkgRoot "Untagged"
+    New-Item -ItemType Directory -Force -Path $untaggedDir | Out-Null
+    Set-Content -LiteralPath (Join-Path $untaggedDir "Helper.cs") -Encoding utf8 -Value "namespace Sample.Untagged; public static class Helper {}"
+    Set-Content -LiteralPath (Join-Path $untaggedDir "Untagged.csproj") -Encoding utf8 -Value @'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <PackageId>Sample.Untagged</PackageId>
+    <Version>1.0.0</Version>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="Helper.cs" Pack="true" PackagePath="contentFiles/cs/any/Helper.cs" BuildAction="Compile" />
+  </ItemGroup>
+</Project>
+'@
+    $null = Invoke-Captured @("pack", (Join-Path $untaggedDir "Untagged.csproj"), "-c", "Release", "-o", $SdkFeed, "-v", "q") -Environment $sdkEnv
+    $untaggedAppDir = Join-Path $pkgRoot "untagged_app"
+    New-Item -ItemType Directory -Force -Path $untaggedAppDir | Out-Null
+    Set-Content -LiteralPath (Join-Path $untaggedAppDir "Program.cs") -Encoding utf8 -Value "class Program { static void Main() {} }"
+    $untaggedApp = Join-Path $untaggedAppDir "untagged_app.csproj"
+    Set-Content -LiteralPath $untaggedApp -Encoding utf8 -Value @'
+<Project Sdk="ArcSharp.Sdk/0.3.1">
+  <ItemGroup>
+    <PackageReference Include="Sample.Untagged" Version="1.0.0" />
+  </ItemGroup>
+</Project>
+'@
+    $untaggedBuild = Invoke-Captured (@("build", $untaggedApp) + $sdkProps) -Environment $sdkEnv
+    Write-SdkResult "sdk/package-untagged" ($untaggedBuild.ExitCode -ne 0 -and ($untaggedBuild.Out + $untaggedBuild.Err) -match "arcsharp-source") "untagged source package rejected" ($untaggedBuild.Out + $untaggedBuild.Err)
+
+    # Assembly-only program library package must be rejected.
+    $binaryDir = Join-Path $pkgRoot "BinaryLib"
+    New-Item -ItemType Directory -Force -Path $binaryDir | Out-Null
+    Set-Content -LiteralPath (Join-Path $binaryDir "Lib.cs") -Encoding utf8 -Value "namespace Sample.Binary; public static class Lib { public static int Value() => 1; }"
+    Set-Content -LiteralPath (Join-Path $binaryDir "BinaryLib.csproj") -Encoding utf8 -Value @'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <PackageId>Sample.BinaryLib</PackageId>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+</Project>
+'@
+    $null = Invoke-Captured @("pack", (Join-Path $binaryDir "BinaryLib.csproj"), "-c", "Release", "-o", $SdkFeed, "-v", "q") -Environment $sdkEnv
+    $binaryAppDir = Join-Path $pkgRoot "binary_app"
+    New-Item -ItemType Directory -Force -Path $binaryAppDir | Out-Null
+    Set-Content -LiteralPath (Join-Path $binaryAppDir "Program.cs") -Encoding utf8 -Value "class Program { static void Main() {} }"
+    $binaryApp = Join-Path $binaryAppDir "binary_app.csproj"
+    Set-Content -LiteralPath $binaryApp -Encoding utf8 -Value @'
+<Project Sdk="ArcSharp.Sdk/0.3.1">
+  <ItemGroup>
+    <PackageReference Include="Sample.BinaryLib" Version="1.0.0" />
+  </ItemGroup>
+</Project>
+'@
+    $binaryBuild = Invoke-Captured (@("build", $binaryApp) + $sdkProps) -Environment $sdkEnv
+    Write-SdkResult "sdk/package-assembly-only" ($binaryBuild.ExitCode -ne 0 -and ($binaryBuild.Out + $binaryBuild.Err) -match "compiled assembly assets") "assembly-only package rejected" ($binaryBuild.Out + $binaryBuild.Err)
 
     Invoke-Sample generics "alloc=72 dead=72 freed=72 live=0" "generics PASS" @("generics", "generics_lib")
     Invoke-Sample generic_structs "alloc=28 dead=28 freed=28 live=0" "layout=20,30,99,40" @("generic_structs")
