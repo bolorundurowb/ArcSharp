@@ -111,6 +111,7 @@ ArcSharp is a proof of concept. M13 tooling is complete, including
 [M14, shared source libraries](docs/roadmap.md#m14--shared-source-libraries),
 is in progress. The compiler accepts
 [response files and input origins](docs/cli-reference.md#response-files-and-origin-labels) and can [check a library without an entry point](docs/features/library-check.md).
+[Library diagnostics](docs/features/library-diagnostics.md) identify the source project or package and support selective warning suppression.
 Native CI checks sample output, ARC accounting, diagnostics and
 runtime failures across all four target platforms. [Roadmap](docs/roadmap.md) · [Verification results](docs/verification.md)
 

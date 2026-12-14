@@ -15,6 +15,16 @@ the enclosing method.
 Errors fail compilation with exit code 1. Warnings fail compilation with
 `-Werror`. Retired IDs stay reserved.
 
+Diagnostics from a file labelled with `--origin` end with `[from <label>]`.
+Duplicate-type errors identify both declarations. A cycle warning points to
+the declaration of the first type listed in the warning.
+
+Use `--nowarn ARC3100` to suppress that warning across the entire compilation,
+including application code. Repeat `--nowarn` for each uppercase code, such as
+`CS0169`. The driver filters warnings before counting them or applying
+`-Werror`. Errors and informational diagnostics remain visible. Suppression
+does nothing to reclaim a real cycle.
+
 | Range | What it covers |
 |---|---|
 | `CS` | Roslyn diagnostics for C# syntax, types and binding against the ArcSharp reference assembly |
@@ -197,7 +207,7 @@ The analysis looks at declared field types, not at an object graph. It includes
 arrays of a class, static fields, and class references reached through a struct
 field. It also warns on a binary tree or a singly linked list, which does not
 leak unless an instance is later wired into a loop: that is the documented
-false positive. Suppress it with `#pragma warning disable ARC3100` or
+false positive. In the analyser, suppress it with `#pragma warning disable ARC3100` or
 `[SuppressMessage]` when the cycle is intentional or impossible.
 
 `cycle_strong` and `cycle_struct` warn; `cycle_weak` and `cycle_weakref` do not.

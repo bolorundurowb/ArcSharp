@@ -703,7 +703,7 @@ any .NET code: a project reference inside one repository, and a
 `PackageReference` across repositories. Both routes hand the compiler one list
 of `.cs` files. Nothing new is added to the native runtime.
 
-**Status.** Next milestone. The SDK and the analyser package are the delivery
+**Status.** Steps 1 to 4 are complete. Boundary rules are next. The SDK and the analyser package are the delivery
 vehicle for steps 6 to 9. Steps 1 to 5 are compiler work and do not need the
 SDK. Until M14 lands, share a library by passing its files on the command line,
 as the `multifile` sample does, or by vendoring a pinned copy.
@@ -717,7 +717,7 @@ the same type. A Git-based fetcher would need its own manifest, resolver, and
 source-set convention, and would be a second workflow for the same job. It is
 not planned.
 
-**What the compiler does today.** These facts were checked against the
+**Before implementation.** These facts were checked against the
 compiler on 27 November 2026 with small probe programs. They set the work in
 this milestone.
 
@@ -763,12 +763,10 @@ records these decisions before implementation.
    and 7 will generate the SDK's library input order with dependencies before
    dependants and ordinal path order within each source group.
 3. **Implemented.** [Library check mode](features/library-check.md) runs the frontend and lifetime analysis without an entry point or output files. The harness checks diagnostic coverage in open and closed generic code.
-4. **Diagnostics from library code.** Every diagnostic from a labelled input
-   ends with `[from <label>]`. `ARC3100` gains a file and line, taken from the
-   first type in the cycle. Duplicate-type errors name both owners. Add
-   `--nowarn <code>` so that an application can silence a warning it cannot fix
-   in a package's source, since a `#pragma` in that source is not the
-   application's to edit. Update [`docs/diagnostics.md`](diagnostics.md).
+4. **Implemented.** [Library diagnostics](features/library-diagnostics.md)
+   identify labelled inputs and both owners of duplicate types. `ARC3100`
+   points to the first type in the cycle. `--nowarn <code>` suppresses a
+   warning across the compilation before `-Werror` applies.
 5. **Boundary rules.** Document the rules a package author must follow: a
    package keeps its types in its own namespace, ships no `Main`, ships no
    `global using` that would leak into the application, and does not rely on

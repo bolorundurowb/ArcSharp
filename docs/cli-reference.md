@@ -27,10 +27,11 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 | `--no-bounds` | Off | Leave out array bounds checks. An out-of-range index then reads or writes arbitrary memory. |
 | `--verify` | Off | Build the runtime with its accounting, checks and leak report (`-DARC_VERIFY`). The `[arc]` line, the `ARC_CHECK`, `ARC_LEAKS` and `ARC_STATS` options, and the leak report exist only in such a build. The verification harness uses it. See [Verify build mode](features/verify-build-mode.md). |
 | `-O0`, `-O1`, `-O2`, `-O3` | `-O0` | The LLVM optimisation level for the object file. `-O1` and above run the LLVM optimisation pipeline in-process before the object is written. The `.ll` file contains the original IR. See [LLVM optimisation pipeline](features/optimisation-pipeline.md). |
+| `--nowarn <code>` | None | Suppress a warning across all inputs before `-Werror` applies. Repeat for multiple codes. |
 | `-Werror` | Off | Treat warnings as errors. |
 | `-h`, `--help` | | Print a one-line usage summary. |
 
-The options `-o`, `--target`, `--runtime`, `--clang` and `--origin` require values. A
+The options `-o`, `--target`, `--runtime`, `--clang`, `--nowarn` and `--origin` require values. A
 missing value produces `error: option <name> requires a value` and exit code
 `2`. An unknown target also exits with code `2`. An unknown optimisation
 level, such as `-O4`, is reported as `error: unknown optimisation level '4',
@@ -71,7 +72,7 @@ The compiler preserves source order after expansion. Each `--origin <label>`
 applies to subsequent sources until the next `--origin`, including across a
 response-file boundary. List the application's own files before the first
 label. A label must contain a non-whitespace character and cannot begin with
-`-`. For a missing input, the usage error includes its label as `[from <label>]`.
+`-`. Diagnostics and missing-file errors for labelled inputs end with `[from <label>]`.
 
 ## What the compiler writes
 
