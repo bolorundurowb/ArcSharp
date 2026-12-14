@@ -121,6 +121,11 @@ after release
 
 ## Why cycles leak
 
+Every application that creates a strong cycle through library code leaks
+the objects in that cycle. A library boundary does nothing to change
+ownership. Break the back-reference in the library with `WeakReference<T>`.
+Suppressing `ARC3100` leaves the leak in place.
+
 Pure reference counting cannot reclaim a group of objects that keep each other alive through strong references. None of their counts ever reaches zero, and their finalisers never run.
 
 ```csharp Strong cycle (leaks)

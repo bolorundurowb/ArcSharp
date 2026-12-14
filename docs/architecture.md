@@ -62,7 +62,10 @@ Stock CIL is not the representation that pass reads.
 ## 2. Compiler pipeline
 
 The frontend associates [origin labels](features/library-diagnostics.md) with
-Roslyn syntax trees. Cycle and definite-assignment analysis return the
+Roslyn syntax trees. Before lowering, the [library boundary check](features/library-boundaries.md)
+examines the containing namespace of each type declaration in labelled
+trees. A root namespace of `System` produces `ARC2018` and stops lowering.
+Cycle and definite-assignment analysis return the
 relevant type or method so the frontend can locate the declaration. The
 driver filters suppressed warnings before applying `-Werror`.
 
@@ -571,6 +574,7 @@ The [compatibility target](roadmap.md#compatibility-target) is the bound. These 
 | `ARC3200` info for `GC.Collect` and `GC.WaitForPendingFinalizers` | Implemented (compiler and analyser) |
 | Exceptions (`try`/`catch`/`finally`/`throw`, runtime checks that raise, `using` while unwinding, a throwing finaliser) | Implemented. Exception filters and throw expressions are `ARC3001`. See [Exceptions](features/exceptions.md) |
 | Native backend | LLVMSharp object emission and optimisation, with Clang linking on all four [native targets](features/native-targets.md) |
+| Shared source libraries | The CLI supports response files, library checks, labelled diagnostics and [namespace boundaries](features/library-boundaries.md). SDK references are planned. |
 | Roslyn frontend | Landed. Roslyn parses and binds, and the lowering builds the bound tree. |
 | Lifetime pass | Classification, stable borrows, restricted last-use moves and confined allocation lifetimes implemented. See the [Roadmap](roadmap.md). |
 

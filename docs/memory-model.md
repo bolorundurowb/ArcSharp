@@ -269,6 +269,11 @@ field's previous reference.
 
 ## Why cycles leak
 
+Every application that creates a strong cycle through library code leaks
+the objects in that cycle. A library boundary does nothing to change
+ownership. Break the back-reference in the library with `WeakReference<T>`.
+Suppressing `ARC3100` leaves the leak in place.
+
 This is an architectural decision. A cycle that the compiler can see in the
 type declarations produces warning `ARC3100`. The program is still accepted.
 If you ignore the warning, or a library you use ignores it, the cycle leaks.

@@ -95,6 +95,7 @@ for supported constructs and known issues.
 - [Native platform targets](features/native-targets.md)
 - [Checking source libraries](features/library-check.md)
 - [Library diagnostics](features/library-diagnostics.md)
+- [Source library boundaries](features/library-boundaries.md)
 - [Response files and input origins](features/response-files.md)
 - [ArcSharp SDK](features/arcsharp-sdk.md)
 - [Incremental SDK builds](features/incremental-builds.md)

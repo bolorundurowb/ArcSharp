@@ -703,7 +703,7 @@ any .NET code: a project reference inside one repository, and a
 `PackageReference` across repositories. Both routes hand the compiler one list
 of `.cs` files. Nothing new is added to the native runtime.
 
-**Status.** Steps 1 to 4 are complete. Boundary rules are next. The SDK and the analyser package are the delivery
+**Status.** Steps 1 to 5 are complete. Local source references are next. The SDK and the analyser package are the delivery
 vehicle for steps 6 to 9. Steps 1 to 5 are compiler work and do not need the
 SDK. Until M14 lands, share a library by passing its files on the command line,
 as the `multifile` sample does, or by vendoring a pinned copy.
@@ -767,14 +767,11 @@ records these decisions before implementation.
    identify labelled inputs and both owners of duplicate types. `ARC3100`
    points to the first type in the cycle. `--nowarn <code>` suppresses a
    warning across the compilation before `-Werror` applies.
-5. **Boundary rules.** Document the rules a package author must follow: a
-   package keeps its types in its own namespace, ships no `Main`, ships no
-   `global using` that would leak into the application, and does not rely on
-   `internal` being private. Enforce the reserved namespace rule with a new
-   `ARC2xxx` error, allocated when it is written. Add the section to
-   [`docs/language-reference.md`](language-reference.md) and the cycle rule to
-   [`docs/memory-model.md`](memory-model.md): a cycle inside a library leaks in
-   every application that uses it, and `WeakReference<T>` is the fix.
+5. **Implemented.** [Source library boundaries](features/library-boundaries.md)
+   reserve `System` and its child namespaces in labelled files (`ARC2018`).
+   The [language reference](language-reference.md#source-library-boundaries)
+   covers authoring rules and shared `internal` access. The
+   [memory model](memory-model.md#why-cycles-leak) covers library cycles.
 6. **Local source references.** A library project sets
    `ArcSharpLibrary` to `true`. An application's `ProjectReference` to it adds
    the library's `Compile` items to the application's list, with the project

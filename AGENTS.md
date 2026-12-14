@@ -325,7 +325,7 @@ warnings fail it only with `-Werror`.
 | Range | Stage | Codes in use |
 |---|---|---|
 | `CS` | Roslyn | C# syntax, binding and type checking |
-| `ARC2xxx` | ArcSharp compiler | `ARC2001` binding or lowering failure, `ARC2002` unresolved lowered member or parameter, `ARC2011` invalid `using` resource, `ARC2012` abstract class instantiation, `ARC2013` generic specialisation, `ARC2015` managed-reference lifetime, `ARC2016` finaliser stores `this`, `ARC2017` dynamic access no program class can satisfy, `ARC2050` no entry point, `ARC2100` definite assignment (warning) |
+| `ARC2xxx` | ArcSharp compiler | `ARC2001` binding or lowering failure, `ARC2002` unresolved lowered member or parameter, `ARC2011` invalid `using` resource, `ARC2012` abstract class instantiation, `ARC2013` generic specialisation, `ARC2015` managed-reference lifetime, `ARC2016` finaliser stores `this`, `ARC2017` dynamic access no program class can satisfy, `ARC2018` library type in a reserved namespace, `ARC2050` no entry point, `ARC2100` definite assignment (warning) |
 | `ARC3xxx` | Shared catalogue | `ARC3001` unsupported construct (error), `ARC3100` possible strong cycle (warning), `ARC3200` a `GC` call that does nothing (info). `ARC3300` is reserved in the catalogue for a planned rule; do not allocate `ARC3xxx` for other errors. |
 
 Never renumber or reuse an existing code. The former lexer and parser ranges
