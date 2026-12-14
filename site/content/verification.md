@@ -9,6 +9,8 @@ ArcSharp's single test gate is `tools/verify.ps1`, which builds the compiler, co
 
 Library checks cover [diagnostic origins](./diagnostics), duplicate types, cross-library cycles and warning suppression under `-Werror`. The harness checks `ARC2018` on labelled declarations and runs a multi-file program that calls an `internal` library method.
 
+The [local source reference](/projects-and-tooling#local-source-references) checks build a library with the .NET SDK, run the native application, compare LLVM IR and exercise incremental builds across a shared dependency.
+
 ## Verification harness and CI matrix
 
 GitHub Actions runs `tools/verify.ps1` on every pull request targeting `master` across all four native targets:

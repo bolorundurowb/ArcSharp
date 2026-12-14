@@ -194,6 +194,8 @@ pwsh -NoProfile -File tools/verify.ps1
 
 ## Add a source library
 
+For an SDK application, use a [local project reference](/projects-and-tooling#local-source-references). Set `ArcSharpLibrary` to `true` in each .NET library. The following example uses the compiler directly.
+
 From the repository root after a Release build, list application files
 first and put `--origin` before the library files.
 

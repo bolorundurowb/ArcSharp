@@ -69,7 +69,7 @@ If none of the `.cs` inputs, compiler path, runtime path, or build options have 
 ### Current SDK limits
 
 - `OutputType` must be `Exe` (the SDK builds native executables, not compiled libraries).
-- The SDK passes every `.cs` file on the compiler command line. Very large projects on Windows can hit the 32,000-character command-line limit until response files arrive in [M14](/roadmap#milestone-status).
+- The SDK reads evaluated `Compile` items from referenced libraries. It does not run source generation targets.
 
 ### Testing a locally packed SDK
 
@@ -125,7 +125,7 @@ and updates diagnostics in affected open files when you edit a dependency.
 
 ArcSharp does not load compiled `.dll` assemblies—all code in a program is compiled together so the compiler has full ownership and lifetime visibility.
 
-- **With `ArcSharp.Sdk`:** Place multiple `.cs` files anywhere under the project folder. All of them are merged into one compilation.
+- **With `ArcSharp.Sdk`:** Place application files under the project folder and use [local source references](#local-source-references) for libraries.
 - **With the CLI:** Pass multiple source files on the command line:
 
 ```powershell Multi-file CLI compilation
@@ -136,9 +136,51 @@ dotnet bin/Release/net11.0/arcsharp.dll samples/mf_main.cs samples/mf_lib.cs `
 
 Namespaces are part of a type's identity, and `using` directives work across files.
 
-::: info Planned
-Sharing reusable source libraries via `ProjectReference` and source-only NuGet `PackageReference`s (with `@response` files and `--check` mode) is planned for [M14](/roadmap#milestone-status). Until then, share code by passing source files together or vendoring them in your project.
-:::
+## Local source references
+
+Keep the library on `Microsoft.NET.Sdk` so you can also build it with
+`dotnet build` and test it on .NET. Set `ArcSharpLibrary` in every
+library project that supplies source.
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <ArcSharpLibrary>true</ArcSharpLibrary>
+    </PropertyGroup>
+</Project>
+```
+
+In the `ArcSharp.Sdk` application, add a reference relative to the
+application project. For example, the sample application references
+`TextTools`, which in turn references `Numbers`.
+
+```xml
+<ItemGroup>
+    <ProjectReference Include="../../libs/TextTools/TextTools.csproj" />
+</ItemGroup>
+```
+
+Run `dotnet run` in the application directory. The SDK gathers the
+evaluated `Compile` items from each project. It passes application files
+first, followed by dependencies before their dependants, with paths in
+ordinal order within each group. A shared dependency appears once.
+Each library's project file name without the extension becomes its
+`--origin` label. The compiler sees one program and can analyse ownership
+across the whole graph. All inputs share access to `internal` members.
+
+Use separate project folders. The SDK excludes referenced project
+subdirectories from the application's default source list. Only files
+selected by the library's `Compile` items enter through that reference.
+Build targets that generate sources are not run. Circular project
+references and projects without `ArcSharpLibrary` set to `true` fail the
+build. Source packages via `PackageReference` are planned for M14 step 7.
+
+The SDK writes `obj/<Configuration>/<AssemblyName>.rsp` when the input list
+changes. Inspect this file to check origin labels and source order.
+Incremental builds track transitive files, project files and this list.
+See [source library boundaries](/language-reference#source-library-boundaries)
+for namespace and visibility rules.
 
 ---
 

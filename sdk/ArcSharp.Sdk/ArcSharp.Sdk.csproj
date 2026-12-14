@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.Build.NoTargets/3.7.0">
+<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
         <PackageId>ArcSharp.Sdk</PackageId>
@@ -6,7 +6,10 @@
         <Version>0.3.1</Version>
         <Authors>bolorundurowb</Authors>
         <Description>MSBuild SDK that builds ArcSharp programs into native executables with dotnet build and dotnet run.</Description>
-        <!-- The package ships MSBuild files only. The framework is needed to pack, not to build. -->
+        <LangVersion>12</LangVersion>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <EnableDefaultNoneItems>false</EnableDefaultNoneItems>
         <TargetFramework>net11.0</TargetFramework>
         <NoWarn>$(NoWarn);NU5128</NoWarn>
         <PackageType>MSBuildSdk</PackageType>
@@ -19,6 +22,11 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <!-- Use the host's MSBuild assemblies when the task runs. -->
+        <Reference Include="Microsoft.Build" HintPath="$(MSBuildBinPath)/Microsoft.Build.dll" Private="false"/>
+        <Reference Include="Microsoft.Build.Framework" HintPath="$(MSBuildBinPath)/Microsoft.Build.Framework.dll" Private="false"/>
+        <Reference Include="Microsoft.Build.Utilities.Core" HintPath="$(MSBuildBinPath)/Microsoft.Build.Utilities.Core.dll" Private="false"/>
+        <None Include="bin/$(Configuration)/$(TargetFramework)/$(AssemblyName).dll" Pack="true" PackagePath="tools/"/>
         <None Include="README.md" Pack="true" PackagePath="/"/>
         <None Include="Sdk/**" Pack="true" PackagePath="Sdk/"/>
         <None Include="../../runtime/*" Pack="true" PackagePath="runtime/"/>

@@ -1,0 +1,5 @@
+<Project Sdk="ArcSharp.Sdk/0.3.1">
+    <ItemGroup>
+        <ProjectReference Include="../../libs/TextTools/TextTools.csproj" />
+    </ItemGroup>
+</Project>

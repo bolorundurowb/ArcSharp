@@ -22,4 +22,12 @@ dotnet build -c Release
 
 The executable is copied to `bin/<Configuration>/`. Debug builds print ARC accounting to standard error by default.
 
+## Reference local source
+
+Set `<ArcSharpLibrary>true</ArcSharpLibrary>` in a property group in each
+`Microsoft.NET.Sdk` library. Add a `ProjectReference` to the application.
+The SDK follows transitive references, labels each project's evaluated
+`Compile` items and compiles the sources together. Library build targets
+do not run. Use a namespace you control and keep `Main` in the application.
+
 See [Projects and tooling](https://bolorundurowb.github.io/ArcSharp/projects-and-tooling/) for MSBuild properties and incremental builds.

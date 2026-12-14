@@ -41,6 +41,7 @@ try {
     $build = Join-Path ([IO.Path]::GetTempPath()) "arc-verify"
     if (Test-Path $build) { Remove-Item -Recurse -Force $build }
     New-Item -ItemType Directory -Force -Path (Join-Path $build "out") | Out-Null
+    if ($IsMacOS) { $build = (& /bin/sh -c 'cd "$1" && pwd -P' -- $build).Trim() }
 
     $buildArgs = @("build", "-c", "Release")
     if ($CompilerVersion) { $buildArgs += "-p:Version=$CompilerVersion" }
@@ -433,6 +434,82 @@ try {
     $diagProject = New-SdkProject "sdk-diagnostic" (Join-Path $root "samples/negative/break.cs")
     $diag = Invoke-Captured (@("build", $diagProject) + $sdkProps) -Environment $sdkEnv
     Write-SdkResult "sdk/diagnostic" (($diag.ExitCode -ne 0) -and (($diag.Out + $diag.Err) -match "CS0139")) "exit=$($diag.ExitCode), compiler error reported" ($diag.Out + $diag.Err)
+
+    # Keep the graph outside the repository and exercise the packed SDK, including paths with spaces.
+    $graph = Join-Path $build "source projects"
+    foreach ($folder in @("libs/Numbers", "libs/TextTools", "sdk/source_app")) {
+        $destination = Join-Path $graph $folder
+        New-Item -ItemType Directory -Force -Path $destination | Out-Null
+        Get-ChildItem -LiteralPath (Join-Path $root "samples/$folder") -File |
+            Where-Object { $_.Extension -in ".cs", ".csproj" } |
+            Copy-Item -Destination $destination
+    }
+    Set-Content -LiteralPath (Join-Path $graph "nuget.config") -Value $sdkNuGetConfig -Encoding utf8
+    $numbers = Join-Path $graph "libs/Numbers/Numbers.csproj"
+    $scale = Join-Path $graph "libs/Numbers/Scale.cs"
+    $textTools = Join-Path $graph "libs/TextTools/TextTools.csproj"
+    $sourceApp = Join-Path $graph "sdk/source_app/source_app.csproj"
+    $response = Join-Path $graph "sdk/source_app/obj/Debug/source_app.rsp"
+    $managed = Invoke-Captured @("build", $textTools) -Environment $sdkEnv
+    Write-SdkResult "sdk/library-dotnet" ($managed.ExitCode -eq 0) "exit=$($managed.ExitCode)" ($managed.Out + $managed.Err)
+
+    $native = Invoke-Captured (@("run", "--project", $sourceApp) + $sdkProps) -Environment $sdkEnv
+    $nativeArc = ($native.Err -split "`r?`n" | Where-Object { $_ -match '\[arc\] alloc=' }) -join ""
+    $nativeOk = $native.ExitCode -eq 0 -and $native.Out.Contains("twice=42") -and
+        $nativeArc -ceq "[arc] alloc=3 dead=3 freed=3 live=0"
+    Write-SdkResult "sdk/source-app" $nativeOk "exit=$($native.ExitCode) $nativeArc" ($native.Out + $native.Err)
+
+    function Invoke-SourceBuild {
+        return Invoke-Captured (@("build", $sourceApp) + $sdkProps) -Environment $sdkEnv
+    }
+
+    $expectedInputs = @((Join-Path $graph "sdk/source_app/Program.cs"), "--origin", "Numbers", $scale,
+        "--origin", "TextTools", (Join-Path $graph "libs/TextTools/Labels.cs"))
+    $initialInputs = @(Get-Content -LiteralPath $response -ErrorAction SilentlyContinue)
+    $unchanged = Invoke-SourceBuild
+    $stable = $unchanged.ExitCode -eq 0 -and ($unchanged.Out + $unchanged.Err) -notmatch '\[arcsharp\] wrote ' -and
+        ($initialInputs -join "|") -ceq ($expectedInputs -join "|")
+    Write-SdkResult "sdk/source-order" $stable "application, dependency, library, unchanged build" (($initialInputs -join " ") + $unchanged.Out + $unchanged.Err)
+
+    $firstIr = Join-Path $build "out/source_first"
+    $secondIr = Join-Path $build "out/source_second"
+    $firstEmit = Invoke-Captured @($dll, "@$response", "--target", $Target, "--emit-llvm", "-o", $firstIr)
+    $appXml = [IO.File]::ReadAllText($sourceApp)
+    [IO.File]::WriteAllText($sourceApp, $appXml.Replace('</ItemGroup>', '<ProjectReference Include="../../libs/Numbers/Numbers.csproj" /></ItemGroup>'))
+    $shared = Invoke-SourceBuild
+    $sharedInputs = @(Get-Content -LiteralPath $response -ErrorAction SilentlyContinue)
+    Write-SdkResult "sdk/shared-dependency" ($shared.ExitCode -eq 0 -and ($sharedInputs -join "|") -ceq ($expectedInputs -join "|")) "one copy of Numbers" ($shared.Out + $shared.Err)
+    $secondEmit = Invoke-Captured @($dll, "@$response", "--target", $Target, "--emit-llvm", "-o", $secondIr)
+    $sameIr = $firstEmit.ExitCode -eq 0 -and $secondEmit.ExitCode -eq 0 -and
+        (Get-FileHash -LiteralPath "$firstIr.ll").Hash -eq (Get-FileHash -LiteralPath "$secondIr.ll").Hash
+    Write-SdkResult "sdk/source-ir" $sameIr "identical LLVM IR with shared dependency" ($firstEmit.Err + $secondEmit.Err)
+    Invoke-Sample source_shuffled "alloc=3 dead=3 freed=3 live=0" "twice=42" @("libs/TextTools/Labels", "sdk/source_app/Program", "libs/Numbers/Scale")
+    [IO.File]::WriteAllText($sourceApp, $appXml)
+
+    $numbersXml = [IO.File]::ReadAllText($numbers)
+    [IO.File]::WriteAllText($numbers, $numbersXml.Replace('</Project>', '<ItemGroup><Compile Remove="Excluded.cs" /></ItemGroup></Project>'))
+    [IO.File]::WriteAllText((Join-Path $graph "libs/Numbers/Excluded.cs"), 'this is not C#')
+    $added = Join-Path $graph "libs/Numbers/Added.cs"
+    [IO.File]::WriteAllText($added, 'namespace Sample.Numbers; class Added {}')
+    $included = Invoke-SourceBuild
+    $ordered = @(Get-Content -LiteralPath $response -ErrorAction SilentlyContinue)
+    Write-SdkResult "sdk/library-items" ($included.ExitCode -eq 0 -and $ordered[3] -ceq $added -and $ordered[4] -ceq $scale) "evaluated Compile items in ordinal order" ($included.Out + $included.Err)
+    Remove-Item -LiteralPath $added
+    $removed = Invoke-SourceBuild
+    Write-SdkResult "sdk/library-removed" ($removed.ExitCode -eq 0 -and ($removed.Out + $removed.Err) -match '\[arcsharp\] wrote ') "source deletion triggers compilation" ($removed.Out + $removed.Err)
+
+    $originalScale = [IO.File]::ReadAllText($scale)
+    [IO.File]::WriteAllText($scale, 'namespace System; public class Bad {}')
+    $broken = Invoke-SourceBuild
+    $messages = $broken.Out + $broken.Err
+    Write-SdkResult "sdk/library-origin" ($broken.ExitCode -ne 0 -and $messages -match 'Scale.cs.*ARC2018.*\[from Numbers\]') "transitive edit names the library" $messages
+    [IO.File]::WriteAllText($scale, $originalScale)
+    [IO.File]::WriteAllText($numbers, $numbersXml.Replace('true', 'false'))
+    $unmarked = Invoke-SourceBuild
+    Write-SdkResult "sdk/library-opt-in" ($unmarked.ExitCode -ne 0 -and ($unmarked.Out + $unmarked.Err) -match 'Numbers.csproj.*ArcSharpLibrary') "unmarked dependency rejected" ($unmarked.Out + $unmarked.Err)
+    [IO.File]::WriteAllText($numbers, $numbersXml.Replace('</Project>', '<ItemGroup><ProjectReference Include="../TextTools/TextTools.csproj" /></ItemGroup></Project>'))
+    $circular = Invoke-SourceBuild
+    Write-SdkResult "sdk/library-cycle" ($circular.ExitCode -ne 0 -and ($circular.Out + $circular.Err) -match "Circular ArcSharp project reference") "circular dependency rejected" ($circular.Out + $circular.Err)
 
     Invoke-Sample generics "alloc=72 dead=72 freed=72 live=0" "generics PASS" @("generics", "generics_lib")
     Invoke-Sample generic_structs "alloc=28 dead=28 freed=28 live=0" "layout=20,30,99,40" @("generic_structs")
