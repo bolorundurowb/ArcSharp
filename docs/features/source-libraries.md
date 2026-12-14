@@ -53,10 +53,10 @@ consumers a way to suppress a specific warning without editing a dependency.
 
 ## Reserved namespaces
 
-Library inputs may declare types in their own namespaces. ArcSharp will
-reject library declarations in `System` and `System.*` with an ArcSharp
-diagnostic. The embedded core library owns those namespaces and may add new
-types there as support expands.
+The [library boundary check](library-boundaries.md) rejects type declarations
+in `System` and `System.*` in labelled inputs with `ARC2018`. The embedded
+core library owns those namespaces and may add new types there as support
+expands.
 
 ## Verification
 
@@ -69,7 +69,7 @@ appeared once in the consumer's resolved `Compile` items, each with its own
 The remaining M14 steps will verify both project references and restored
 packages, including a transitive dependency, against the same expected
 output and ARC accounting. The harness already checks diagnostic origins and
-warning suppression under `-Werror`. Later steps will check reserved
-namespaces and the order of SDK inputs. The
+warning suppression under `-Werror`. It also checks reserved namespaces. Later
+steps will verify the order of SDK inputs. The
 [milestone verification plan](../roadmap.md#m14--shared-source-libraries)
 lists the individual checks.

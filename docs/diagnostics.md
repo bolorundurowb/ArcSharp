@@ -133,6 +133,14 @@ This code means that no class can satisfy the access. See
 | `the result of 'm' cannot convert to 'T'` | The result has no conversion to the type the program asks for. An `int` cannot become an `object` because boxing a primitive is not supported. |
 | `'m' returns no value, so its result cannot be used` | Call a `void` member as a statement. |
 
+### ARC2018
+
+**Error. A library declares a type in a reserved namespace.** Move the type
+out of `System` or its child namespaces and update its callers. The origin
+label identifies the project or package to change. The embedded core
+library can add types in these namespaces as it grows. A `using System`
+directive is allowed.
+
 ### ARC2050
 
 **Error. No entry point.** Declare a parameterless `static Main` with return

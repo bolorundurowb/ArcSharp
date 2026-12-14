@@ -61,7 +61,11 @@ public static class RoslynFrontend
         lowering.ReportUnsupportedSyntax();
         lowering.ReportLifetimeRules();
         lowering.ReportFinaliserRules();
-        lowering.Lower(program);
+        if (lowering.CheckLibraryNamespaces())
+        {
+            lowering.Lower(program);
+        }
+
         return program;
     }
 

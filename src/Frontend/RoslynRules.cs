@@ -52,6 +52,43 @@ sealed partial class RoslynLowering
         return owners.Length == 0 ? "" : $". Also declared in {string.Join(", ", owners)}";
     }
 
+    public bool CheckLibraryNamespaces()
+    {
+        var valid = true;
+        foreach (var tree in _origins.Keys)
+        {
+            var model = _compilation.GetSemanticModel(tree);
+            foreach (var node in tree.GetRoot().DescendantNodes())
+            {
+                if (node is not (BaseTypeDeclarationSyntax or DelegateDeclarationSyntax) ||
+                    model.GetDeclaredSymbol(node) is not INamedTypeSymbol type)
+                {
+                    continue;
+                }
+
+                // Inspect this declaration even when another part of the type belongs to the application.
+                var ns = type.ContainingNamespace;
+                while (ns.ContainingNamespace is { IsGlobalNamespace: false } parent)
+                {
+                    ns = parent;
+                }
+
+                if (ns.Name == "System")
+                {
+                    var identifier = node is BaseTypeDeclarationSyntax declaration
+                        ? declaration.Identifier
+                        : ((DelegateDeclarationSyntax)node).Identifier;
+                    Report(identifier.GetLocation(),
+                        $"library type '{type.ToDisplayString()}' uses a reserved namespace. Move it outside System and System.*",
+                        "ARC2018");
+                    valid = false;
+                }
+            }
+        }
+
+        return valid;
+    }
+
     public void ReportUnsupportedSyntax()
     {
         foreach (var tree in _compilation.SyntaxTrees)

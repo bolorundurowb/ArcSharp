@@ -74,6 +74,14 @@ If resurrection is hidden behind another method call, the runtime aborts with `R
 
 **Error — Dynamic access cannot be bound.** No concrete, non-generic class declared in the program has an accessible member matching the dynamic call, the call is ambiguous between overloads, a `void` result was used as a value, or the result cannot convert to the target type. See [Limited `dynamic`](/low-level-and-interop#limited-dynamic).
 
+### `ARC2018`
+
+**Error. A library declares a type in a reserved namespace.** Move the type
+out of `System` or its child namespaces and update its callers. The origin
+label identifies the project or package to change. The embedded core
+library can add types in these namespaces as it grows. A `using System`
+directive is allowed.
+
 ### `ARC2050`
 
 **Error — No entry point.** Declare a parameterless `static Main` returning `void`, `int`, `Task`, or `Task<int>`.

@@ -43,6 +43,21 @@ can be used from another.
   `Main(string[] args)` is not recognised, and compilation fails with
   [`ARC2050`](diagnostics.md#arc2050).
 
+## Source library boundaries
+
+Keep library types in a namespace you control. Leave `Main` to the
+application and use file-local `using` directives. A `global using` in a
+library affects name resolution in every consumer file. All inputs share
+one compilation, so application code and other libraries can access
+`internal` types and members.
+
+The compiler treats files labelled with `--origin` as library inputs.
+Declaring a type in `System` or any of its child namespaces in those
+files produces `ARC2018`. Importing `System` and declaring types in
+`Systems` or `Example.System` are allowed. This check applies in both
+`--check` mode and executable builds. The other rules are authoring
+guidance.
+
 ## Types
 
 ### Value types

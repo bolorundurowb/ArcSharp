@@ -186,6 +186,20 @@ warnings, and runs the analyser unit tests. It ends with a line such as
 `164 passed, 0 failed`. See [Verification](verification.md) for what each sample
 tests.
 
+## Add a source library
+
+From the repository root after a Release build, list application files
+first and put `--origin` before the library files.
+
+```powershell
+dotnet bin/Release/net11.0/arcsharp.dll samples/mf_main.cs --origin Sample.Library samples/mf_lib.cs --check
+```
+
+This checks the combined sources without writing an executable. The
+application can call the library's `internal` method because both files
+share a compilation. The label identifies the library in diagnostics and
+enables the reserved namespace check.
+
 ## Next steps
 
 - Read the [Language reference](language-reference.md) to see which C# features

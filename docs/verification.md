@@ -84,6 +84,16 @@ duplicate owners, a cycle spanning two libraries, and selective suppression
 of Roslyn and ArcSharp warnings under `-Werror`. The harness also checks
 that errors and informational diagnostics survive suppression.
 
+## Source library boundaries
+
+On 14 December 2026 the full Windows x64 harness reported **302 passed, 0 failed** with .NET SDK 11.0.101.
+
+The [boundary checks](features/library-boundaries.md) reject labelled types
+in `System` and child namespaces, including an escaped file-scoped name
+and a partial type shared with the application. They accept unlabelled
+application declarations, imports and similarly named namespaces. Both
+multi-file runs printed `twice=42` with `alloc=4 dead=4 freed=4 live=0`.
+
 ## Response-file and origin checks
 
 On 11 December 2026, `tools/verify.ps1` reported **281 passed, 0 failed**
@@ -91,7 +101,7 @@ on Windows x64 with .NET SDK 11.0.101.
 
 | Sample | What it checks | ARC accounting | Output |
 |---|---|---|---|
-| `multifile_response` | A direct application input and a response file with a labelled library path containing spaces and compiler options | alloc=4 dead=4 freed=4 **live=0** | `twice=42` |
+| `multifile_response` | An application calls an `internal` method on an `internal` type in a labelled source file whose path contains spaces | alloc=4 dead=4 freed=4 **live=0** | `twice=42` |
 
 The usage checks also exercise a missing origin value, a missing response
 file, a nested response-file reference, and an origin change that takes
@@ -137,7 +147,7 @@ asserts on purpose.
 | `event_cycle` | An event handler captures its publisher. `ARC3100` warns about the intentional leak | alloc=4 dead=1 freed=1 **live=3** | `event capture cycle` |
 | `lambda_cycle` | A delegate field holds a lambda that captures the same receiver. `ARC3100` warns about the intentional leak | alloc=4 dead=1 freed=1 **live=3** | `lambda capture cycle` |
 | `cycle_struct` | a **strong** cycle that runs through an inline struct field | alloc=3 dead=1 freed=1 **live=2** | `done (struct cycle)` |
-| `multifile` | `mf_main.cs` and `mf_lib.cs` compiled together; `Greeter` is declared in one file and used from the other | alloc=4 dead=4 freed=4 **live=0** | `twice=42` |
+| `multifile` | `mf_main.cs` and `mf_lib.cs` compiled together; the application calls `Sample.Library.Greeter.Twice` across files | alloc=4 dead=4 freed=4 **live=0** | `twice=42` |
 | `numerics` | `byte`/`sbyte`/`short`/`ushort`/`uint`/`ulong`, unsigned arithmetic, casts, and the largest `ulong` printed by concatenation and by `Console.WriteLine` | alloc=4 dead=4 freed=4 **live=0** | `18446744073709551615` |
 | `byref` | `ref`, `out`, and `in` parameters | alloc=0 dead=0 freed=0 **live=0** | `3` |
 | `properties` | auto-properties | alloc=2 dead=2 freed=2 **live=0** | `Alice` |

@@ -12,7 +12,7 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 |---|---|---|
 | `<input.cs> ...` | Required | One or more source files. Their types are merged into one program. |
 | `@<file>` | | Insert arguments from a response file in place. |
-| `--origin <label>` | Unlabelled | Associate an origin with the source files that follow. |
+| `--origin <label>` | Unlabelled | Label subsequent files as library inputs. Declaring types in `System` or `System.*` in these files produces `ARC2018`. |
 | `-o <base>` | The first input's name, in the current directory | Output path **without** an extension. The compiler adds `.ll`, `.exe`, `.pdb`, `.obj`, or `.o` as appropriate. |
 | `--clang <path>` | `clang` on `PATH` | Select the Clang driver that compiles the C runtime and links the native executable. |
 | `--run` | Off | Run the executable after building it. |
