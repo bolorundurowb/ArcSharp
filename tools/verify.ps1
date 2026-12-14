@@ -41,6 +41,7 @@ try {
     $build = Join-Path ([IO.Path]::GetTempPath()) "arc-verify"
     if (Test-Path $build) { Remove-Item -Recurse -Force $build }
     New-Item -ItemType Directory -Force -Path (Join-Path $build "out") | Out-Null
+    if ($IsMacOS) { $build = (& /bin/sh -c 'cd "$1" && pwd -P' -- $build).Trim() }
 
     $buildArgs = @("build", "-c", "Release")
     if ($CompilerVersion) { $buildArgs += "-p:Version=$CompilerVersion" }
