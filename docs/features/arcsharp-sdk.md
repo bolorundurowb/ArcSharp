@@ -51,6 +51,8 @@ the build from reaching nuget.org.
 
 ## Properties
 
+To include a library, add a [local project reference](local-source-references.md). Set `ArcSharpLibrary` to `true` in the referenced `Microsoft.NET.Sdk` project.
+
 Set these in the project file or on the command line with `-p:`.
 
 | Property | Default | Meaning |
@@ -78,8 +80,9 @@ properties to set.
 
 ## What a build does
 
-Every `.cs` file under the project folder is a compile input, except files
-under `bin/` and `obj/`. The SDK runs the compiler once with those files, the
+By default the SDK includes `.cs` files under the application folder except
+`bin/`, `obj/` and referenced library subdirectories. It collects library
+sources separately and runs the compiler once with a response file, the
 target, the runtime, and the options above. The compiler's diagnostics appear
 in the build output with their file and line.
 
@@ -112,7 +115,7 @@ same .NET host runs the build and the compiler.
 The compiler depends on the LLVM native library through LLVMSharp, and it is
 built per platform. Shipping it inside the SDK package is a separate
 distribution decision, so this step takes the compiler's location from the
-project. The package contains only the MSBuild files and the C runtime.
+project. The package contains the MSBuild files, the source collection task and the C runtime.
 
 ### The target framework is a placeholder
 
@@ -141,9 +144,7 @@ Windows accepts both forms.
 
 ## Limits
 
-- The compile input is the list of `.cs` files on the command line. Windows
-  limits a command line to about 32,000 characters, so a very large project can
-  fail to build. Response files arrive with [M14](../roadmap.md#m14--shared-source-libraries).
+- The SDK reads evaluated library items. It does not run library build targets to generate source.
 - SDK projects use ArcSharp's compiler diagnostics. Install
   [ArcSharp.Analyzers](analyser-package.md) to get the shared rules in ordinary
   .NET projects and compatible editors.

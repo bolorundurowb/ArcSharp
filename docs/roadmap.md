@@ -703,10 +703,9 @@ any .NET code: a project reference inside one repository, and a
 `PackageReference` across repositories. Both routes hand the compiler one list
 of `.cs` files. Nothing new is added to the native runtime.
 
-**Status.** Steps 1 to 5 are complete. Local source references are next. The SDK and the analyser package are the delivery
-vehicle for steps 6 to 9. Steps 1 to 5 are compiler work and do not need the
-SDK. Until M14 lands, share a library by passing its files on the command line,
-as the `multifile` sample does, or by vendoring a pinned copy.
+**Status.** Steps 1 to 6 are complete. Source packages are next.
+Use [local project references](features/local-source-references.md) or pass
+library files on the command line as the `multifile` sample does.
 
 **Why source, and why NuGet.** ArcSharp cannot load a compiled assembly, so a
 library has to arrive as source. NuGet already restores versioned files,
@@ -759,8 +758,8 @@ records these decisions before implementation.
    records the four decisions, compiler observations and trade-offs.
 2. **Implemented.** [Response files and input origins](features/response-files.md)
    accept `@<file>` and `--origin <label>`. Put the application's unlabelled
-   files first. The compiler preserves the supplied input order. Steps 6
-   and 7 will generate the SDK's library input order with dependencies before
+   files first. The compiler preserves the supplied input order. The SDK
+   generates the project input list with dependencies before
    dependants and ordinal path order within each source group.
 3. **Implemented.** [Library check mode](features/library-check.md) runs the frontend and lifetime analysis without an entry point or output files. The harness checks diagnostic coverage in open and closed generic code.
 4. **Implemented.** [Library diagnostics](features/library-diagnostics.md)
@@ -772,12 +771,11 @@ records these decisions before implementation.
    The [language reference](language-reference.md#source-library-boundaries)
    covers authoring rules and shared `internal` access. The
    [memory model](memory-model.md#why-cycles-leak) covers library cycles.
-6. **Local source references.** A library project sets
-   `ArcSharpLibrary` to `true`. An application's `ProjectReference` to it adds
-   the library's `Compile` items to the application's list, with the project
-   name as the origin, instead of linking an assembly. References through
-   other projects are followed. The library project must also build under an
-   ordinary `Microsoft.NET.Sdk`, so its authors can test it on .NET.
+6. **Implemented.** [Local source references](features/local-source-references.md)
+   follow direct and transitive `ProjectReference` items. The SDK collects
+   evaluated `Compile` items from projects with `ArcSharpLibrary` set to
+   `true` and uses each project name as the origin. The sample libraries
+   also build with `Microsoft.NET.Sdk`.
 7. **Source packages.** `dotnet pack` on a library project produces
    the package described in decision 1. A `PackageReference` restores it, and
    the SDK passes the direct and transitive source files once, with their
@@ -792,13 +790,12 @@ records these decisions before implementation.
    second syntax tree, to prove the diagnostic points at the library file.
    Package files arrive as `Compile` items, so no analyser change is expected.
    If the test shows otherwise, fix it in this step.
-9. **One real library, used twice.** Add a small library inside the supported
-   subset under `samples/libs/`, such as a text helper written against
-   `StringBuilder` and `List<T>`. Two applications use it: first through a
-   project reference, then through a package from a local folder feed, so the
+9. **One real library, used twice.** Step 6 uses `samples/libs/TextTools`
+   and its `Numbers` dependency through a project reference. Add a second
+   application using a package from a local folder feed, so the
    restore needs no network. The two routes must print the same output and
-   report the same `[arc]` counts. Give the library a dependency on a second
-   source library and exercise code from it on both routes. The packaged app
+   report the same `[arc]` counts. Exercise both libraries on each route.
+   The packaged app
    references only the first package and also uses the M13 analyser package.
    Extend the `verify.ps1` helpers to take a response file and a library
    directory.

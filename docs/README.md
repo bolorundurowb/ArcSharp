@@ -98,6 +98,7 @@ for supported constructs and known issues.
 - [Source library boundaries](features/library-boundaries.md)
 - [Response files and input origins](features/response-files.md)
 - [ArcSharp SDK](features/arcsharp-sdk.md)
+- [Local source references](features/local-source-references.md)
 - [Incremental SDK builds](features/incremental-builds.md)
 - [Language server](features/language-server.md)
 - [SDK, analyser and compiler releases](features/releases.md)

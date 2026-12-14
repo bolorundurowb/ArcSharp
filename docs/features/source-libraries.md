@@ -1,7 +1,7 @@
 # Shared source libraries
 
 This design records step 1 of [M14](../roadmap.md#m14--shared-source-libraries).
-Until the remaining steps land, pass the library's C# files alongside the
+Use [local project references](local-source-references.md) or pass library files alongside the
 application files, as in the [multi-file example](../cli-reference.md#examples),
 or vendor a pinned copy.
 
@@ -66,10 +66,9 @@ one of two source packages directly. The direct package set
 appeared once in the consumer's resolved `Compile` items, each with its own
 `NuGetPackageId` and `NuGetPackageVersion`.
 
-The remaining M14 steps will verify both project references and restored
-packages, including a transitive dependency, against the same expected
-output and ARC accounting. The harness already checks diagnostic origins and
-warning suppression under `-Werror`. It also checks reserved namespaces. Later
-steps will verify the order of SDK inputs. The
+The harness now exercises a project reference with a transitive dependency.
+It checks source order, compares emitted LLVM IR and verifies diagnostic
+origins, warning suppression and reserved namespaces. The package route
+will use the same expected output and ARC accounting. The
 [milestone verification plan](../roadmap.md#m14--shared-source-libraries)
 lists the individual checks.

@@ -11,6 +11,10 @@ effective compiler options under `obj/<Configuration>/`. That record changes
 when a source is removed, an older source is added, or a compiler option
 changes. A successful build records completion after copying the outputs.
 
+For [local source references](local-source-references.md), the SDK also tracks
+referenced project files, transitive sources and the generated response
+file. Re-evaluating an unchanged list preserves the response file timestamp.
+
 When a rebuild is required, ArcSharp compiles all the project's sources
 together so that the compiler can analyse ownership across the whole program.
 Use `dotnet clean` followed by `dotnet build` to force that rebuild, for

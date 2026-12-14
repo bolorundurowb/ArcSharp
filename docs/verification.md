@@ -66,6 +66,22 @@ add and remove a source file, change an option, and delete the executable.
 Windows also checks that deleting the PDB triggers a rebuild. The harness
 checks whether each build invokes the compiler.
 
+## Local source references
+
+On 14 December 2026 the full Windows x64 harness reported **313 passed, 0 failed** with .NET SDK 11.0.101.
+
+The [source project sample](features/local-source-references.md) builds
+`TextTools` with the .NET SDK. The native application references only
+`TextTools`, which references `Numbers`. The harness checks that a second
+reference to `Numbers` preserves source order and produces identical LLVM
+IR. It also checks incremental builds, exclusions, diagnostic origins,
+missing opt-in and circular project references.
+
+| Sample | What it checks | ARC accounting | Output |
+|---|---|---|---|
+| `sdk/source-app` | The packed SDK compiles the application and both libraries. | alloc=3 dead=3 freed=3 **live=0** | `twice=42` |
+| `source_shuffled` | The CLI compiles the same files in a different order. | alloc=3 dead=3 freed=3 **live=0** | `twice=42` |
+
 ## Library check mode
 
 On 12 December 2026 the full Windows x64 harness reported **287 passed, 0 failed** with .NET SDK 11.0.101.
