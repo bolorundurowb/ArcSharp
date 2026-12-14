@@ -99,6 +99,7 @@ for supported constructs and known issues.
 - [Response files and input origins](features/response-files.md)
 - [ArcSharp SDK](features/arcsharp-sdk.md)
 - [Local source references](features/local-source-references.md)
+- [Source packages](features/source-packages.md)
 - [Incremental SDK builds](features/incremental-builds.md)
 - [Language server](features/language-server.md)
 - [SDK, analyser and compiler releases](features/releases.md)
