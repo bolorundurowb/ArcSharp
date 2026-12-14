@@ -703,9 +703,11 @@ any .NET code: a project reference inside one repository, and a
 `PackageReference` across repositories. Both routes hand the compiler one list
 of `.cs` files. Nothing new is added to the native runtime.
 
-**Status.** Steps 1 to 6 are complete. Source packages are next.
-Use [local project references](features/local-source-references.md) or pass
-library files on the command line as the `multifile` sample does.
+**Status.** Steps 1 to 7 are complete. Analyser multi-tree coverage and
+the dual-route sample are next.
+Use [local project references](features/local-source-references.md),
+[source packages](features/source-packages.md), or pass library files on
+the command line as the `multifile` sample does.
 
 **Why source, and why NuGet.** ArcSharp cannot load a compiled assembly, so a
 library has to arrive as source. NuGet already restores versioned files,
@@ -776,7 +778,7 @@ records these decisions before implementation.
    evaluated `Compile` items from projects with `ArcSharpLibrary` set to
    `true` and uses each project name as the origin. The sample libraries
    also build with `Microsoft.NET.Sdk`.
-7. **Source packages.** `dotnet pack` on a library project produces
+7. **Implemented.** [Source packages](features/source-packages.md). `dotnet pack` on a library project produces
    the package described in decision 1. A `PackageReference` restores it, and
    the SDK passes the direct and transitive source files once, with their
    labels. The SDK reports an error if a package provides assembly assets
