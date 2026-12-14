@@ -1,4 +1,5 @@
 using ArcSharp.Binding;
+using ArcSharp.Driver;
 using Diagnostic = ArcSharp.Diagnostics.Diagnostic;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -7,7 +8,7 @@ namespace ArcSharp.Frontend;
 
 public static class RoslynFrontend
 {
-    public static BoundProgram Bind(IReadOnlyList<string> inputs, List<(string file, Diagnostic d)> diags, bool check = false)
+    public static BoundProgram Bind(IReadOnlyList<SourceInput> inputs, List<(string file, Diagnostic d)> diags, bool check = false)
     {
         var program = new BoundProgram();
         var reference = ReferenceAssembly();
@@ -24,10 +25,16 @@ public static class RoslynFrontend
             CSharpSyntaxTree.ParseText("global using System;", parse, path: "global-usings.cs")
         };
         trees.AddRange(CoreLibrary(parse));
+        var origins = new Dictionary<SyntaxTree, string>();
         foreach (var input in inputs)
         {
-            var text = File.ReadAllText(input);
-            trees.Add(CSharpSyntaxTree.ParseText(text, parse, path: Path.GetFullPath(input)));
+            var text = File.ReadAllText(input.Path);
+            var tree = CSharpSyntaxTree.ParseText(text, parse, path: Path.GetFullPath(input.Path));
+            trees.Add(tree);
+            if (input.Origin is { } origin)
+            {
+                origins.Add(tree, origin);
+            }
         }
 
         var options = new CSharpCompilationOptions(
@@ -49,7 +56,7 @@ public static class RoslynFrontend
             [MetadataReference.CreateFromFile(reference)],
             options);
 
-        var lowering = new RoslynLowering(compilation, diags);
+        var lowering = new RoslynLowering(compilation, diags, origins);
         lowering.CopyRoslynDiagnostics();
         lowering.ReportUnsupportedSyntax();
         lowering.ReportLifetimeRules();

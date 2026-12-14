@@ -719,18 +719,23 @@ Invoke-MustFail lambda_ref_parameter "ARC3001" @("lambda_ref_parameter")
 
     Write-Host "--- command line must report an error instead of crashing ---"
     Invoke-Usage missing_option "requires a value" @((Join-Path $root "samples/fib.cs"), "-o")
+    Invoke-Usage missing_nowarn "option --nowarn requires a value" @("--nowarn")
+    Invoke-Usage invalid_nowarn "option --nowarn requires a diagnostic code" @("--nowarn", "-Werror")
     Invoke-Usage missing_origin "option --origin requires a value" @("--origin")
     $checkDir = Join-Path $build "check-output"
     New-Item -ItemType Directory -Path $checkDir | Out-Null
     $checkBase = Join-Path $checkDir "library"
     function Invoke-LibraryCheck {
-        param([string] $Name, [string[]] $Inputs, [int] $ExitCode, [string[]] $Diagnostics)
+        param([string] $Name, [string[]] $Inputs, [int] $ExitCode, [string[]] $Diagnostics, [string[]] $Absent)
         $result = Invoke-Captured (@($dll, "--check", "-o", $checkBase) + $Inputs)
         $ok = $result.ExitCode -eq $ExitCode -and
             $result.Err -notmatch 'CS5001|ARC2050' -and
             @(Get-ChildItem -LiteralPath $checkDir -Force).Count -eq 0
         foreach ($diagnostic in $Diagnostics) {
             $ok = $ok -and $result.Err.Contains($diagnostic)
+        }
+        foreach ($unexpected in $Absent) {
+            $ok = $ok -and !$result.Err.Contains($unexpected)
         }
         Write-SdkResult "check/$Name" $ok "exit=$($result.ExitCode)" $result.Err
     }
@@ -744,6 +749,18 @@ Invoke-MustFail lambda_ref_parameter "ARC3001" @("lambda_ref_parameter")
     Invoke-LibraryCheck "closed-generic" @($generic, $consumer) 1 @("ARC3001", "GenericLibrary.cs")
     [IO.File]::WriteAllText($generic, 'public class Library<T> { public int Bad() => Missing; public T Fail() => throw new Exception(); }')
     Invoke-LibraryCheck "generic-diagnostics" @($generic) 1 @("CS0103", "ARC3001", "GenericLibrary.cs")
+    Invoke-LibraryCheck "labelled-errors" @("--origin", "Broken/1", $generic, "--nowarn", "CS0103", "--nowarn", "ARC3001") 1 @("CS0103", "ARC3001", "[from Broken/1]")
+    [IO.File]::WriteAllText($generic, 'namespace Shared { public class Duplicate {} }')
+    [IO.File]::WriteAllText($consumer, 'namespace Shared { public class Duplicate {} }')
+    Invoke-LibraryCheck "duplicate-owners" @("--origin", "First/1", $generic, "--origin", "Second/2", $consumer) 1 @("CS0101", "LibraryConsumer.cs", "GenericLibrary.cs (First/1)", "[from Second/2]")
+    [IO.File]::WriteAllText($generic, 'public class First { public Second Next; }')
+    [IO.File]::WriteAllText($consumer, 'public class Second { public First Next; }')
+    Invoke-LibraryCheck "cycle-origin" @("--origin", "First/1", $generic, "--origin", "Second/2", $consumer) 0 @("GenericLibrary.cs(1,14): warning ARC3100", "WeakReference<T>. [from First/1]") @("[from Second/2]")
+    Invoke-LibraryCheck "cycle-suppressed" @("--origin", "Library", "samples/cycle_strong.cs", "-Werror", "--nowarn", "ARC3100") 0 @() @("ARC3100", "warning(s)")
+    Invoke-LibraryCheck "info-preserved" @("--nowarn", "ARC3200", "--origin", "Library", "samples/finaliser_suppress.cs") 0 @("info ARC3200", "[from Library]")
+    [IO.File]::WriteAllText($generic, 'public class Node { public Node Next; private int unused; }')
+    Invoke-LibraryCheck "selective" @("--nowarn", "ARC3100", "-Werror", "--origin", "Nodes", $generic) 1 @("warning CS0169", "[from Nodes]") @("ARC3100")
+    Invoke-LibraryCheck "repeat-nowarn" @("--nowarn", "CS0169", "--nowarn", "ARC3100", "-Werror", $generic) 0 @() @("CS0169", "ARC3100", "warning(s)")
     Invoke-LibraryCheck "cycle-warning" @("samples/cycle_strong.cs") 0 @("ARC3100")
     Invoke-LibraryCheck "cycle-werror" @("samples/cycle_strong.cs", "-Werror") 1 @("ARC3100")
 

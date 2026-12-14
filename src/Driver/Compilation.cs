@@ -19,6 +19,7 @@ public sealed class Options
     public bool DumpOwnership;
     public bool Run;
     public bool BoundsChecks = true;
+    public HashSet<string> SuppressedWarnings { get; } = [];
     public bool WarnAsError; // treat warnings as errors
     public string Runtime = File.Exists("runtime/arc_runtime.c")
         ? "runtime/arc_runtime.c"
@@ -65,7 +66,8 @@ public static class Compilation
             }
         }
 
-        var program = RoslynFrontend.Bind(o.Inputs.Select(input => input.Path).ToArray(), diags, o.Check);
+        var program = RoslynFrontend.Bind(o.Inputs, diags, o.Check);
+        diags.RemoveAll(x => x.d.Severity == DiagnosticSeverity.Warning && o.SuppressedWarnings.Contains(x.d.Id));
 
         foreach (var (file, d) in diags)
         {

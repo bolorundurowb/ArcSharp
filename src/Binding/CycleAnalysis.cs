@@ -23,9 +23,10 @@ using ArcSharp.Diagnostics;
 
 public static class CycleAnalysis
 {
-    public static void Analyze(BoundProgram program, Action<int, string> report)
+    public static void Analyze(BoundProgram program, Action<TypeSymbol, string> report)
     {
         var classes = program.Types.Where(t => t.Kind == TypeKind.Class).ToList();
+        var order = classes.Select((type, index) => (type, index)).ToDictionary(x => x.type, x => x.index);
         var names = classes.Select(t => t.Name).ToHashSet();
 
         var edges = new Dictionary<TypeSymbol, List<TypeSymbol>>();
@@ -44,19 +45,17 @@ public static class CycleAnalysis
         {
             if (scc.Count > 1)
             {
-                var line = scc.Min(LineOf);
+                scc.Sort((a, b) => order[a].CompareTo(order[b]));
                 var sccNames = scc.Select(t => t.Name).ToList();
-                report(line, DiagnosticCatalog.PossibleStrongCycleMessage(sccNames));
+                report(scc[0], DiagnosticCatalog.PossibleStrongCycleMessage(sccNames));
             }
             else if (edges[scc[0]].Contains(scc[0]))
             {
                 var t = scc[0];
-                report(LineOf(t), DiagnosticCatalog.SelfCycleMessage(t.Name));
+                report(t, DiagnosticCatalog.SelfCycleMessage(t.Name));
             }
         }
     }
-
-    private static int LineOf(TypeSymbol t) => t.DeclarationLine;
 
     private static List<TypeSymbol> StrongTargets(TypeSymbol t, HashSet<string> classNames)
     {

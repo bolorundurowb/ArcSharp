@@ -333,6 +333,7 @@ sealed partial class RoslynLowering
             DeclarationLine = location?.GetLineSpan().StartLinePosition.Line + 1 ?? 0,
             SourceFile = location?.SourceTree?.FilePath ?? ""
         };
+        _typeLocations[type] = location;
         _lambdaTypes.Add(type);
         return type;
     }

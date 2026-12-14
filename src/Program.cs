@@ -48,6 +48,22 @@ for (var i = 0; i < arguments.Count; i++)
             origin = label;
             break;
         }
+        case "--nowarn":
+        {
+            if (!TryTakeValue(arguments, ref i, a, out var code))
+            {
+                return 2;
+            }
+
+            if (!System.Text.RegularExpressions.Regex.IsMatch(code, @"\A(?:ARC|CS)[0-9]{4,}\z"))
+            {
+                Console.Error.WriteLine("error: option --nowarn requires a diagnostic code such as ARC3100");
+                return 2;
+            }
+
+            o.SuppressedWarnings.Add(code);
+            break;
+        }
         case "--check": o.Check = true; break;
         case "--emit-llvm": o.EmitLlvmOnly = true; break;
         case "--dump-ownership": o.DumpOwnership = true; break;
@@ -82,7 +98,7 @@ for (var i = 0; i < arguments.Count; i++)
         case "-h":
         case "--help":
             Console.WriteLine(
-                "usage: arcsharp <input.cs> [input2.cs ...] [@file] [--origin label] [-o name] [--target windows|linux-x64|linux-arm64|macos-arm64] [--check] [--emit-llvm] [--dump-ownership] [--run] [--no-bounds] [--verify] [-O0|-O1|-O2|-O3] [-Werror] [--runtime path] [--clang path]");
+                "usage: arcsharp <input.cs> [input2.cs ...] [@file] [--origin label] [-o name] [--target windows|linux-x64|linux-arm64|macos-arm64] [--check] [--emit-llvm] [--dump-ownership] [--run] [--no-bounds] [--verify] [-O0|-O1|-O2|-O3] [-Werror] [--nowarn code] [--runtime path] [--clang path]");
             return 0;
         default:
             if (a.StartsWith('-'))
