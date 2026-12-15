@@ -65,6 +65,10 @@ The SDK's [source collection task](features/local-source-references.md)
 evaluates opted-in library projects and writes the application and labelled
 library sources to one response file.
 
+For [source packages](features/source-packages.md), the SDK follows the
+restored NuGet dependency graph, including packages that only group other
+packages. Only packages with source files contribute labelled compiler inputs.
+
 The frontend associates [origin labels](features/library-diagnostics.md) with
 Roslyn syntax trees. Before lowering, the [library boundary check](features/library-boundaries.md)
 examines the containing namespace of each type declaration in labelled

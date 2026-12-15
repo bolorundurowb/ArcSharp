@@ -46,7 +46,10 @@ Run `dotnet pack` to produce the `.nupkg` files.
 In an `ArcSharp.Sdk` application, reference the package with `PackageReference`.
 Enable `RestorePackagesWithLockFile` to generate `packages.lock.json` and
 restore in locked mode (`dotnet restore --locked-mode`) in CI so NuGet verifies
-package hashes.
+package hashes. Commit `packages.lock.json` with the application. A changed
+reference requires an intentional lock file update. A build with
+`--no-restore` and package references requires `obj/project.assets.json`
+even if the application never uses a type from the package.
 
 ```xml
 <Project Sdk="ArcSharp.Sdk/0.3.1">
@@ -90,6 +93,10 @@ local folder feed and checks:
   `Sample.TextTools` and `ArcSharp.Analyzers` (`twice=42`, `live=0`).
 - Deterministic response-file order (`Program.cs`, `Sample.Numbers/1.0.0`,
   `Sample.TextTools/1.0.0`) with the analyser excluded.
-- Lock-file generation and `dotnet restore --locked-mode --force-evaluate`.
+- Lock-file generation and `dotnet restore --locked-mode`.
+- A changed dependency fails locked restore with `NU1004`.
+- Dependency order through a metapackage. The SDK traverses its dependencies
+  but emits no origin for the metapackage because it contributes no files.
+- A fresh build with package references and `--no-restore` asks for a restore.
 - Rejection of an untagged C# `contentFiles` package.
 - Rejection of an assembly-only compiled library package.

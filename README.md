@@ -110,7 +110,7 @@ ArcSharp is a proof of concept. M13 tooling is complete, including
 [language server](docs/features/language-server.md).
 [M14, shared source libraries](docs/roadmap.md#m14--shared-source-libraries),
 is in progress. [Local project references](docs/features/local-source-references.md) let an application compile C# files from ordinary .NET libraries that set `ArcSharpLibrary` to `true`.
-The compiler accepts
+The SDK also supports [NuGet source packages](docs/features/source-packages.md) through `PackageReference`. The compiler accepts
 [response files and input origins](docs/cli-reference.md#response-files-and-origin-labels) and can [check a library without an entry point](docs/features/library-check.md).
 [Library diagnostics](docs/features/library-diagnostics.md) identify the source project or package and support selective warning suppression.
 [Source library boundaries](docs/features/library-boundaries.md) reserve `System` and its child namespaces for the core library in labelled inputs.
