@@ -590,8 +590,39 @@ try {
     Write-SdkResult "sdk/package-order" $pkgOrderOk "application, transitive package, direct package, analyser excluded" ($pkgRsp -join "`n")
 
     $lockFile = Join-Path $pkgAppDir "packages.lock.json"
-    $lockedRestore = Invoke-Captured @("restore", $pkgApp, "--locked-mode", "--force-evaluate") -Environment $sdkEnv
+    $lockedRestore = Invoke-Captured @("restore", $pkgApp, "--locked-mode") -Environment $sdkEnv
     Write-SdkResult "sdk/package-locked-restore" ((Test-Path -LiteralPath $lockFile) -and $lockedRestore.ExitCode -eq 0) "packages.lock.json verified in locked mode" ($lockedRestore.Out + $lockedRestore.Err)
+
+    # Format sorts before Numbers but depends on it through a package with no source.
+    $metaDir = Join-Path $pkgRoot "Bundle"
+    New-Item -ItemType Directory -Force -Path $metaDir | Out-Null
+    $metaProject = Join-Path $metaDir "Bundle.csproj"
+    Set-Content -LiteralPath $metaProject -Encoding utf8 -Value @"
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <PackageId>Sample.Bundle</PackageId>
+    <Version>1.0.0</Version>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Sample.Numbers" Version="1.0.0" PrivateAssets="analyzers;build" />
+  </ItemGroup>
+</Project>
+"@
+    $bundle = Invoke-Captured @("pack", $metaProject, "-o", $SdkFeed) -Environment $sdkEnv
+    $formatProject = Join-Path $pkgTextDir "TextTools.csproj"
+    $formatXml = [IO.File]::ReadAllText($formatProject).Replace("Sample.TextTools", "Sample.Format").Replace("Sample.Numbers", "Sample.Bundle")
+    [IO.File]::WriteAllText($formatProject, $formatXml)
+    $format = Invoke-Captured @("pack", $formatProject, "-o", $SdkFeed) -Environment $sdkEnv
+    [IO.File]::WriteAllText($pkgApp, [IO.File]::ReadAllText($pkgApp).Replace("Sample.TextTools", "Sample.Format"))
+    $stale = Invoke-Captured @("restore", $pkgApp, "--locked-mode") -Environment $sdkEnv
+    Write-SdkResult "sdk/package-stale-lock" ($stale.ExitCode -ne 0 -and ($stale.Out + $stale.Err) -match "NU1004") "changed dependency rejected" ($stale.Out + $stale.Err)
+    $viaBundle = Invoke-Captured (@("build", $pkgApp) + $sdkProps) -Environment $sdkEnv
+    $bundleRsp = @(Get-Content -LiteralPath (Join-Path $pkgAppDir "obj/Debug/pkg_app.rsp") -ErrorAction SilentlyContinue)
+    $bundleOk = $bundle.ExitCode -eq 0 -and $format.ExitCode -eq 0 -and $viaBundle.ExitCode -eq 0 -and
+        $bundleRsp.Count -eq 7 -and $bundleRsp[2] -ceq "Sample.Numbers/1.0.0" -and $bundleRsp[5] -ceq "Sample.Format/1.0.0"
+    Write-SdkResult "sdk/package-metapackage" $bundleOk "Numbers before Format, Bundle excluded" ($bundle.Out + $format.Out + $viaBundle.Out + ($bundleRsp -join " "))
 
     # Untagged C# compile content package must be rejected.
     $untaggedDir = Join-Path $pkgRoot "Untagged"
@@ -651,6 +682,8 @@ try {
   </ItemGroup>
 </Project>
 '@
+    $unrestored = Invoke-Captured (@("build", $binaryApp, "--no-restore") + $sdkProps) -Environment $sdkEnv
+    Write-SdkResult "sdk/package-missing-assets" ($unrestored.ExitCode -ne 0 -and ($unrestored.Out + $unrestored.Err) -match "dotnet restore") "package validation requires restore" ($unrestored.Out + $unrestored.Err)
     $binaryBuild = Invoke-Captured (@("build", $binaryApp) + $sdkProps) -Environment $sdkEnv
     Write-SdkResult "sdk/package-assembly-only" ($binaryBuild.ExitCode -ne 0 -and ($binaryBuild.Out + $binaryBuild.Err) -match "compiled assembly assets") "assembly-only package rejected" ($binaryBuild.Out + $binaryBuild.Err)
 

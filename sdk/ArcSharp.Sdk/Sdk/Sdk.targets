@@ -70,7 +70,7 @@
     <MakeDir Directories="$(IntermediateOutputPath)" />
     <CollectSources Application="$(MSBuildProjectFullPath)" Configuration="$(Configuration)"
                     TargetFramework="$(TargetFramework)" AssetsFile="$(ProjectAssetsFile)"
-                    Sources="@(Compile)" References="@(ProjectReference)">
+                    PackageReferences="@(PackageReference)" Sources="@(Compile)" References="@(ProjectReference)">
       <Output TaskParameter="Files" ItemName="_ArcSharpSources" />
       <Output TaskParameter="Projects" ItemName="_ArcSharpDependencies" />
       <Output TaskParameter="Arguments" ItemName="_ArcSharpArguments" />
