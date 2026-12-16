@@ -39,7 +39,7 @@ When a source library depends on another source package, set
 </ItemGroup>
 ```
 
-Run `dotnet pack` to produce the `.nupkg` files.
+Run `dotnet pack` to produce the `.nupkg` files. The [shared library sample](shared-library-sample.md) packs both dependencies into a local feed.
 
 ## Consume source packages
 

@@ -68,7 +68,7 @@ appeared once in the consumer's resolved `Compile` items, each with its own
 
 The harness now exercises a project reference with a transitive dependency.
 It checks source order, compares emitted LLVM IR and verifies diagnostic
-origins, warning suppression and reserved namespaces. The package route
-will use the same expected output and ARC accounting. The
+origins, warning suppression and reserved namespaces. The [two applications](shared-library-sample.md)
+produce identical output and ARC accounting. The
 [milestone verification plan](../roadmap.md#m14--shared-source-libraries)
 lists the individual checks.

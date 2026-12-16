@@ -582,7 +582,7 @@ The [compatibility target](roadmap.md#compatibility-target) is the bound. These 
 | `ARC3200` info for `GC.Collect` and `GC.WaitForPendingFinalizers` | Implemented (compiler and analyser) |
 | Exceptions (`try`/`catch`/`finally`/`throw`, runtime checks that raise, `using` while unwinding, a throwing finaliser) | Implemented. Exception filters and throw expressions are `ARC3001`. See [Exceptions](features/exceptions.md) |
 | Native backend | LLVMSharp object emission and optimisation, with Clang linking on all four [native targets](features/native-targets.md) |
-| Shared source libraries | The CLI supports response files, library checks, labelled diagnostics and [namespace boundaries](features/library-boundaries.md). The SDK follows direct and transitive project references. |
+| Shared source libraries | The CLI supports response files, library checks, labelled diagnostics and [namespace boundaries](features/library-boundaries.md). The SDK follows direct and transitive project and NuGet source references. The [sample applications](features/shared-library-sample.md) verify both routes. |
 | Roslyn frontend | Landed. Roslyn parses and binds, and the lowering builds the bound tree. |
 | Lifetime pass | Classification, stable borrows, restricted last-use moves and confined allocation lifetimes implemented. See the [Roadmap](roadmap.md). |
 

@@ -1,11 +1,11 @@
 ---
 title: Roadmap
-description: Settled architectural decisions, the compatibility target, completed milestones M1 through M13, and milestones M14 through M17.
+description: Settled architectural decisions, the compatibility target, completed milestones M1 through M14, and milestones M15 through M17.
 ---
 
 # Roadmap
 
-ArcSharp is developed milestone by milestone against a defined **compatibility target**, not as an open-ended reimplementation of the entire .NET framework. Milestones **M1 through M13 are complete**, and **M14 (Shared source libraries)** is in progress, followed by native library exports, an extended base class library and parallel tasks.
+ArcSharp is developed milestone by milestone against a defined **compatibility target**, not as an open-ended reimplementation of the entire .NET framework. Milestones **M1 through M14 are complete**. The remaining milestones cover native library exports, an extended base class library and parallel tasks.
 
 ## Settled architectural decisions
 
@@ -36,7 +36,7 @@ ArcSharp is developed milestone by milestone against a defined **compatibility t
 | **M11 — Limited surfaces** | Limited reflection (`typeof`/`GetType`), compile-time `dynamic`, scoped `unsafe` pointers and `fixed` | Complete |
 | **M12 — Production backend** | LLVMSharp C API object writer, `-O0`–`-O3`, PDB/DWARF debug info, `--verify` mode, 4-platform native CI | Complete |
 | **M13 — Tooling** | `ArcSharp.Sdk`, `ArcSharp.Analyzers` NuGet publishing, incremental SDK builds, compiler archives and installers, language server | Complete |
-| **M14 — Shared source libraries** | The compiler supports `@response` files, `--check`, `--origin` and `--nowarn`. Labelled inputs enforce [namespace boundaries](/language-reference#source-library-boundaries). [Local project references](/projects-and-tooling#local-source-references) and source-only NuGet packages work. Analyser coverage and the dual-route sample are next. | In progress |
+| **M14 — Shared source libraries** | The compiler supports `@response` files, `--check`, `--origin` and `--nowarn`. Labelled inputs enforce [namespace boundaries](/language-reference#source-library-boundaries). [Local project references](/projects-and-tooling#local-source-references) and source-only NuGet packages work. [Two applications](/projects-and-tooling#shared-library-sample) exercise both routes. | Complete |
 | **M15 — Native library exports** | Export a native shared library with an explicit C ABI for host applications | Planned |
 | **M16 — Extended base class library** | Command-line arguments, standard streams and environment lookup, files and directories, UTF-8 text, integer parsing, clocks and streaming JSON | Planned after M15 |
 | **M17 — Parallel tasks and selective atomic reference counting** | Worker-pool tasks, non-atomic ARC for confined objects and synchronised ARC for shared graphs | Planned after M16 |

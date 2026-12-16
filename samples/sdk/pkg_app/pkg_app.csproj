@@ -1,0 +1,9 @@
+<Project Sdk="ArcSharp.Sdk/0.3.1">
+  <PropertyGroup>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Sample.TextTools" Version="1.0.0" />
+    <PackageReference Include="ArcSharp.Analyzers" Version="0.3.1" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
