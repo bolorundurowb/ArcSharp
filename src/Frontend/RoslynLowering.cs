@@ -195,6 +195,7 @@ sealed partial class RoslynLowering
         DefiniteAssignment.Analyze(program, (method, msg) => Report(MethodLocation(method), msg, "ARC2100", DiagnosticSeverity.Warning));
         CycleAnalysis.Analyze(program, (type, msg) =>
             Report(_typeLocations.GetValueOrDefault(type), msg, DiagnosticCatalog.PossibleStrongCycleId, DiagnosticSeverity.Warning));
+        CollectNativeExports(program);
 
         if (_compilation.Options.OutputKind == OutputKind.DynamicallyLinkedLibrary)
         {
@@ -207,6 +208,139 @@ sealed partial class RoslynLowering
             Report(Location.None, "no static 'Main()' entry point found", "ARC2050");
         }
     }
+
+    private void CollectNativeExports(BoundProgram program)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var tree in _compilation.SyntaxTrees)
+        {
+            var model = _compilation.GetSemanticModel(tree);
+            foreach (var declaration in tree.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>())
+            {
+                if (model.GetDeclaredSymbol(declaration) is not IMethodSymbol method)
+                {
+                    continue;
+                }
+
+                var attr = method.GetAttributes().FirstOrDefault(a =>
+                    a.AttributeClass?.Name == "UnmanagedCallersOnlyAttribute"
+                    && a.AttributeClass.ContainingNamespace.ToDisplayString() == "System.Runtime.InteropServices");
+                if (attr == null)
+                {
+                    continue;
+                }
+
+                var location = declaration.Identifier.GetLocation();
+                if (!method.IsStatic)
+                {
+                    Report(location, "native export method must be static", "ARC2019");
+                    continue;
+                }
+
+                if (method.IsGenericMethod || method.ContainingType.IsGenericType)
+                {
+                    Report(location, "native export method cannot be generic or declared in a generic type", "ARC2019");
+                    continue;
+                }
+
+                string? entryPoint = null;
+                var hasCallConvs = false;
+                foreach (var arg in attr.NamedArguments)
+                {
+                    if (arg.Key == "EntryPoint")
+                    {
+                        entryPoint = arg.Value.Value as string;
+                    }
+                    else if (arg.Key == "CallConvs" && !arg.Value.IsNull)
+                    {
+                        hasCallConvs = true;
+                    }
+                }
+
+                if (hasCallConvs)
+                {
+                    Report(location, "native export 'CallConvs' is not supported; exports use the platform C calling convention", "ARC2019");
+                    continue;
+                }
+
+                if (string.IsNullOrEmpty(entryPoint) || !IsValidCIdentifier(entryPoint))
+                {
+                    Report(location, "native export requires a valid C identifier in 'EntryPoint'", "ARC2019");
+                    continue;
+                }
+
+                if (!seen.Add(entryPoint))
+                {
+                    Report(location, $"duplicate native export name '{entryPoint}'", "ARC2020");
+                    continue;
+                }
+
+                var invalidSignature = false;
+                if (!IsSupportedExportReturnType(method.ReturnType))
+                {
+                    Report(location, $"native export '{entryPoint}' has unsupported return type '{method.ReturnType.ToDisplayString()}'", "ARC2019");
+                    invalidSignature = true;
+                }
+
+                foreach (var param in method.Parameters)
+                {
+                    if (param.RefKind != Microsoft.CodeAnalysis.RefKind.None || param.IsParams)
+                    {
+                        Report(location, $"native export '{entryPoint}' parameter '{param.Name}' cannot use ref, out, in or params", "ARC2019");
+                        invalidSignature = true;
+                    }
+                    else if (!IsSupportedExportParamType(param.Type))
+                    {
+                        Report(location, $"native export '{entryPoint}' has unsupported parameter type '{param.Type.ToDisplayString()}'", "ARC2019");
+                        invalidSignature = true;
+                    }
+                }
+
+                if (invalidSignature)
+                {
+                    continue;
+                }
+
+                if (MapMethod(method, location) is { } mapped)
+                {
+                    program.Exports.Add(new NativeExport(entryPoint, mapped));
+                }
+            }
+        }
+    }
+
+    private static bool IsValidCIdentifier(string name)
+    {
+        if (name.Length == 0 || !(char.IsAsciiLetter(name[0]) || name[0] == '_'))
+        {
+            return false;
+        }
+
+        for (var i = 1; i < name.Length; i++)
+        {
+            if (!(char.IsAsciiLetterOrDigit(name[i]) || name[i] == '_'))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsSupportedExportParamType(ITypeSymbol type) => type.SpecialType is
+        SpecialType.System_SByte or
+        SpecialType.System_Byte or
+        SpecialType.System_Int16 or
+        SpecialType.System_UInt16 or
+        SpecialType.System_Int32 or
+        SpecialType.System_UInt32 or
+        SpecialType.System_Int64 or
+        SpecialType.System_UInt64 or
+        SpecialType.System_Single or
+        SpecialType.System_Double;
+
+    private static bool IsSupportedExportReturnType(ITypeSymbol type) =>
+        type.SpecialType == SpecialType.System_Void || IsSupportedExportParamType(type);
 
     private readonly List<BoundMethodBody> _readyBodies = [];
 

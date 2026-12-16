@@ -385,7 +385,9 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
         SyntaxKind.FunctionPointerType => "function pointers are not supported",
         SyntaxKind.TupleExpression or SyntaxKind.TupleType => "tuples are not supported",
         SyntaxKind.GlobalStatement => "top-level statements are not supported: declare a class with 'static void Main()'",
-        SyntaxKind.AttributeList => "attributes are not supported",
+        SyntaxKind.AttributeList when node is AttributeListSyntax list
+            && !list.Attributes.All(a => a.Name.ToString() is "UnmanagedCallersOnly" or "UnmanagedCallersOnlyAttribute"
+                or "System.Runtime.InteropServices.UnmanagedCallersOnly" or "System.Runtime.InteropServices.UnmanagedCallersOnlyAttribute") => "attributes are not supported",
         SyntaxKind.EventDeclaration => "only non-virtual field-like events on classes are supported",
         SyntaxKind.RecordStructDeclaration => "record structs are not supported: declare a record class",
         SyntaxKind.LocalFunctionStatement when node is LocalFunctionStatementSyntax local
