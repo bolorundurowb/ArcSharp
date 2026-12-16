@@ -30,7 +30,7 @@ for supported constructs and known issues.
 | Document | What it covers |
 |---|---|
 | [Architecture](architecture.md) | The pipeline as it is today, the object layout, the ARC rules, and the decisions that bound the direction |
-| [Roadmap](roadmap.md) | Fourteen of seventeen milestones are complete. Work on native library exports is in progress. |
+| [Roadmap](roadmap.md) | Fifteen of seventeen milestones are complete. The extended base class library is next. |
 | [Verification](verification.md) | The test harness and the results of the latest recorded run |
 | [`analyzers/`](../analyzers/) | The Roslyn analyser, the shared `ARC3xxx` catalogue, and their xUnit tests |
 | [`AGENTS.md`](../AGENTS.md) | Contributor guide: the invariants you must preserve and the change checklist |

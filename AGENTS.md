@@ -143,7 +143,7 @@ honoured, and a namespace is part of a type's identity. A global
 
 The verification baseline, the lifetime pass, deterministic finalisers, and
 exceptions have landed, and so has M6, the ordinary C# surface. The roadmap
-records M7 through M13 as complete. M14, shared source libraries, is next in
+records M7 through M15 as complete. M16, the extended base class library, is next in
 the [Roadmap](docs/roadmap.md). A defect in the emitter or the runtime may still
 be fixed. A defect in binding is fixed in the Roslyn lowering.
 

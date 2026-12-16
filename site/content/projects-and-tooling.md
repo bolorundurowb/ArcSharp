@@ -246,6 +246,25 @@ only on success. In .NET, use `DllImport` with `CallingConvention.Cdecl`, return
 `int` for the status and pass the result by reference. Fatal runtime failures,
 such as allocation failure or finaliser resurrection, terminate the host.
 
+From the repository root on Windows x64, build one sample library and run
+both hosts.
+
+```powershell
+dotnet build -c Release
+$work = Join-Path ([IO.Path]::GetTempPath()) "arcsharp-native-sample"
+New-Item -ItemType Directory -Force -Path $work | Out-Null
+$clang = "C:/Program Files/LLVM/bin/clang.exe"
+dotnet bin/Release/net11.0/arcsharp.dll samples/native_lib.cs --library --verify `
+  --target windows --clang $clang --runtime runtime/arc_runtime.c -o "$work/native_lib_cli"
+& $clang samples/native_lib_host.c "-I$work" "$work/native_lib_cli.lib" -o "$work/native_lib_host.exe"
+& "$work/native_lib_host.exe"
+dotnet run --project samples/native_lib_dotnet_host.csproj --artifacts-path "$work/dotnet" -- "$work/native_lib_cli.dll"
+```
+
+Both hosts print `sum=42 mixed=65110 fma=11.5 acc=12`. The
+[native library guide](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/features/native-shared-libraries.md#run-the-c-and-net-hosts)
+also gives the Linux and macOS commands.
+
 ## Shared library sample
 
 The repository includes two applications that call `Labels.Format(21)`.
