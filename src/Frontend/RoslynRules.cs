@@ -312,7 +312,10 @@ sealed partial class RoslynLowering
 
         public override void VisitAttribute(AttributeSyntax node)
         {
-            if (node.SyntaxTree.FilePath != "corelib/Tasks.cs" || node.Name.ToString() != "AsyncMethodBuilder")
+            var isAsyncBuilder = node.SyntaxTree.FilePath == "corelib/Tasks.cs" && node.Name.ToString() == "AsyncMethodBuilder";
+            var isUnmanagedExport = _model.GetTypeInfo(node).Type is INamedTypeSymbol { Name: "UnmanagedCallersOnlyAttribute" } attrType
+                && attrType.ContainingNamespace.ToDisplayString() == "System.Runtime.InteropServices";
+            if (!isAsyncBuilder && !isUnmanagedExport)
             {
                 Reject(node, "attributes are not supported");
             }

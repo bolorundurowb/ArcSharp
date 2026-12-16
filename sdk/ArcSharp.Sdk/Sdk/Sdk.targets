@@ -96,6 +96,7 @@
 
     <Copy SourceFiles="$(_ArcSharpObjectBase)$(ArcSharpOutputSuffix)" DestinationFolder="$(OutDir)" />
     <Copy Condition="'$(ArcSharpTarget)' == 'windows'" SourceFiles="$(_ArcSharpObjectBase).pdb" DestinationFolder="$(OutDir)" />
+    <Copy Condition="'$(OutputType)' == 'Library' And Exists('$(_ArcSharpObjectBase).h')" SourceFiles="$(_ArcSharpObjectBase).h" DestinationFolder="$(OutDir)" />
     <Touch Files="$(_ArcSharpSuccessFile)" AlwaysCreate="true" />
   </Target>
 

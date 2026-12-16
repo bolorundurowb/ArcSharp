@@ -36,6 +36,27 @@ Set `<OutputType>Library</OutputType>` in an `ArcSharp.Sdk` project:
 
 `dotnet build` passes `--library` to the compiler and copies the produced shared library (and `.pdb` on Windows) into the output directory.
 
+## Explicit C ABI exports
+
+Mark individual non-generic `static` methods with `[System.Runtime.InteropServices.UnmanagedCallersOnly(EntryPoint = "<name>")]` to export them with the platform C calling convention:
+
+```csharp
+using System.Runtime.InteropServices;
+
+public static class MathOps
+{
+    [UnmanagedCallersOnly(EntryPoint = "add_i32")]
+    public static int Add(int a, int b) => a + b;
+}
+```
+
+Supported parameter types are `sbyte`, `byte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, and `double`. Supported return types are the same set plus `void`.
+
+- Invalid signatures, non-static or generic methods, `ref`/`out`/`in`/`params` parameters, `CallConvs`, or missing/invalid `EntryPoint` names report `ARC2019`.
+- Duplicate `EntryPoint` names report `ARC2020`.
+- When a library has one or more exports, the compiler writes a C header `<base>.h` containing `extern "C"` declarations, and `ArcSharp.Sdk` copies it to the output directory.
+- Internal ArcSharp symbols and runtime functions are hidden from the public symbol table (`dllexport` only on Windows; `-fvisibility=hidden` and hidden LLVM visibility on Linux and macOS).
+
 ## Implementation decisions
 
 - **No `main` function in library mode.** When `--library` is set, Roslyn binds with `OutputKind.DynamicallyLinkedLibrary` so `Main` is not required, and the LLVM emitter omits the executable `main` wrapper.

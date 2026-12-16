@@ -150,8 +150,8 @@ public static class Compilation
             : o.Target switch
             {
                 "windows" => ["-shared"],
-                "macos-arm64" => ["-dynamiclib", "-fPIC"],
-                _ => ["-shared", "-fPIC"]
+                "macos-arm64" => ["-dynamiclib", "-fPIC", "-fvisibility=hidden"],
+                _ => ["-shared", "-fPIC", "-fvisibility=hidden"]
             };
         string[] linkArgs = windows
             ? [$"--target={triple}", .. runtimeDefines, .. sharedFlags, objPath, o.Runtime, "-g", "-gcodeview", "-o", outputPath,
@@ -170,6 +170,13 @@ public static class Compilation
             Console.Error.WriteLine($"[arcsharp] wrote {pdbPath}");
         }
 
+        if (o.Library && program.Exports.Count > 0)
+        {
+            var headerPath = baseName + ".h";
+            WriteExportsHeader(headerPath, program.Exports);
+            Console.Error.WriteLine($"[arcsharp] wrote {headerPath}");
+        }
+
         if (o.Run)
         {
             Console.Error.WriteLine($"[arcsharp] running {outputPath}");
@@ -178,6 +185,52 @@ public static class Compilation
 
         return 0;
     }
+
+    private static void WriteExportsHeader(string path, IReadOnlyList<NativeExport> exports)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("#ifndef ARCSHARP_EXPORTS_H");
+        sb.AppendLine("#define ARCSHARP_EXPORTS_H");
+        sb.AppendLine();
+        sb.AppendLine("#include <stdint.h>");
+        sb.AppendLine();
+        sb.AppendLine("#ifdef __cplusplus");
+        sb.AppendLine("extern \"C\" {");
+        sb.AppendLine("#endif");
+        sb.AppendLine();
+        foreach (var export in exports)
+        {
+            var ret = CTypeName(export.Method.ReturnType);
+            var parameters = export.Method.Parameters.Count == 0
+                ? "void"
+                : string.Join(", ", export.Method.Parameters.Select(p => $"{CTypeName(p.Type)} {p.Name}"));
+            sb.AppendLine($"{ret} {export.EntryPoint}({parameters});");
+        }
+
+        sb.AppendLine();
+        sb.AppendLine("#ifdef __cplusplus");
+        sb.AppendLine("}");
+        sb.AppendLine("#endif");
+        sb.AppendLine();
+        sb.AppendLine("#endif");
+        File.WriteAllText(path, sb.ToString());
+    }
+
+    private static string CTypeName(TypeSymbol type) => type.Name switch
+    {
+        "void" => "void",
+        "sbyte" => "int8_t",
+        "byte" => "uint8_t",
+        "short" => "int16_t",
+        "ushort" => "uint16_t",
+        "int" => "int32_t",
+        "uint" => "uint32_t",
+        "long" => "int64_t",
+        "ulong" => "uint64_t",
+        "float" => "float",
+        "double" => "double",
+        _ => throw new InvalidOperationException($"unsupported C export type '{type.Name}'")
+    };
 
     private static int Exec(string file, string[] args)
     {

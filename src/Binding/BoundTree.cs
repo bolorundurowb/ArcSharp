@@ -538,10 +538,13 @@ public sealed class BoundProgram
     public ReflectionTypes? Reflection;
     public List<TypeSymbol> Types = [];
     public List<BoundMethodBody> MethodBodies = [];
+    public List<NativeExport> Exports = [];
     public int InterfaceSelectorCount;
     public MethodSymbol? Entry;
     public MethodSymbol? ClearAsyncScheduler;
 }
+
+public sealed record NativeExport(string EntryPoint, MethodSymbol Method);
 
 public sealed record ReflectionTypes(TypeSymbol Type, TypeSymbol Field, TypeSymbol Method,
     TypeSymbol String, TypeSymbol Object, IReadOnlyDictionary<string, TypeSymbol> FrameworkBases);
