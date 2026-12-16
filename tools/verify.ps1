@@ -95,9 +95,15 @@ try {
             [int]      $ExpectedExitCode = 0,
             [switch]   $NoBounds,
             [switch]   $UseDefaultOptimisation,
-            [switch]   $ResponseFile
+            [switch]   $ResponseFile,
+            [string]   $InputResponse,
+            [string]   $LibraryDirectory
         )
         $srcs = @($Sources | ForEach-Object { Join-Path $root "samples/$_.cs" })
+        if ($InputResponse) { $srcs += "@$InputResponse" }
+        if ($LibraryDirectory) {
+            $srcs += @(Get-ChildItem -LiteralPath $LibraryDirectory -Filter "*.cs" -File | Sort-Object Name | ForEach-Object { $_.FullName })
+        }
         $outBase = Join-Path $build "out/$Name"
         $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--verify", "--run")
         if (-not $UseDefaultOptimisation) { $a += "-O$OptLevel" }
@@ -459,6 +465,8 @@ try {
         $nativeArc -ceq "[arc] alloc=3 dead=3 freed=3 live=0"
     Write-SdkResult "sdk/source-app" $nativeOk "exit=$($native.ExitCode) $nativeArc" ($native.Out + $native.Err)
 
+    $projectRun = Invoke-Captured (@("run", "--no-build", "--project", $sourceApp) + $sdkProps) -Environment $sdkEnv
+
     function Invoke-SourceBuild {
         return Invoke-Captured (@("build", $sourceApp) + $sdkProps) -Environment $sdkEnv
     }
@@ -483,7 +491,7 @@ try {
     $sameIr = $firstEmit.ExitCode -eq 0 -and $secondEmit.ExitCode -eq 0 -and
         (Get-FileHash -LiteralPath "$firstIr.ll").Hash -eq (Get-FileHash -LiteralPath "$secondIr.ll").Hash
     Write-SdkResult "sdk/source-ir" $sameIr "identical LLVM IR with shared dependency" ($firstEmit.Err + $secondEmit.Err)
-    Invoke-Sample source_shuffled "alloc=3 dead=3 freed=3 live=0" "twice=42" @("libs/TextTools/Labels", "sdk/source_app/Program", "libs/Numbers/Scale")
+    Invoke-Sample source_shuffled "alloc=3 dead=3 freed=3 live=0" "twice=42" @("libs/TextTools/Labels", "sdk/source_app/Program") -LibraryDirectory (Join-Path $root "samples/libs/Numbers")
     [IO.File]::WriteAllText($sourceApp, $appXml)
 
     $numbersXml = [IO.File]::ReadAllText($numbers)
@@ -515,72 +523,37 @@ try {
     $pkgRoot = Join-Path $build "source packages"
     New-Item -ItemType Directory -Force -Path $pkgRoot | Out-Null
     Set-Content -LiteralPath (Join-Path $pkgRoot "nuget.config") -Value $sdkNuGetConfig -Encoding utf8
-    $analyserPack = Invoke-Captured @("pack", (Join-Path $root "analyzers/ArcSharp.Analyzers/ArcSharp.Analyzers.csproj"), "-c", "Release", "-o", $SdkFeed, "-v", "q") -Environment $sdkEnv
+    $analyserPack = Invoke-Captured @("pack", (Join-Path $root "analyzers/ArcSharp.Analyzers/ArcSharp.Analyzers.csproj"), "-c", "Release", "-o", $SdkFeed, "--no-restore", "-v", "q")
 
     $pkgNumbersDir = Join-Path $pkgRoot "Numbers"
     New-Item -ItemType Directory -Force -Path $pkgNumbersDir | Out-Null
     Copy-Item -LiteralPath (Join-Path $root "samples/libs/Numbers/Scale.cs") -Destination $pkgNumbersDir
-    Set-Content -LiteralPath (Join-Path $pkgNumbersDir "Numbers.csproj") -Encoding utf8 -Value @'
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
-    <ArcSharpLibrary>true</ArcSharpLibrary>
-    <PackageId>Sample.Numbers</PackageId>
-    <Version>1.0.0</Version>
-    <PackageTags>arcsharp-source</PackageTags>
-    <IncludeBuildOutput>false</IncludeBuildOutput>
-    <NoWarn>$(NoWarn);NU5128</NoWarn>
-  </PropertyGroup>
-  <ItemGroup>
-    <Content Include="Scale.cs" Pack="true" PackagePath="contentFiles/cs/any/Scale.cs" BuildAction="Compile" />
-  </ItemGroup>
-</Project>
-'@
+    Copy-Item -LiteralPath (Join-Path $root "samples/libs/Numbers/Numbers.csproj") -Destination $pkgNumbersDir
     $numPack = Invoke-Captured @("pack", (Join-Path $pkgNumbersDir "Numbers.csproj"), "-c", "Release", "-o", $SdkFeed, "-v", "q") -Environment $sdkEnv
 
     $pkgTextDir = Join-Path $pkgRoot "TextTools"
     New-Item -ItemType Directory -Force -Path $pkgTextDir | Out-Null
     Copy-Item -LiteralPath (Join-Path $root "samples/libs/TextTools/Labels.cs") -Destination $pkgTextDir
-    Set-Content -LiteralPath (Join-Path $pkgTextDir "TextTools.csproj") -Encoding utf8 -Value @'
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
-    <ArcSharpLibrary>true</ArcSharpLibrary>
-    <PackageId>Sample.TextTools</PackageId>
-    <Version>1.0.0</Version>
-    <PackageTags>arcsharp-source</PackageTags>
-    <IncludeBuildOutput>false</IncludeBuildOutput>
-    <NoWarn>$(NoWarn);NU5128</NoWarn>
-  </PropertyGroup>
-  <ItemGroup>
-    <PackageReference Include="Sample.Numbers" Version="1.0.0" PrivateAssets="analyzers;build" />
-    <Content Include="Labels.cs" Pack="true" PackagePath="contentFiles/cs/any/Labels.cs" BuildAction="Compile" />
-  </ItemGroup>
-</Project>
-'@
-    $txtPack = Invoke-Captured @("pack", (Join-Path $pkgTextDir "TextTools.csproj"), "-c", "Release", "-o", $SdkFeed, "-v", "q") -Environment $sdkEnv
+    Copy-Item -LiteralPath (Join-Path $root "samples/libs/TextTools/TextTools.csproj") -Destination $pkgTextDir
+    $txtPack = Invoke-Captured @("pack", (Join-Path $pkgTextDir "TextTools.csproj"), "-p:UseSourcePackages=true", "-c", "Release", "-o", $SdkFeed, "-v", "q") -Environment $sdkEnv
     $packsOk = $analyserPack.ExitCode -eq 0 -and $numPack.ExitCode -eq 0 -and $txtPack.ExitCode -eq 0
     Write-SdkResult "sdk/package-pack" $packsOk "Numbers, TextTools and analyser packed" ($analyserPack.Err + $numPack.Err + $txtPack.Err)
 
     $pkgAppDir = Join-Path $pkgRoot "app"
     New-Item -ItemType Directory -Force -Path $pkgAppDir | Out-Null
-    Copy-Item -LiteralPath (Join-Path $root "samples/sdk/source_app/Program.cs") -Destination $pkgAppDir
+    Copy-Item -LiteralPath (Join-Path $root "samples/sdk/pkg_app/Program.cs") -Destination $pkgAppDir
     $pkgApp = Join-Path $pkgAppDir "pkg_app.csproj"
-    Set-Content -LiteralPath $pkgApp -Encoding utf8 -Value @'
-<Project Sdk="ArcSharp.Sdk/0.3.1">
-  <PropertyGroup>
-    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
-  </PropertyGroup>
-  <ItemGroup>
-    <PackageReference Include="Sample.TextTools" Version="1.0.0" />
-    <PackageReference Include="ArcSharp.Analyzers" Version="0.3.1" PrivateAssets="all" />
-  </ItemGroup>
-</Project>
-'@
+    Copy-Item -LiteralPath (Join-Path $root "samples/sdk/pkg_app/pkg_app.csproj") -Destination $pkgAppDir
     $pkgRun = Invoke-Captured (@("run", "--project", $pkgApp) + $sdkProps) -Environment $sdkEnv
     $pkgArc = ($pkgRun.Err -split "`r?`n" | Where-Object { $_ -match '\[arc\] alloc=' }) -join ""
     $pkgRunOk = $pkgRun.ExitCode -eq 0 -and $pkgRun.Out.Contains("twice=42") -and $pkgArc -ceq "[arc] alloc=3 dead=3 freed=3 live=0"
     Write-SdkResult "sdk/package-app" $pkgRunOk "exit=$($pkgRun.ExitCode) $pkgArc" ($pkgRun.Out + $pkgRun.Err)
+
+    $packageRun = Invoke-Captured (@("run", "--no-build", "--project", $pkgApp) + $sdkProps) -Environment $sdkEnv
+    $same = $nativeOk -and $pkgRunOk -and $projectRun.ExitCode -eq 0 -and $packageRun.ExitCode -eq 0 -and
+        $projectRun.Out.Trim() -ceq "twice=42" -and $projectRun.Out -ceq $packageRun.Out -and $nativeArc -ceq $pkgArc
+    Write-SdkResult "sdk/library-parity" $same "identical stdout and ARC counts" ($projectRun.Out + $projectRun.Err + $packageRun.Out + $packageRun.Err)
+    Invoke-Sample package_response "alloc=3 dead=3 freed=3 live=0" "twice=42" @() -InputResponse (Join-Path $pkgAppDir "obj/Debug/pkg_app.rsp")
 
     $pkgRsp = @(Get-Content -LiteralPath (Join-Path $pkgAppDir "obj/Debug/pkg_app.rsp") -ErrorAction SilentlyContinue)
     $pkgOrderOk = $pkgRsp.Count -eq 7 -and
@@ -614,7 +587,7 @@ try {
     $formatProject = Join-Path $pkgTextDir "TextTools.csproj"
     $formatXml = [IO.File]::ReadAllText($formatProject).Replace("Sample.TextTools", "Sample.Format").Replace("Sample.Numbers", "Sample.Bundle")
     [IO.File]::WriteAllText($formatProject, $formatXml)
-    $format = Invoke-Captured @("pack", $formatProject, "-o", $SdkFeed) -Environment $sdkEnv
+    $format = Invoke-Captured @("pack", $formatProject, "-p:UseSourcePackages=true", "-o", $SdkFeed) -Environment $sdkEnv
     [IO.File]::WriteAllText($pkgApp, [IO.File]::ReadAllText($pkgApp).Replace("Sample.TextTools", "Sample.Format"))
     $stale = Invoke-Captured @("restore", $pkgApp, "--locked-mode") -Environment $sdkEnv
     Write-SdkResult "sdk/package-stale-lock" ($stale.ExitCode -ne 0 -and ($stale.Out + $stale.Err) -match "NU1004") "changed dependency rejected" ($stale.Out + $stale.Err)
@@ -623,6 +596,33 @@ try {
     $bundleOk = $bundle.ExitCode -eq 0 -and $format.ExitCode -eq 0 -and $viaBundle.ExitCode -eq 0 -and
         $bundleRsp.Count -eq 7 -and $bundleRsp[2] -ceq "Sample.Numbers/1.0.0" -and $bundleRsp[5] -ceq "Sample.Format/1.0.0"
     Write-SdkResult "sdk/package-metapackage" $bundleOk "Numbers before Format, Bundle excluded" ($bundle.Out + $format.Out + $viaBundle.Out + ($bundleRsp -join " "))
+
+    # Pack invalid source without asking the managed compiler to accept it first.
+    $probeDir = Join-Path $pkgRoot "diagnostics"
+    New-Item -ItemType Directory -Force -Path $probeDir | Out-Null
+    $probeProject = Join-Path $probeDir "probe.csproj"
+    Set-Content -LiteralPath (Join-Path $probeDir "Program.cs") -Value "class Program { static void Main() {} }"
+    function Test-PackageDiagnostic {
+        param([string] $Name, [string] $Source, [string] $Code, [string] $Extra = "")
+        $id = "Sample.$Name"
+        [IO.File]::WriteAllText((Join-Path $pkgNumbersDir "Scale.cs"), $Source)
+        $packed = Invoke-Captured @("pack", (Join-Path $pkgNumbersDir "Numbers.csproj"), "--no-build", "-c", "Release", "-p:PackageId=$id", "-o", $SdkFeed) -Environment $sdkEnv
+        $references = "<PackageReference Include='$id' Version='1.0.0' />" + $Extra
+        [IO.File]::WriteAllText($probeProject, "<Project Sdk='ArcSharp.Sdk/0.3.1'><ItemGroup>$references</ItemGroup></Project>")
+        $result = Invoke-Captured (@("build", $probeProject, "-p:TreatWarningsAsErrors=true") + $sdkProps) -Environment $sdkEnv
+        $output = $result.Out + $result.Err
+        $ok = $packed.ExitCode -eq 0 -and $result.ExitCode -ne 0 -and
+            $output -match ("Scale\.cs.*" + $Code + ".*" + [regex]::Escape("$id/1.0.0"))
+        if ($Extra) { $ok = $ok -and $output.Contains("Sample.Numbers/1.0.0") }
+        Write-SdkResult "sdk/package-$Name" $ok "$Code from $id" ($packed.Out + $packed.Err + $output)
+    }
+    Test-PackageDiagnostic Unsupported 'class Bad { void Run() { lock (this) {} } }' ARC3001
+    Test-PackageDiagnostic MissingApi 'class Bad { System.IO.Stream stream; }' CS0234
+    Test-PackageDiagnostic Reserved 'namespace System; class Bad {}' ARC2018
+    Test-PackageDiagnostic Duplicate 'namespace Sample.Numbers; public static class Scale {}' CS0101 "<PackageReference Include='Sample.Numbers' Version='1.0.0' />"
+    Test-PackageDiagnostic Cycle 'public class Node { public Node Next; }' ARC3100
+    $quiet = Invoke-Captured @($dll, "--check", ("@" + (Join-Path $probeDir "obj/Debug/probe.rsp")), "-Werror", "--nowarn", "ARC3100")
+    Write-SdkResult "sdk/package-nowarn" ($quiet.ExitCode -eq 0 -and $quiet.Err -notmatch "ARC3100") "package cycle suppressed" $quiet.Err
 
     # Untagged C# compile content package must be rejected.
     $untaggedDir = Join-Path $pkgRoot "Untagged"
@@ -685,7 +685,7 @@ try {
     $unrestored = Invoke-Captured (@("build", $binaryApp, "--no-restore") + $sdkProps) -Environment $sdkEnv
     Write-SdkResult "sdk/package-missing-assets" ($unrestored.ExitCode -ne 0 -and ($unrestored.Out + $unrestored.Err) -match "dotnet restore") "package validation requires restore" ($unrestored.Out + $unrestored.Err)
     $binaryBuild = Invoke-Captured (@("build", $binaryApp) + $sdkProps) -Environment $sdkEnv
-    Write-SdkResult "sdk/package-assembly-only" ($binaryBuild.ExitCode -ne 0 -and ($binaryBuild.Out + $binaryBuild.Err) -match "compiled assembly assets") "assembly-only package rejected" ($binaryBuild.Out + $binaryBuild.Err)
+    Write-SdkResult "sdk/package-assembly-only" ($binaryBuild.ExitCode -ne 0 -and ($binaryBuild.Out + $binaryBuild.Err) -match "Sample\.BinaryLib/1\.0\.0.*compiled assembly assets") "assembly-only package rejected" ($binaryBuild.Out + $binaryBuild.Err)
 
     Invoke-Sample generics "alloc=72 dead=72 freed=72 live=0" "generics PASS" @("generics", "generics_lib")
     Invoke-Sample generic_structs "alloc=28 dead=28 freed=28 live=0" "layout=20,30,99,40" @("generic_structs")

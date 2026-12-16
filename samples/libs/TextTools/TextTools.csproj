@@ -1,9 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
-    <PropertyGroup>
-        <TargetFramework>net11.0</TargetFramework>
-        <ArcSharpLibrary>true</ArcSharpLibrary>
-    </PropertyGroup>
-    <ItemGroup>
-        <ProjectReference Include="../Numbers/Numbers.csproj" />
-    </ItemGroup>
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ArcSharpLibrary>true</ArcSharpLibrary>
+    <PackageId>Sample.TextTools</PackageId>
+    <Version>1.0.0</Version>
+    <PackageTags>arcsharp-source</PackageTags>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Numbers/Numbers.csproj" Condition="'$(UseSourcePackages)' != 'true'" />
+    <PackageReference Condition="'$(UseSourcePackages)' == 'true'" Include="Sample.Numbers" Version="1.0.0" PrivateAssets="analyzers;build" />
+    <Content Include="Labels.cs" Pack="true" PackagePath="contentFiles/cs/any/Labels.cs" BuildAction="Compile" />
+  </ItemGroup>
 </Project>
