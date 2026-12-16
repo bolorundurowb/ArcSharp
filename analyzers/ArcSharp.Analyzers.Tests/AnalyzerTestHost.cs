@@ -12,13 +12,17 @@ internal static class AnalyzerTestHost
 {
     private static readonly ImmutableArray<MetadataReference> References = LoadReferences();
 
+    public static Task<ImmutableArray<Diagnostic>> AnalyzeAsync(DiagnosticAnalyzer analyzer, string source) =>
+        AnalyzeAsync(analyzer, ("Program.cs", source));
+
     public static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(
-        DiagnosticAnalyzer analyzer, string source)
+        DiagnosticAnalyzer analyzer, params (string Path, string Source)[] inputs)
     {
-        var tree = CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.CSharp12));
+        var options = new CSharpParseOptions(LanguageVersion.CSharp12);
+        var trees = inputs.Select(input => CSharpSyntaxTree.ParseText(input.Source, options, input.Path));
         var compilation = CSharpCompilation.Create(
             "ArcSharpAnalyzerTests",
-            new[] { tree },
+            trees,
             References,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true));
 
