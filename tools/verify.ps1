@@ -58,9 +58,9 @@ try {
     # The compiler writes progress lines such as "[arcsharp] wrote ..." there,
     # so read both streams from the process instead of calling dotnet directly.
     function Invoke-Captured {
-        param([string[]] $Arguments, [hashtable] $Environment)
+        param([string[]] $Arguments, [hashtable] $Environment, [string] $Executable = "dotnet")
         $start = New-Object System.Diagnostics.ProcessStartInfo
-        $start.FileName = "dotnet"
+        $start.FileName = $Executable
         $start.WorkingDirectory = $root
         $start.UseShellExecute = $false
         $start.RedirectStandardOutput = $true
@@ -440,6 +440,50 @@ try {
     $diagProject = New-SdkProject "sdk-diagnostic" (Join-Path $root "samples/negative/break.cs")
     $diag = Invoke-Captured (@("build", $diagProject) + $sdkProps) -Environment $sdkEnv
     Write-SdkResult "sdk/diagnostic" (($diag.ExitCode -ne 0) -and (($diag.Out + $diag.Err) -match "CS0139")) "exit=$($diag.ExitCode), compiler error reported" ($diag.Out + $diag.Err)
+
+    # M15.1 & M15.2: native shared library output and explicit C ABI exports.
+    $sharedExt = if ($Target -eq "windows") { ".dll" } elseif ($Target -eq "macos-arm64") { ".dylib" } else { ".so" }
+    $cliLibBase = Join-Path $build "native_lib_cli"
+    $cliLibPath = $cliLibBase + $sharedExt
+    $cliHeaderPath = $cliLibBase + ".h"
+    $cliLib = Invoke-Captured @($dll, (Join-Path $root "samples/native_lib.cs"), "--library", "-o", $cliLibBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--verify")
+    $cliLibExists = (Test-Path -LiteralPath $cliLibPath) -and (Test-Path -LiteralPath $cliHeaderPath)
+    Write-SdkResult "native-lib/cli" (($cliLib.ExitCode -eq 0) -and $cliLibExists) "exit=$($cliLib.ExitCode), output=$(Split-Path -Leaf $cliLibPath)" ($cliLib.Out + $cliLib.Err)
+
+    $cHostExe = Join-Path $build ("native_lib_host" + $(if ($Target -eq "windows") { ".exe" } else { "" }))
+    $cHostLinkArgs = if ($Target -eq "windows") {
+        @((Join-Path $root "samples/native_lib_host.c"), "-I$build", ($cliLibBase + ".lib"), "-o", $cHostExe)
+    } else {
+        @((Join-Path $root "samples/native_lib_host.c"), "-I$build", $cliLibPath, "-Wl,-rpath,$build", "-o", $cHostExe)
+    }
+    $cHostBuild = Invoke-Captured $cHostLinkArgs -Executable $Clang
+    if ($cHostBuild.ExitCode -eq 0) {
+        $cHostRun = Invoke-Captured @() -Executable $cHostExe
+        Write-SdkResult "native-lib/c-host" (($cHostRun.ExitCode -eq 0) -and ($cHostRun.Out -match "sum=42 mixed=65110 fma=11\.5 acc=12")) "exit=$($cHostRun.ExitCode)" ($cHostRun.Out + $cHostRun.Err)
+    } else {
+        Write-SdkResult "native-lib/c-host" $false "clang exit=$($cHostBuild.ExitCode)" ($cHostBuild.Out + $cHostBuild.Err)
+    }
+
+    $cliLibRun = Invoke-Captured @($dll, (Join-Path $root "samples/native_lib.cs"), "--library", "--run", "-o", $cliLibBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime)
+    Write-SdkResult "native-lib/cli-reject-run" (($cliLibRun.ExitCode -eq 2) -and ($cliLibRun.Err -match "--run cannot be used with --library")) "exit=$($cliLibRun.ExitCode)" ($cliLibRun.Out + $cliLibRun.Err)
+
+    $dupExport = Invoke-Captured @($dll, (Join-Path $root "samples/negative/export_duplicate.cs"), "--library", "-o", (Join-Path $build "export_dup"), "--target", $Target, "--clang", $Clang, "--runtime", $runtime)
+    Write-SdkResult "native-lib/reject-duplicate" (($dupExport.ExitCode -ne 0) -and ($dupExport.Err -match "ARC2020")) "exit=$($dupExport.ExitCode)" ($dupExport.Out + $dupExport.Err)
+
+    $badExport = Invoke-Captured @($dll, (Join-Path $root "samples/negative/export_unsupported.cs"), "--library", "-o", (Join-Path $build "export_bad"), "--target", $Target, "--clang", $Clang, "--runtime", $runtime)
+    Write-SdkResult "native-lib/reject-unsupported" (($badExport.ExitCode -ne 0) -and ($badExport.Err -match "ARC2019")) "exit=$($badExport.ExitCode)" ($badExport.Out + $badExport.Err)
+
+    $sdkLibDir = Join-Path $build "sdk/native-lib"
+    New-Item -ItemType Directory -Force -Path $sdkLibDir | Out-Null
+    Copy-Item -LiteralPath (Join-Path $root "samples/sdk/native_lib/native_lib.csproj") -Destination $sdkLibDir
+    Copy-Item -LiteralPath (Join-Path $root "samples/sdk/native_lib/Library.cs") -Destination $sdkLibDir
+    Set-Content -LiteralPath (Join-Path $sdkLibDir "nuget.config") -Value $sdkNuGetConfig -Encoding utf8
+    $sdkLibProject = Join-Path $sdkLibDir "native_lib.csproj"
+    $sdkLibBuild = Invoke-Captured (@("build", $sdkLibProject) + $sdkProps) -Environment $sdkEnv
+    $sdkLibOutput = Join-Path $sdkLibDir "bin/Debug/native_lib$sharedExt"
+    $sdkLibExists = (Test-Path -LiteralPath $sdkLibOutput) -and (Test-Path -LiteralPath (Join-Path $sdkLibDir "bin/Debug/native_lib.h"))
+    $sdkLibPdbOk = ($Target -ne "windows") -or (Test-Path -LiteralPath (Join-Path $sdkLibDir "bin/Debug/native_lib.pdb"))
+    Write-SdkResult "native-lib/sdk" (($sdkLibBuild.ExitCode -eq 0) -and $sdkLibExists -and $sdkLibPdbOk) "exit=$($sdkLibBuild.ExitCode), output=$(Split-Path -Leaf $sdkLibOutput)" ($sdkLibBuild.Out + $sdkLibBuild.Err)
 
     # Keep the graph outside the repository and exercise the packed SDK, including paths with spaces.
     $graph = Join-Path $build "source projects"

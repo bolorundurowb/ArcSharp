@@ -8,3 +8,10 @@ public enum UnmanagedType
 public sealed class InAttribute : Attribute
 {
 }
+
+[AttributeUsage(AttributeTargets.Method, Inherited = false)]
+public sealed class UnmanagedCallersOnlyAttribute : Attribute
+{
+    public Type[] CallConvs;
+    public string EntryPoint;
+}

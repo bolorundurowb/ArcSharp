@@ -5,11 +5,12 @@ using LLVMSharp.Interop;
 
 namespace ArcSharp.CodeGen;
 
-public sealed partial class Emitter(BoundProgram program, string triple, LifetimeAnalysis lifetime, bool boundsChecks = true)
+public sealed partial class Emitter(BoundProgram program, string triple, LifetimeAnalysis lifetime, bool boundsChecks = true, bool library = false)
 {
     private readonly BoundProgram _program = program;
     private readonly string _triple = triple;
     private readonly bool _boundsChecks = boundsChecks;
+    private readonly bool _library = library;
 
     private readonly Dictionary<string, string> _siteOperands = [];
 

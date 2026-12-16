@@ -14,6 +14,7 @@ public sealed class Options
     public List<SourceInput> Inputs { get; } = [];
     public string Output = "";
     public string Target = "windows";
+    public bool Library;
     public bool Check;
     public bool EmitLlvmOnly;
     public bool DumpOwnership;
@@ -53,6 +54,12 @@ public static class Compilation
             return 2;
         }
 
+        if (o.Library && o.Run)
+        {
+            Console.Error.WriteLine("error: --run cannot be used with --library");
+            return 2;
+        }
+
         var windows = o.Target == "windows";
         string[] linkLibraries = o.Target is "linux-x64" or "linux-arm64" ? ["-lm"] : [];
         var diags = new List<(string file, Diagnostic d)>();
@@ -66,7 +73,7 @@ public static class Compilation
             }
         }
 
-        var program = RoslynFrontend.Bind(o.Inputs, diags, o.Check);
+        var program = RoslynFrontend.Bind(o.Inputs, diags, o.Check || o.Library);
         diags.RemoveAll(x => x.d.Severity == DiagnosticSeverity.Warning && o.SuppressedWarnings.Contains(x.d.Id));
 
         foreach (var (file, d) in diags)
@@ -94,7 +101,7 @@ public static class Compilation
             return 0;
         }
 
-        var emitter = new Emitter(program, triple, lifetime, o.BoundsChecks);
+        var emitter = new Emitter(program, triple, lifetime, o.BoundsChecks, o.Library);
         using var context = LlvmObjectWriter.CreateContext();
         if (!emitter.TryEmitModule(context, out var emittedModule, out var emitError))
         {
@@ -120,7 +127,14 @@ public static class Compilation
             return 0;
         }
 
-        var exe = baseName + (windows ? ".exe" : "");
+        var outputPath = o.Library
+            ? baseName + (o.Target switch
+            {
+                "windows" => ".dll",
+                "macos-arm64" => ".dylib",
+                _ => ".so"
+            })
+            : baseName + (windows ? ".exe" : "");
         var objPath = baseName + (windows ? ".obj" : ".o");
         if (!LlvmObjectWriter.TryWriteObject(module, triple, objPath, o.OptLevel, out var objectError))
         {
@@ -131,10 +145,18 @@ public static class Compilation
         Console.Error.WriteLine($"[arcsharp] wrote {objPath}");
         var pdbPath = baseName + ".pdb";
         string[] runtimeDefines = o.Verify ? ["-DARC_VERIFY"] : [];
+        string[] sharedFlags = !o.Library
+            ? []
+            : o.Target switch
+            {
+                "windows" => ["-shared"],
+                "macos-arm64" => ["-dynamiclib", "-fPIC", "-fvisibility=hidden"],
+                _ => ["-shared", "-fPIC", "-fvisibility=hidden"]
+            };
         string[] linkArgs = windows
-            ? [$"--target={triple}", .. runtimeDefines, objPath, o.Runtime, "-g", "-gcodeview", "-o", exe,
+            ? [$"--target={triple}", .. runtimeDefines, .. sharedFlags, objPath, o.Runtime, "-g", "-gcodeview", "-o", outputPath,
                 "-Xlinker", "/DEBUG:FULL", "-Xlinker", $"/PDB:{Path.GetFullPath(pdbPath)}"]
-            : [$"--target={triple}", .. runtimeDefines, objPath, o.Runtime, "-o", exe, .. linkLibraries];
+            : [$"--target={triple}", .. runtimeDefines, .. sharedFlags, objPath, o.Runtime, "-o", outputPath, .. linkLibraries];
         var linkExitCode = Exec(o.Clang, linkArgs);
         if (linkExitCode != 0)
         {
@@ -142,20 +164,73 @@ public static class Compilation
             return linkExitCode;
         }
 
-        Console.Error.WriteLine($"[arcsharp] wrote {exe}");
+        Console.Error.WriteLine($"[arcsharp] wrote {outputPath}");
         if (windows)
         {
             Console.Error.WriteLine($"[arcsharp] wrote {pdbPath}");
         }
 
+        if (o.Library && program.Exports.Count > 0)
+        {
+            var headerPath = baseName + ".h";
+            WriteExportsHeader(headerPath, program.Exports);
+            Console.Error.WriteLine($"[arcsharp] wrote {headerPath}");
+        }
+
         if (o.Run)
         {
-            Console.Error.WriteLine($"[arcsharp] running {exe}");
-            return Exec(Path.IsPathRooted(exe) || exe.Contains('/') || exe.Contains('\\') ? exe : "./" + exe, []);
+            Console.Error.WriteLine($"[arcsharp] running {outputPath}");
+            return Exec(Path.IsPathRooted(outputPath) || outputPath.Contains('/') || outputPath.Contains('\\') ? outputPath : "./" + outputPath, []);
         }
 
         return 0;
     }
+
+    private static void WriteExportsHeader(string path, IReadOnlyList<NativeExport> exports)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("#ifndef ARCSHARP_EXPORTS_H");
+        sb.AppendLine("#define ARCSHARP_EXPORTS_H");
+        sb.AppendLine();
+        sb.AppendLine("#include <stdint.h>");
+        sb.AppendLine();
+        sb.AppendLine("#ifdef __cplusplus");
+        sb.AppendLine("extern \"C\" {");
+        sb.AppendLine("#endif");
+        sb.AppendLine();
+        foreach (var export in exports)
+        {
+            var ret = CTypeName(export.Method.ReturnType);
+            var parameters = export.Method.Parameters.Count == 0
+                ? "void"
+                : string.Join(", ", export.Method.Parameters.Select(p => $"{CTypeName(p.Type)} {p.Name}"));
+            sb.AppendLine($"{ret} {export.EntryPoint}({parameters});");
+        }
+
+        sb.AppendLine();
+        sb.AppendLine("#ifdef __cplusplus");
+        sb.AppendLine("}");
+        sb.AppendLine("#endif");
+        sb.AppendLine();
+        sb.AppendLine("#endif");
+        File.WriteAllText(path, sb.ToString());
+    }
+
+    private static string CTypeName(TypeSymbol type) => type.Name switch
+    {
+        "void" => "void",
+        "sbyte" => "int8_t",
+        "byte" => "uint8_t",
+        "short" => "int16_t",
+        "ushort" => "uint16_t",
+        "int" => "int32_t",
+        "uint" => "uint32_t",
+        "long" => "int64_t",
+        "ulong" => "uint64_t",
+        "float" => "float",
+        "double" => "double",
+        _ => throw new InvalidOperationException($"unsupported C export type '{type.Name}'")
+    };
 
     private static int Exec(string file, string[] args)
     {

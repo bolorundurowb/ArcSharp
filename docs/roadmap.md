@@ -825,18 +825,17 @@ a C foreign function interface. [M14](#m14--shared-source-libraries) covers
 sharing source between ArcSharp projects. M15 covers exporting native
 entry points to host applications.
 
-**Status.** Next milestone.
+**Status.** In progress.
 
-1. **Shared library output.** Add a compiler and SDK library mode that links
-   the ArcSharp runtime and emits a Windows x64 `.dll` without requiring
-   `Main`. Extend it to Linux x64 and ARM64 `.so` files and macOS ARM64
-   `.dylib` files.
-2. **Explicit C ABI exports.** Let authors opt in individual static methods
-   under stable public names. Generate wrappers with the platform C calling
-   convention and publish the corresponding C declarations. Start with
-   signed and unsigned fixed-width integers, `float`, `double`, and
-   `void` returns. Diagnose duplicate export names and unsupported signatures.
-   Keep runtime internals out of the public symbol table.
+1. **Implemented.** [Shared library output](features/native-shared-libraries.md).
+   The compiler (`--library`) and `ArcSharp.Sdk` (`OutputType=Library`) link
+   the ArcSharp runtime and emit a Windows x64 `.dll`, Linux x64/ARM64 `.so`,
+   or macOS ARM64 `.dylib` without requiring `Main`.
+2. **Implemented.** [Explicit C ABI exports](features/native-shared-libraries.md#explicit-c-abi-exports).
+   Authors opt in individual static methods with `[UnmanagedCallersOnly(EntryPoint = "...")]`.
+   The compiler generates C calling convention wrappers, emits `<base>.h` C declarations,
+   diagnoses unsupported signatures (`ARC2019`) and duplicate names (`ARC2020`), and hides
+   runtime internals from the public symbol table.
 3. **Runtime boundary.** Define initialisation and shutdown for library
    calls and release library-owned state during shutdown. Define how export
    wrappers translate escaping ArcSharp exceptions to an error status and

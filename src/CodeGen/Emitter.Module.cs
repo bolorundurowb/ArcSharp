@@ -22,7 +22,15 @@ public sealed partial class Emitter
                 _debugBuilder.DIBuilderFinalize();
             }
 
-            EmitMain(context, module);
+            if (_library)
+            {
+                HideInternalSymbols(module);
+                EmitNativeExports(context, module);
+            }
+            else
+            {
+                EmitMain(context, module);
+            }
             success = module.TryVerify(LLVMVerifierFailureAction.LLVMReturnStatusAction, out error);
             return success;
         }
@@ -204,5 +212,65 @@ public sealed partial class Emitter
         }
 
         builder.BuildRet(result);
+    }
+
+    private static void HideInternalSymbols(LLVMModuleRef module)
+    {
+        for (var fn = module.FirstFunction; fn.Handle != IntPtr.Zero; fn = fn.NextFunction)
+        {
+            if (!fn.IsDeclaration && fn.Linkage == LLVMLinkage.LLVMExternalLinkage)
+            {
+                fn.Visibility = LLVMVisibility.LLVMHiddenVisibility;
+            }
+        }
+
+        for (var g = module.FirstGlobal; g.Handle != IntPtr.Zero; g = g.NextGlobal)
+        {
+            if (!g.IsDeclaration && g.Linkage == LLVMLinkage.LLVMExternalLinkage)
+            {
+                g.Visibility = LLVMVisibility.LLVMHiddenVisibility;
+            }
+        }
+    }
+
+    private void EmitNativeExports(LLVMContextRef context, LLVMModuleRef module)
+    {
+        if (_program.Exports.Count == 0)
+        {
+            return;
+        }
+
+        var windows = _triple.Contains("windows", StringComparison.Ordinal);
+        using var builder = context.CreateBuilder();
+        foreach (var export in _program.Exports)
+        {
+            var target = module.GetNamedFunction(export.Method.MangledName);
+            var returnType = Type(export.Method.ReturnType.LlvmType);
+            var paramTypes = export.Method.Parameters.Select(p => Type(p.Type.LlvmType)).ToArray();
+            var wrapper = module.AddFunction(export.EntryPoint, LLVMTypeRef.CreateFunction(returnType, paramTypes));
+            wrapper.FunctionCallConv = (uint)LLVMCallConv.LLVMCCallConv;
+            wrapper.Visibility = LLVMVisibility.LLVMDefaultVisibility;
+            if (windows)
+            {
+                wrapper.DLLStorageClass = LLVMDLLStorageClass.LLVMDLLExportStorageClass;
+            }
+
+            builder.PositionAtEnd(context.AppendBasicBlock(wrapper, "entry"));
+            var args = new LLVMValueRef[paramTypes.Length];
+            for (var i = 0; i < paramTypes.Length; i++)
+            {
+                args[i] = wrapper.GetParam((uint)i);
+            }
+
+            var call = builder.BuildCall2(target.GlobalValueType, target, args);
+            if (export.Method.ReturnType.Kind == TypeKind.Void)
+            {
+                builder.BuildRetVoid();
+            }
+            else
+            {
+                builder.BuildRet(call);
+            }
+        }
     }
 }
