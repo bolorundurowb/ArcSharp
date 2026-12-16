@@ -88,3 +88,19 @@ Windows x64, .NET SDK 11.0.101, Clang 22.1.8, 5 measured runs after 2 warm-ups (
 - **Lower peak working set across all three workloads:** ArcSharp stayed 10–25 MiB lower in peak working set than .NET, and dropped churn batches immediately instead of holding garbage until a GC cycle (34.7 MiB vs 44.2 MiB peak private commit on `churn`).
 - **Zero GC pauses:** On the `churn` workload, .NET suspended twice per run (~19–24 ms total GC pause time inside a ~91–106 ms process). ArcSharp has no collector and zero pauses.
 - **Honest trade-offs:** ArcSharp's 24-byte object header and 8-byte slot layout cost more private commit for a large stable graph (`retained`: 23.4 MiB vs 18.7 MiB), and retain/release traffic (plus `--verify` counters in the benchmark build) makes the `churn` workload slower in total wall time (181.2 ms vs 91.2 ms).
+
+## M14 shared libraries
+
+The [shared library sample](/projects-and-tooling#shared-library-sample)
+compares native output and ARC counts for project and package references.
+The analyser tests also check that a diagnostic points to the unsupported
+statement in the library file.
+
+The five-run Windows x64 comparison on 16 December 2026 used .NET SDK
+11.0.101 and Clang 22.1.8. All 15 native runs finished with `live=0`.
+
+| Workload | Median elapsed, ArcSharp / .NET | Median peak working set, ArcSharp / .NET |
+|---|---|---|
+| Baseline | 27.6 / 75.8 ms | 4.6 / 24.6 MiB |
+| Retained | 85.7 / 87.6 ms | 25.8 / 36.9 MiB |
+| Churn | 193.8 / 120.9 ms | 36.5 / 62.5 MiB |

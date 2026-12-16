@@ -188,6 +188,8 @@ tests.
 
 ## Add a source library
 
+The [shared library sample](features/shared-library-sample.md) shows how to build the same helper through a project reference and through a local NuGet feed.
+
 For an SDK application, use a [local project reference](features/local-source-references.md) and set `ArcSharpLibrary` to `true` in the referenced .NET library. The following example uses the compiler directly.
 
 From the repository root after a Release build, list application files

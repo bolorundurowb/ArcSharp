@@ -66,6 +66,27 @@ add and remove a source file, change an option, and delete the executable.
 Windows also checks that deleting the PDB triggers a rebuild. The harness
 checks whether each build invokes the compiler.
 
+## M14 shared library closeout
+
+On 16 December 2026 the Windows x64 harness reported **330 passed, 0 failed** with .NET SDK 11.0.101.
+
+The [two applications](features/shared-library-sample.md) use the same
+`Labels.cs` and `Scale.cs`. The harness compares their standard output
+and complete accounting lines, then recompiles the package response file.
+The package tests also check the file and origin on unsupported syntax,
+a missing BCL namespace, a reserved namespace, duplicate types and a
+strong cycle. The cycle fails under `-Werror` and succeeds with
+`--nowarn ARC3100`.
+
+| Check | Input | ARC accounting | Output |
+|---|---|---|---|
+| `sdk/source-app` | Project reference | alloc=3 dead=3 freed=3 **live=0** | `twice=42` |
+| `sdk/package-app` | Local NuGet feed | alloc=3 dead=3 freed=3 **live=0** | `twice=42` |
+| `package_response` | Replayed package response file | alloc=3 dead=3 freed=3 **live=0** | `twice=42` |
+
+See the [five-run comparison](features/gc-comparison.md#m14-closeout-medians-16-december-2026)
+for peak memory and elapsed time.
+
 ## NuGet source packages
 
 On 15 December 2026 the Windows x64 harness reported **322 passed, 0 failed**.

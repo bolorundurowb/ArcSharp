@@ -435,6 +435,24 @@ reported `live=0`.
 
 ---
 
+## M14 closeout medians (16 December 2026)
+
+`tools/compare-gc.ps1 -Runs 5` ran on Windows x64 with .NET SDK 11.0.101
+and Clang 22.1.8. All 15 native runs ended with `live=0`. The .NET pause
+observer missed one collection in three churn runs, so the table reports
+elapsed time and memory only.
+
+| Workload | Runtime | Median elapsed | Median peak working set | Median peak private commit |
+|---|---|---:|---:|---:|
+| baseline | ArcSharp | 27.6 ms | 4.6 MiB | 0.7 MiB |
+| baseline | .NET | 75.8 ms | 24.6 MiB | 6.3 MiB |
+| retained | ArcSharp | 85.7 ms | 25.8 MiB | 23.5 MiB |
+| retained | .NET | 87.6 ms | 36.9 MiB | 18.7 MiB |
+| churn | ArcSharp | 193.8 ms | 36.5 MiB | 34.8 MiB |
+| churn | .NET | 120.9 ms | 62.5 MiB | 44.2 MiB |
+
+---
+
 ## What the original numbers support
 
 **The empty process is smaller.** The ArcSharp baseline commits 0.6 MiB and

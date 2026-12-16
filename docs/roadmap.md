@@ -189,6 +189,8 @@ The latest local results are in [Verification](verification.md).
   [Exceptions](features/exceptions.md).
 - Diagnostics with stable codes and severities, `-Werror`, definite-assignment
   warnings (`ARC2100`), and `ARC3001` for unsupported constructs.
+- M14 shared source libraries are complete. The [two applications](features/shared-library-sample.md)
+  use the same sources through project references and a local NuGet feed.
 - M13 tooling is complete. It includes the SDK, analyser, incremental builds, compiler
   distribution, and the [language server](features/language-server.md).
   The server evaluates per-project source inputs and refreshes diagnostics
@@ -703,8 +705,7 @@ any .NET code: a project reference inside one repository, and a
 `PackageReference` across repositories. Both routes hand the compiler one list
 of `.cs` files. Nothing new is added to the native runtime.
 
-**Status.** Steps 1 to 7 are complete. Analyser multi-tree coverage and
-the dual-route sample are next.
+**Status.** Complete. See the [shared library sample](features/shared-library-sample.md) and [M14 medians](features/gc-comparison.md#m14-closeout-medians-16-december-2026).
 Use [local project references](features/local-source-references.md),
 [source packages](features/source-packages.md), or pass library files on
 the command line as the `multifile` sample does.
@@ -787,56 +788,20 @@ records these decisions before implementation.
    list. This allows the M13 analyser package alongside source libraries.
    Applications commit `packages.lock.json` and restore in locked mode in CI.
    NuGet verifies the hashes, and the project builds no pin system of its own.
-8. **Analyser coverage.** The analyser already reports `ARC3001` and `ARC3100`
-   from `dotnet build`. Add an xUnit test with the unsupported construct in a
-   second syntax tree, to prove the diagnostic points at the library file.
-   Package files arrive as `Compile` items, so no analyser change is expected.
-   If the test shows otherwise, fix it in this step.
-9. **One real library, used twice.** Step 6 uses `samples/libs/TextTools`
-   and its `Numbers` dependency through a project reference. Add a second
-   application using a package from a local folder feed, so the
-   restore needs no network. The two routes must print the same output and
-   report the same `[arc]` counts. Exercise both libraries on each route.
-   The packaged app
-   references only the first package and also uses the M13 analyser package.
-   Extend the `verify.ps1` helpers to take a response file and a library
-   directory.
+8. **Implemented.** The analyser test compiles two named syntax trees and
+   checks that `ARC3001` points to the file, line and column of the unsupported
+   statement in the library.
+9. **Implemented.** The [shared library sample](features/shared-library-sample.md)
+   exercises `TextTools` and `Numbers` through project references and through
+   packages restored from a local feed. Both applications print `twice=42`
+   and finish with `alloc=3 dead=3 freed=3 live=0`.
 
-**Verification.** `tools\verify.ps1` gains these checks.
-
-- A sample for each route, from step 9, with `live=0` and its expected output.
-  The package route must restore and compile the second library through the
-  first package's dependency, and build with the M13 analyser enabled.
-- A must-fail sample for each of these, with the expected code and the origin
-  label in the message: a library that uses an unsupported construct, a library
-  that uses an unsupported BCL type, two packages that define the same type,
-  a package that declares a type in `System`, and an assembly-only program
-  library package.
-- A check-mode run over the library alone, which must succeed, and over a
-  broken library, which must fail with the library's file and label.
-- A reproducibility check. The SDK-generated list, built twice, gives
-  identical `.ll` files, and a shuffled list gives the same program output and
-  accounting.
-- A warning check. An `ARC3100` from a package names the package, and
-  `--nowarn ARC3100` silences it, including under `-Werror`.
-- The analyser test from step 8.
-- A sample that records the `internal` behaviour, so that a later change to it
-  is deliberate.
-
-**Documentation.** Besides the files named above, update
-[`README.md`](../README.md) (feature summary and status),
-[`docs/getting-started.md`](getting-started.md) (how to add a library),
-[`docs/architecture.md`](architecture.md) (the pipeline and the status table),
-[`docs/verification.md`](verification.md) (new samples and counts), and
-`docs/README.md` (the milestone count). Every example program in the guides
-must compile and run.
-
-**Done when.** One library is used from two applications, by project reference
-and by a restored package, with the same output and the same accounting, and
-`tools\verify.ps1` passes. A broken library names its package and file in the
-diagnostic. The boundary rules are documented. The medians from
-`tools\compare-gc.ps1 -Runs 5` are added to the
-[GC comparison](features/gc-comparison.md).
+**Verification.** The [harness](verification.md) checks both routes, labelled
+diagnostics, locked restore, library checks without an entry point, shared
+`internal` access, dependency order and reproducible LLVM IR. It checks
+that package cycles warn under `-Werror` and that `--nowarn ARC3100` suppresses
+the warning. The [GC comparison](features/gc-comparison.md) records five-run
+medians for the three workloads.
 
 **Not part of this milestone.**
 
@@ -860,7 +825,7 @@ a C foreign function interface. [M14](#m14--shared-source-libraries) covers
 sharing source between ArcSharp projects. M15 covers exporting native
 entry points to host applications.
 
-**Starts after M14.**
+**Status.** Next milestone.
 
 1. **Shared library output.** Add a compiler and SDK library mode that links
    the ArcSharp runtime and emits a Windows x64 `.dll` without requiring

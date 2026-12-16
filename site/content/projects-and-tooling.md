@@ -216,3 +216,15 @@ Keep all files from an extracted compiler archive together (`arcsharp.dll`, `Arc
 - [Language reference](/language-reference) for the complete supported C# 12 subset
 - [Memory model](/memory-model) to understand object lifetimes, finalisers, and cycles
 - [Command-line reference](/cli-reference) for all compiler flags
+
+## Shared library sample
+
+The repository includes two applications that call `Labels.Format(21)`.
+The first uses a project reference to TextTools. The second references
+`Sample.TextTools` and `ArcSharp.Analyzers` through NuGet. Both receive
+Numbers transitively and compile the same C# library files.
+
+Run `pwsh -NoProfile -File tools/verify.ps1` from the repository root.
+The harness builds a local feed, packs TextTools with
+`-p:UseSourcePackages=true` and compares the two applications. Each prints
+`twice=42` and reports `alloc=3 dead=3 freed=3 live=0` in Debug.
