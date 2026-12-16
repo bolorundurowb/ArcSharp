@@ -144,7 +144,16 @@ public static class Compilation
 
         Console.Error.WriteLine($"[arcsharp] wrote {objPath}");
         var pdbPath = baseName + ".pdb";
-        string[] runtimeDefines = o.Verify ? ["-DARC_VERIFY"] : [];
+        var runtimeDefines = new List<string>();
+        if (o.Verify)
+        {
+            runtimeDefines.Add("-DARC_VERIFY");
+        }
+
+        if (o.Library)
+        {
+            runtimeDefines.Add("-DARC_LIBRARY");
+        }
         string[] sharedFlags = !o.Library
             ? []
             : o.Target switch
@@ -198,13 +207,27 @@ public static class Compilation
         sb.AppendLine("extern \"C\" {");
         sb.AppendLine("#endif");
         sb.AppendLine();
+        sb.AppendLine("enum {");
+        sb.AppendLine("    ARCSHARP_OK = 0,");
+        sb.AppendLine("    ARCSHARP_EXCEPTION = 1,");
+        sb.AppendLine("    ARCSHARP_INVALID_STATE = 2,");
+        sb.AppendLine("    ARCSHARP_BUSY = 3,");
+        sb.AppendLine("    ARCSHARP_WRONG_THREAD = 4,");
+        sb.AppendLine("    ARCSHARP_INVALID_ARGUMENT = 5");
+        sb.AppendLine("};");
+        sb.AppendLine();
+        sb.AppendLine("int32_t arc_library_init(void);");
+        sb.AppendLine("int32_t arc_library_shutdown(void);");
+        sb.AppendLine();
         foreach (var export in exports)
         {
-            var ret = CTypeName(export.Method.ReturnType);
-            var parameters = export.Method.Parameters.Count == 0
-                ? "void"
-                : string.Join(", ", export.Method.Parameters.Select(p => $"{CTypeName(p.Type)} {p.Name}"));
-            sb.AppendLine($"{ret} {export.EntryPoint}({parameters});");
+            var parameters = export.Method.Parameters.Select(p => CTypeName(p.Type)).ToList();
+            if (export.Method.ReturnType.Kind != TypeKind.Void)
+            {
+                parameters.Add($"{CTypeName(export.Method.ReturnType)} *result");
+            }
+
+            sb.AppendLine($"int32_t {export.EntryPoint}({(parameters.Count == 0 ? "void" : string.Join(", ", parameters))});");
         }
 
         sb.AppendLine();

@@ -217,6 +217,35 @@ Keep all files from an extracted compiler archive together (`arcsharp.dll`, `Arc
 - [Memory model](/memory-model) to understand object lifetimes, finalisers, and cycles
 - [Command-line reference](/cli-reference) for all compiler flags
 
+## Native shared libraries
+
+Use `--library` or set `OutputType=Library` in an ArcSharp SDK project to build
+a native `.dll`, `.so` or `.dylib`. Mark a static method with
+`[UnmanagedCallersOnly(EntryPoint = "name")]` to expose it through the platform
+C ABI. Exported methods support fixed-width integer and floating-point
+parameters and results. The compiler writes the C declarations to
+`<base>.h`.
+
+Call `arc_library_init()`, the exports and `arc_library_shutdown()` on one
+native thread, in that order. Static state persists across calls. Shutdown
+releases library-owned references before the host unloads the library. Each
+loaded instance has one lifecycle.
+
+| Status | Meaning |
+|---|---|
+| `0` | Success |
+| `1` | An ArcSharp exception escaped. The wrapper clears it so the next call can proceed. Side effects already performed persist |
+| `2` | Invalid lifecycle state |
+| `3` | An entry point is already running |
+| `4` | The caller is on a different native thread |
+| `5` | The result pointer is null |
+
+Every entry point returns a 32-bit status. A C# method with a result takes
+an additional trailing pointer to valid, aligned result storage, written
+only on success. In .NET, use `DllImport` with `CallingConvention.Cdecl`, return
+`int` for the status and pass the result by reference. Fatal runtime failures,
+such as allocation failure or finaliser resurrection, terminate the host.
+
 ## Shared library sample
 
 The repository includes two applications that call `Labels.Format(21)`.

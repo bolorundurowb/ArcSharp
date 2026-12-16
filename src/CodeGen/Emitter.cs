@@ -191,6 +191,12 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         Declare("arc_delegate_remove", "ptr", "ptr", "ptr");
         Declare("arc_delegate_equal", "i32", "ptr", "ptr");
         Declare("arc_set_roots", "void", "ptr", "i64");
+        if (_library && _program.Exports.Count > 0)
+        {
+            Declare("arc_library_begin", "i32", "i32");
+            Declare("arc_library_end", "i32", "i32");
+            Declare("arc_library_clear", "void", "ptr", "i64", "ptr", "i64");
+        }
         Declare("arc_report", "void");
         Declare("arc_set_exception_types", "void", "ptr", "i64");
         Declare("arc_throw", "void", "ptr");

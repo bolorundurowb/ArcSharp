@@ -441,7 +441,7 @@ try {
     $diag = Invoke-Captured (@("build", $diagProject) + $sdkProps) -Environment $sdkEnv
     Write-SdkResult "sdk/diagnostic" (($diag.ExitCode -ne 0) -and (($diag.Out + $diag.Err) -match "CS0139")) "exit=$($diag.ExitCode), compiler error reported" ($diag.Out + $diag.Err)
 
-    # M15.1 & M15.2: native shared library output and explicit C ABI exports.
+    # Native shared library output, C ABI and runtime boundary.
     $sharedExt = if ($Target -eq "windows") { ".dll" } elseif ($Target -eq "macos-arm64") { ".dylib" } else { ".so" }
     $cliLibBase = Join-Path $build "native_lib_cli"
     $cliLibPath = $cliLibBase + $sharedExt
@@ -457,12 +457,28 @@ try {
         @((Join-Path $root "samples/native_lib_host.c"), "-I$build", $cliLibPath, "-Wl,-rpath,$build", "-o", $cHostExe)
     }
     $cHostBuild = Invoke-Captured $cHostLinkArgs -Executable $Clang
+    $balancedLibrary = '(?m)^\[arc\] alloc=4 dead=4 freed=4 live=0\r?$'
     if ($cHostBuild.ExitCode -eq 0) {
         $cHostRun = Invoke-Captured @() -Executable $cHostExe
-        Write-SdkResult "native-lib/c-host" (($cHostRun.ExitCode -eq 0) -and ($cHostRun.Out -match "sum=42 mixed=65110 fma=11\.5 acc=12")) "exit=$($cHostRun.ExitCode)" ($cHostRun.Out + $cHostRun.Err)
+        Write-SdkResult "native-lib/c-host" (($cHostRun.ExitCode -eq 0) -and ($cHostRun.Out -match "library state finalised") -and ($cHostRun.Out -match "sum=42 mixed=65110 fma=11\.5 acc=12") -and ($cHostRun.Err -match $balancedLibrary)) "exit=$($cHostRun.ExitCode)" ($cHostRun.Out + $cHostRun.Err)
     } else {
         Write-SdkResult "native-lib/c-host" $false "clang exit=$($cHostBuild.ExitCode)" ($cHostBuild.Out + $cHostBuild.Err)
     }
+
+    $dotnetHostDir = Join-Path $build "native-lib-dotnet"
+    New-Item -ItemType Directory -Force -Path $dotnetHostDir | Out-Null
+    Copy-Item -LiteralPath (Join-Path $root "samples/native_lib_dotnet_host.cs") -Destination $dotnetHostDir
+    $dotnetHostProject = Join-Path $dotnetHostDir "Host.csproj"
+    Set-Content -LiteralPath $dotnetHostProject -Encoding utf8 -Value @'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+</Project>
+'@
+    $dotnetHost = Invoke-Captured @("run", "--project", $dotnetHostProject, "--", $cliLibPath)
+    Write-SdkResult "native-lib/dotnet-host" (($dotnetHost.ExitCode -eq 0) -and ($dotnetHost.Out -match "library state finalised") -and ($dotnetHost.Out -match "P/Invoke result=21") -and ($dotnetHost.Err -match $balancedLibrary)) "exit=$($dotnetHost.ExitCode)" ($dotnetHost.Out + $dotnetHost.Err)
 
     $cliLibRun = Invoke-Captured @($dll, (Join-Path $root "samples/native_lib.cs"), "--library", "--run", "-o", $cliLibBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime)
     Write-SdkResult "native-lib/cli-reject-run" (($cliLibRun.ExitCode -eq 2) -and ($cliLibRun.Err -match "--run cannot be used with --library")) "exit=$($cliLibRun.ExitCode)" ($cliLibRun.Out + $cliLibRun.Err)
@@ -471,7 +487,7 @@ try {
     Write-SdkResult "native-lib/reject-duplicate" (($dupExport.ExitCode -ne 0) -and ($dupExport.Err -match "ARC2020")) "exit=$($dupExport.ExitCode)" ($dupExport.Out + $dupExport.Err)
 
     $badExport = Invoke-Captured @($dll, (Join-Path $root "samples/negative/export_unsupported.cs"), "--library", "-o", (Join-Path $build "export_bad"), "--target", $Target, "--clang", $Clang, "--runtime", $runtime)
-    Write-SdkResult "native-lib/reject-unsupported" (($badExport.ExitCode -ne 0) -and ($badExport.Err -match "ARC2019")) "exit=$($badExport.ExitCode)" ($badExport.Out + $badExport.Err)
+    Write-SdkResult "native-lib/reject-unsupported" (($badExport.ExitCode -ne 0) -and ($badExport.Err -match "ARC2019.*bad_bool") -and ($badExport.Err -match "ARC2019.*reserved prefix")) "exit=$($badExport.ExitCode)" ($badExport.Out + $badExport.Err)
 
     $sdkLibDir = Join-Path $build "sdk/native-lib"
     New-Item -ItemType Directory -Force -Path $sdkLibDir | Out-Null

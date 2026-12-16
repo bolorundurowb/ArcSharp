@@ -22,6 +22,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef ARC_LIBRARY
+#include <stdatomic.h>
+#endif
 
 typedef struct TypeInfo TypeInfo;
 typedef struct ArcReflection ArcReflection;
@@ -664,6 +667,53 @@ void arc_store_weak(void** slot, void* v) {
     *slot = v;
     if (old) arc_weak_release(old);
 }
+
+#ifdef ARC_LIBRARY
+/* The gate protects the boundary state. Only the initialising thread may
+   reach the non-atomic runtime, and even that thread cannot re-enter it. */
+static atomic_flag arc_library_gate = ATOMIC_FLAG_INIT;
+static _Thread_local int arc_library_owner;
+static int arc_library_state; /* 0 = fresh, 1 = active, 2 = shut down */
+
+int arc_library_begin(int expected) {
+    if (atomic_flag_test_and_set(&arc_library_gate)) return 3;
+    int status = 0;
+    if (arc_library_state != expected) status = 2;
+    else if (expected == 1 && !arc_library_owner) status = 4;
+    if (status) atomic_flag_clear(&arc_library_gate);
+    return status;
+}
+
+int arc_library_end(int next_state) {
+    void* exception = arc_exception;
+    int status = exception != NULL;
+    arc_exception = NULL;
+    arc_release(exception);
+    if (next_state >= 0) {
+        arc_library_state = next_state;
+        arc_library_owner = next_state == 1;
+    }
+    if (next_state == 2) arc_report();
+    atomic_flag_clear(&arc_library_gate);
+    return status;
+}
+
+void arc_library_clear(void*** strong, intptr_t strong_count, void*** weak, intptr_t weak_count) {
+    int released;
+    do {
+        released = 0;
+        for (intptr_t i = 0; i < strong_count; i++) {
+            if (*strong[i]) {
+                arc_assign_take(strong[i], NULL);
+                released = 1;
+            }
+        }
+        /* A finaliser can repopulate an earlier static slot. */
+    } while (released);
+    for (intptr_t i = 0; i < weak_count; i++) arc_store_weak(weak[i], NULL);
+    arc_reflect_clear();
+}
+#endif
 
 /* load a weak reference; returns a +1 strong reference or NULL if dead */
 void* arc_load_weak(void** slot) {

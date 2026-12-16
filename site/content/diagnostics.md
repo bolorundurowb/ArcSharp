@@ -86,6 +86,13 @@ directive is allowed.
 
 **Error — No entry point.** Declare a parameterless `static Main` returning `void`, `int`, `Task`, or `Task<int>`.
 
+### `ARC2019`
+
+**Error. An explicit native export has an unsupported signature or name.**
+Use a supported scalar signature and a C entry point name outside the
+reserved `arc_` and `ARCSHARP_` prefixes.
+See [Native shared libraries](/projects-and-tooling#native-shared-libraries).
+
 ### `ARC2100`
 
 **Warning — Local may be used before assignment.** Conservative definite-assignment check pointing at the enclosing method. Initialise the local when declaring it.

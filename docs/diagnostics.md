@@ -148,6 +148,12 @@ type `void`, `int`, `Task` or `Task<int>`. See
 [Program structure](language-reference.md#program-structure) for how Roslyn
 and ArcSharp select the entry point.
 
+### ARC2019
+
+**Error. An explicit native export has an unsupported signature or name.**
+Use the supported scalar types and a C entry point name outside the reserved
+`arc_` and `ARCSHARP_` prefixes. See [Explicit C ABI exports](features/native-shared-libraries.md#explicit-c-abi-exports).
+
 ### ARC2100
 
 **Warning. Local may be used before assignment.** The message is

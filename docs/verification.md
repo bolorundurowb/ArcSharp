@@ -25,6 +25,13 @@ All four jobs passed for the M13 closeout on
 [PR #66](https://github.com/bolorundurowb/ArcSharp/actions/runs/48599624389).
 The tables below record the earlier Windows x64 baseline.
 
+The native shared library checks build the same exports for a C host and a
+.NET host using `DllImport`. Both recover from an escaped divide-by-zero
+exception and check finalisation of a value held in a static struct at
+shutdown. On Windows x64, both hosts reported
+`[arc] alloc=4 dead=4 freed=4 live=0`. The harness also checks lifecycle
+errors, wrong-thread rejection and that runtime entry points stay private.
+
 Each run prints `[arc] alloc=A dead=D freed=F live=L` to stderr:
 `alloc` = objects created, `dead` = objects whose strong count hit 0 (destructor
 ran), `freed` = allocations whose weak count reached zero, `live` = `alloc − dead` (objects
