@@ -118,7 +118,7 @@ Scripts invoking the compiler must check the process exit code rather than treat
 | Code | Meaning |
 |---|---|
 | `0` | `void`/`Task` `Main` finished normally, or `int`/`Task<int>` `Main` returned `0` |
-| Any integer | Value returned by `static int Main()` or `static async Task<int> Main()` |
+| Any integer | Value from `Main` returning `int` or `Task<int>`, subject to the operating system's exit status conventions |
 | `70` | Unhandled exception, finaliser resurrection (`ResurrectionException`), allocation failure (`OutOfMemoryException`), or an `ARC_CHECK=1` violation |
 
 ## Repository helper scripts

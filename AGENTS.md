@@ -365,7 +365,7 @@ change. This applies to every `M*` section. The comparison is not part of
 
 ### Adding a sample
 
-1. Add `samples/<name>.cs`, with a `static void Main()` or `static int Main()`.
+1. Add `samples/<name>.cs`, with a supported `static Main` entry point.
    Print a distinctive line that proves the feature worked, not only that the
    program ran.
 2. Add a line to `tools/verify.ps1`:
@@ -500,7 +500,7 @@ The [compatibility target](docs/roadmap.md#compatibility-target) is the language
   (`ARC3001`)
 - Null safety: a trailing `?` is accepted and ignored
 - Reassigning a reference-typed parameter (rejected by the binder)
-- Any BCL beyond `Console.Write` and `WriteLine`, the strings and formatting APIs
+- Any BCL beyond the [process and console APIs](docs/features/process-and-console.md), the strings and formatting APIs
  listed in the language reference, `WeakReference<T>`, the collections in
  `corelib/Collections` (with generic enumeration), LINQ to objects in
   `corelib/Linq`,

@@ -30,7 +30,7 @@ for supported constructs and known issues.
 | Document | What it covers |
 |---|---|
 | [Architecture](architecture.md) | The pipeline as it is today, the object layout, the ARC rules, and the decisions that bound the direction |
-| [Roadmap](roadmap.md) | Fifteen of seventeen milestones are complete. The extended base class library is next. |
+| [Roadmap](roadmap.md) | Fifteen of seventeen milestones are complete. Work on the extended base class library has started. |
 | [Verification](verification.md) | The test harness and the results of the latest recorded run |
 | [`analyzers/`](../analyzers/) | The Roslyn analyser, the shared `ARC3xxx` catalogue, and their xUnit tests |
 | [`AGENTS.md`](../AGENTS.md) | Contributor guide: the invariants you must preserve and the change checklist |
@@ -102,6 +102,7 @@ for supported constructs and known issues.
 - [Source packages](features/source-packages.md)
 - [Shared library sample](features/shared-library-sample.md)
 - [Native shared libraries](features/native-shared-libraries.md)
+- [Process arguments, console and environment](features/process-and-console.md)
 - [Incremental SDK builds](features/incremental-builds.md)
 - [Language server](features/language-server.md)
 - [SDK, analyser and compiler releases](features/releases.md)

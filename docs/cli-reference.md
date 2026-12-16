@@ -125,7 +125,7 @@ When the program is run, its exit codes include:
 | Code | Meaning |
 |---|---|
 | `0` | A `void` or `Task` entry point finished normally, or an `int` or `Task<int>` entry point returned `0`. |
-| Any value | The value from a parameterless `Main` returning `int` or `Task<int>`. |
+| Any value | The value from `Main` returning `int` or `Task<int>`, subject to the operating system's exit status conventions. |
 | `70` | An [exception that nothing caught](features/exceptions.md#unhandled-exceptions) (including the ones the runtime raises, such as an array index out of range, a null reference, an invalid cast, an array type mismatch, or a division by zero), a finaliser that resurrected its object (`ResurrectionException`), an allocation that failed (`OutOfMemoryException`), or an [ARC checking mode](features/arc-checking-mode.md) violation. In a `--verify` build, the `[arc]` line is printed first, except after a failed allocation or a checking-mode violation. |
 | `-1073741819` (`0xC0000005`) | Access violation. A null reference is now an exception, so this points at a defect or at `--no-bounds` with a bad index. |
 

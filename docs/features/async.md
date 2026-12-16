@@ -25,8 +25,8 @@ class Program
 }
 ```
 
-The program prints `42`. A parameterless `Main` can return `Task` or
-`Task<int>`. The native entry point drives the scheduler until the task
+The program prints `42`. Both `Main()` and `Main(string[] args)` can return
+`Task` or `Task<int>`. The native entry point drives the scheduler until the task
 completes. For `Task<int>`, the result is the process exit code.
 
 ## Ownership and exceptions

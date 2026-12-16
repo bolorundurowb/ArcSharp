@@ -113,3 +113,11 @@ exported call raises an exception, and the verification build reports
 `[arc] alloc=4 dead=4 freed=4 live=0` at shutdown. The harness passed on
 Windows x64, Linux x64, Linux ARM64 and macOS ARM64 for the merged
 [runtime boundary change](https://github.com/bolorundurowb/ArcSharp/actions/runs/49851178557).
+
+## M16.1 process and console
+
+The redirected child process checks argument quoting, UTF-8 input,
+environment lookup, independent stdout and stderr, and exit code 23.
+On Windows x64 the sample reported `[arc] alloc=26 dead=26 freed=26 live=0`.
+The async entry sample verified the empty argument array. See
+[Process and console](/core-library#process-and-console).

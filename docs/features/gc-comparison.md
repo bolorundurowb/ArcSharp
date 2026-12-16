@@ -490,6 +490,22 @@ time and memory.
 
 ---
 
+## M16.1 process and console medians (16 December 2026)
+
+`tools/compare-gc.ps1 -Runs 5` completed on Windows x64. Checksums
+matched across both runtimes for all three workloads.
+
+| Workload | Runtime | Median elapsed | Median peak working set | Median peak private commit |
+|---|---|---:|---:|---:|
+| baseline | ArcSharp | 13.4 ms | 3.9 MiB | 0.6 MiB |
+| baseline | .NET | 59.7 ms | 22.8 MiB | 6.3 MiB |
+| retained | ArcSharp | 67.1 ms | 25.1 MiB | 23.4 MiB |
+| retained | .NET | 60.5 ms | 35.0 MiB | 18.6 MiB |
+| churn | ArcSharp | 174.4 ms | 35.8 MiB | 34.7 MiB |
+| churn | .NET | 90.6 ms | 60.7 MiB | 44.1 MiB |
+
+---
+
 ## What the original numbers support
 
 **The empty process is smaller.** The ArcSharp baseline commits 0.6 MiB and

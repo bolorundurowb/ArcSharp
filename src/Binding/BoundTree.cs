@@ -342,7 +342,8 @@ public enum StringOp
 {
     ToString, Index, Equals, Substring, IndexOf, IndexOfChar, Contains,
     ContainsChar, StartsWith, EndsWith, IsNullOrEmpty, IsNullOrWhiteSpace,
-    Trim, Replace, ReplaceChar, Concat, NewLine, Format, Align, CompositeFormat, Hash, Compare
+    Trim, Replace, ReplaceChar, Concat, NewLine, Format, Align, CompositeFormat, Hash, Compare,
+    ReadLine, GetEnvironmentVariable
 }
 
 public sealed class BoundStringOp : BoundExpr
@@ -375,6 +376,7 @@ public sealed class BoundConsoleCall : BoundExpr
 {
     public ConsoleKind Which;
     public BoundExpr? Argument; // null => WriteLine() blank line
+    public bool StandardError;
 }
 
 public enum GcKind

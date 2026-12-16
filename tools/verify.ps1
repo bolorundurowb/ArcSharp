@@ -58,7 +58,8 @@ try {
     # The compiler writes progress lines such as "[arcsharp] wrote ..." there,
     # so read both streams from the process instead of calling dotnet directly.
     function Invoke-Captured {
-        param([string[]] $Arguments, [hashtable] $Environment, [string] $Executable = "dotnet")
+        param([string[]] $Arguments, [hashtable] $Environment, [string] $Executable = "dotnet",
+            [byte[]] $StandardInput)
         $start = New-Object System.Diagnostics.ProcessStartInfo
         $start.FileName = $Executable
         $start.WorkingDirectory = $root
@@ -68,18 +69,28 @@ try {
         $start.CreateNoWindow = $true
         if ($null -ne $Environment) {
             foreach ($key in $Environment.Keys) {
-                $start.EnvironmentVariables[$key] = [string]$Environment[$key]
+                if ($null -eq $Environment[$key]) {
+                    $start.EnvironmentVariables.Remove($key)
+                } else {
+                    $start.EnvironmentVariables[$key] = [string]$Environment[$key]
+                }
             }
         }
         $start.Arguments = ($Arguments | ForEach-Object {
-            if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ }
+            '"' + ($_ -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"'
         }) -join ' '
+        $start.RedirectStandardInput = $PSBoundParameters.ContainsKey("StandardInput")
 
         $process = New-Object System.Diagnostics.Process
         $process.StartInfo = $start
         [void]$process.Start()
         $stdout = $process.StandardOutput.ReadToEndAsync()
         $stderr = $process.StandardError.ReadToEndAsync()
+        if ($start.RedirectStandardInput) {
+            $inputStream = $process.StandardInput.BaseStream
+            $inputStream.Write($StandardInput, 0, $StandardInput.Length)
+            $inputStream.Close()
+        }
         [void]$process.WaitForExit()
         [void]$stdout.Wait()
         [void]$stderr.Wait()
@@ -742,6 +753,28 @@ try {
     $binaryBuild = Invoke-Captured (@("build", $binaryApp) + $sdkProps) -Environment $sdkEnv
     Write-SdkResult "sdk/package-assembly-only" ($binaryBuild.ExitCode -ne 0 -and ($binaryBuild.Out + $binaryBuild.Err) -match "Sample\.BinaryLib/1\.0\.0.*compiled assembly assets") "assembly-only package rejected" ($binaryBuild.Out + $binaryBuild.Err)
 
+    $processBase = Join-Path $build "out/process_console"
+    $processExe = $processBase + $(if ($Target -eq "windows") { ".exe" } else { "" })
+    $processBuild = Invoke-Captured @($dll, (Join-Path $root "samples/process_console.cs"), "-o", $processBase,
+        "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--verify", "-O$OptLevel")
+    if ($processBuild.ExitCode -eq 0) {
+        $unicode = [string][char]0xe9 + [char]::ConvertFromUtf32(0x1f642)
+        $inputBytes = [Text.Encoding]::UTF8.GetBytes(('x' * 301) + [char]0xe9 + "`r`n`rlast")
+        $processRun = Invoke-Captured -Executable $processExe -Arguments @('two words', 'a"b', '', 'ends in \', $unicode) `
+            -StandardInput $inputBytes -Environment @{
+                ARC_CHECK = "1"
+                ARCSHARP_PROCESS_PRESENT = "value $unicode"
+                ARCSHARP_PROCESS_MISSING = $null
+            }
+        $processArc = '[arc] alloc=26 dead=26 freed=26 live=0'
+        $ok = ($processRun.ExitCode -eq 23) -and ($processRun.Out -match '^process ok\r?\n$') `
+            -and ($processRun.Err -match ('^process diagnostic\r?\n\r?\n' + [regex]::Escape($processArc) + '\r?\n$'))
+        Write-SdkResult "process-console" $ok "exit=$($processRun.ExitCode), $processArc" ($processRun.Out + $processRun.Err)
+    } else {
+        Write-SdkResult "process-console" $false "compiler exit=$($processBuild.ExitCode)" ($processBuild.Out + $processBuild.Err)
+    }
+
+    Invoke-Sample process_async_args "alloc=7 dead=7 freed=7 live=0" "async arguments=0" @("process_async_args")
     Invoke-Sample generics "alloc=72 dead=72 freed=72 live=0" "generics PASS" @("generics", "generics_lib")
     Invoke-Sample generic_structs "alloc=28 dead=28 freed=28 live=0" "layout=20,30,99,40" @("generic_structs")
     Invoke-Sample inherit       "alloc=5 dead=5 freed=5 live=0" "sum=42"                     @("inherit")

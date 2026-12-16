@@ -9,7 +9,7 @@ ArcSharp reports standard C# syntax, binding, and type errors with Roslyn's `CS`
 
 ```text Example diagnostics
 C:\src\app.cs(6,19): error CS1002: ; expected
-(0,0): error ARC2050: no static 'Main()' entry point found
+(0,0): error ARC2050: no supported static 'Main' entry point found
 ```
 
 Errors fail compilation with exit code `1`. Warnings fail compilation only when `-Werror` (or `TreatWarningsAsErrors=true`) is enabled. Info diagnostics never fail the build.
@@ -84,7 +84,7 @@ directive is allowed.
 
 ### `ARC2050`
 
-**Error — No entry point.** Declare a parameterless `static Main` returning `void`, `int`, `Task`, or `Task<int>`.
+**Error — No entry point.** Declare `static Main()` or `static Main(string[] args)` returning `void`, `int`, `Task` or `Task<int>`.
 
 ### `ARC2019`
 

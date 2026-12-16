@@ -22,6 +22,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <wchar.h>
+#endif
 #ifdef ARC_LIBRARY
 #include <stdatomic.h>
 #endif

@@ -116,6 +116,7 @@ The SDK also supports [NuGet source packages](docs/features/source-packages.md) 
 [Library diagnostics](docs/features/library-diagnostics.md) identify the source project or package and support selective warning suppression.
 [Source library boundaries](docs/features/library-boundaries.md) reserve `System` and its child namespaces for the core library in labelled inputs.
 [M15, native library exports](docs/roadmap.md#m15--native-library-exports), is complete. The [C and .NET host samples](docs/features/native-shared-libraries.md#run-the-c-and-net-hosts) use the same native C ABI with explicit initialisation, shutdown and error statuses.
+M16.1 adds [command-line arguments, redirected console streams and environment lookup](docs/features/process-and-console.md).
 Native CI checks sample output, ARC accounting, diagnostics and
 runtime failures across all four target platforms. [Roadmap](docs/roadmap.md) · [Verification results](docs/verification.md)
 

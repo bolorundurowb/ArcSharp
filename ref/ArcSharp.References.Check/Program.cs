@@ -305,6 +305,10 @@ static SurfaceCase[] Cases() =>
                 Console.WriteLine(1UL);
                 Console.WriteLine(1.5f);
                 Console.WriteLine(1.5);
+                Console.Out.Write(Console.ReadLine());
+                Console.Error.WriteLine(Console.In.ReadLine());
+                Console.Error.WriteLine();
+                Console.WriteLine(Environment.GetEnvironmentVariable("PATH"));
             }
         }
         """),

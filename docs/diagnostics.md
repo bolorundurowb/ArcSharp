@@ -5,7 +5,7 @@ ArcSharp diagnostics with stable `ARC` IDs.
 
 ```text
 C:\src\app.cs(6,19): error CS1002: ; expected
-(0,0): error ARC2050: no static 'Main()' entry point found
+(0,0): error ARC2050: no supported static 'Main' entry point found
 ```
 
 When a diagnostic has a source location, it includes the file, line and column.
@@ -143,8 +143,8 @@ directive is allowed.
 
 ### ARC2050
 
-**Error. No entry point.** Declare a parameterless `static Main` with return
-type `void`, `int`, `Task` or `Task<int>`. See
+**Error. No entry point.** Declare `static Main()` or `static Main(string[] args)`
+with return type `void`, `int`, `Task` or `Task<int>`. See
 [Program structure](language-reference.md#program-structure) for how Roslyn
 and ArcSharp select the entry point.
 

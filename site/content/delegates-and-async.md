@@ -113,7 +113,7 @@ class Program
 }
 ```
 
-A parameterless `Main` can return `Task` or `Task<int>`. The runtime drives the single-threaded scheduler until the entry task completes (and uses the `int` result as the process exit code for `Task<int>`).
+Both `Main()` and `Main(string[] args)` can return `Task` or `Task<int>`. The runtime drives the single-threaded scheduler until the entry task completes. A `Task<int>` supplies the process exit code.
 
 ### Supported async library surface
 

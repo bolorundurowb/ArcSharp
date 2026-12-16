@@ -505,16 +505,100 @@ invalid:
     return NULL;
 }
 
-/* ---- console --------------------------------------------------------- */
+/* ---- process and console -------------------------------------------- */
+#ifdef _WIN32
+typedef wchar_t ArcProcessChar;
+
+static void* arc_process_string(const ArcProcessChar* text) {
+    return arc_str_literal((const uint16_t*)text, (intptr_t)wcslen(text), "<process>");
+}
+#else
+typedef char ArcProcessChar;
+
+static void* arc_process_string(const ArcProcessChar* text) {
+    return arc_str_new(text, (intptr_t)strlen(text), "<process>");
+}
+#endif
+
+void* arc_process_args(int argc, const ArcProcessChar* const* argv, const void* identity) {
+    int count = argc > 0 ? argc - 1 : 0;
+    void* args = arc_array_new(count, ARC_ARRAY_REFERENCE, NULL, identity, "<process>");
+    void** elements = (void**)((char*)args + ARC_ARRAY_ELEMENTS_OFFSET);
+    for (int i = 0; i < count; i++) elements[i] = arc_process_string(argv[i + 1]);
+    return args;
+}
+
+static unsigned int arc_utf16_scalar(const uint16_t* data, intptr_t length, intptr_t* index) {
+    unsigned int scalar = data[*index];
+    if (scalar >= 0xD800 && scalar <= 0xDBFF && *index + 1 < length
+        && data[*index + 1] >= 0xDC00 && data[*index + 1] <= 0xDFFF) {
+        ++(*index);
+        scalar = 0x10000 + ((scalar - 0xD800) << 10) + (data[*index] - 0xDC00);
+    }
+    return scalar;
+}
+
+void* arc_get_environment_variable(void* name) {
+    if (!name) {
+        arc_raise(ARC_EXC_ARGUMENT_NULL, "Value cannot be null.");
+        return NULL;
+    }
+    intptr_t length = arc_str_length(name);
+    const uint16_t* data = arc_str_data(name);
+    if (length == 0) return NULL;
+    for (intptr_t i = 0; i < length; i++) {
+        if (data[i] == 0 || data[i] == '=') return NULL;
+    }
+#ifdef _WIN32
+    wchar_t* query = (wchar_t*)arc_zalloc(((size_t)length + 1) * sizeof(wchar_t), "an environment variable name");
+    for (intptr_t i = 0; i < length; i++) query[i] = (wchar_t)data[i];
+    const wchar_t* value = _wgetenv(query);
+#else
+    unsigned char* query = (unsigned char*)arc_zalloc((size_t)length * 3 + 1, "an environment variable name");
+    size_t written = 0;
+    for (intptr_t i = 0; i < length; i++) {
+        written += (size_t)arc_utf8_unit(arc_utf16_scalar(data, length, &i), query + written);
+    }
+    const char* value = getenv((const char*)query);
+#endif
+    free(query);
+    return value ? arc_process_string(value) : NULL;
+}
+
+void* arc_console_read_line(void) {
+    fflush(stdout);
+    int byte = fgetc(stdin);
+    if (byte == EOF) return NULL;
+
+    char local[256];
+    char* data = local;
+    size_t length = 0;
+    size_t capacity = sizeof(local);
+    while (byte != EOF && byte != '\r' && byte != '\n') {
+        if (length == capacity) {
+            capacity *= 2;
+            char* expanded = (char*)arc_zalloc(capacity, "a console input line");
+            memcpy(expanded, data, length);
+            if (data != local) free(data);
+            data = expanded;
+        }
+        data[length++] = (char)byte;
+        byte = fgetc(stdin);
+    }
+    if (byte == '\r') {
+        int next = fgetc(stdin);
+        if (next != EOF && next != '\n') ungetc(next, stdin);
+    }
+    void* line = arc_str_new(data, (intptr_t)length, "<console>");
+    if (data != local) free(data);
+    return line;
+}
+
 static void arc_str_write(FILE* stream, void* s) {
     intptr_t length = arc_str_length(s);
     for (intptr_t i = 0; i < length; i++) {
         const uint16_t* data = arc_str_data(s);
-        unsigned int scalar = data[i];
-        if (scalar >= 0xD800 && scalar <= 0xDBFF && i + 1 < length
-            && data[i + 1] >= 0xDC00 && data[i + 1] <= 0xDFFF) {
-            scalar = 0x10000 + ((scalar - 0xD800) << 10) + (data[++i] - 0xDC00);
-        }
+        unsigned int scalar = arc_utf16_scalar(data, length, &i);
         unsigned char bytes[4];
         int count = arc_utf8_unit(scalar, bytes);
         fwrite(bytes, 1, (size_t)count, stream);
@@ -524,6 +608,10 @@ static void arc_str_write(FILE* stream, void* s) {
 void arc_console_write(void* s, int nl) {
     arc_str_write(stdout, s);
     if (nl) fputc('\n', stdout);
+}
+void arc_console_error_write(void* s, int nl) {
+    arc_str_write(stderr, s);
+    if (nl) fputc('\n', stderr);
 }
 void arc_console_write_int(long long v, int nl) {
     printf("%lld", v);

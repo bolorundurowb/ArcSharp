@@ -189,6 +189,9 @@ The latest local results are in [Verification](verification.md).
   [Exceptions](features/exceptions.md).
 - Diagnostics with stable codes and severities, `-Werror`, definite-assignment
   warnings (`ARC2100`), and `ARC3001` for unsupported constructs.
+- M16.1 is implemented. Executables accept command-line arguments, use
+  redirected standard streams and read process environment variables.
+  [Process arguments, console and environment](features/process-and-console.md)
 - M15 native library exports are complete. [C and .NET hosts](features/native-shared-libraries.md#run-the-c-and-net-hosts)
   call the same scalar exports, recover from escaped exceptions and verify ARC
   accounting at shutdown.
@@ -860,7 +863,10 @@ and ARC accounting at shutdown.
 
 **Starts after M15.** Target a small native command-line tool that streams files, aggregates records with the existing collections and writes a machine-readable report. Deliver standard library members in workload order.
 
-1. **Process and console.** Support `Main(string[] args)`, redirected standard input, output and error, and environment variable lookup. Exercise quoting, missing variables and exit codes through a child process.
+1. **Implemented.** [Process and console](features/process-and-console.md).
+   Support `Main(string[] args)`, redirected standard input, output and error,
+   and environment variable lookup. The child-process fixture checks quoting,
+   missing variables and exit codes.
 2. **Files and text.** Add path composition, directory enumeration, file opening, disposable byte streams, buffered readers and writers, UTF-8 encoding, integer `TryParse` and ordinal string comparison. Document encoding errors and file exceptions. Verify file handles close on success and when an exception unwinds.
 3. **Time and JSON.** Provide elapsed time through `Stopwatch` and `TimeSpan`, UTC timestamps through `DateTimeOffset.UtcNow`, and streaming JSON reader and writer operations. Cover escaped text, malformed input and tokens split across buffers.
 

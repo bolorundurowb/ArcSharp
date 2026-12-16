@@ -7,6 +7,24 @@ description: Strings and formatting, decimal arithmetic, generic collections, it
 
 ArcSharp ships a self-contained core library written in C# under `corelib/` and embedded in the compiler, backed by string and decimal helpers in the C runtime. Every type follows the ARC memory model and releases elements deterministically.
 
+## Process and console
+
+`Main()` or `Main(string[] args)` can return `void`, `int`, `Task` or
+`Task<int>`. Run the executable directly to pass arguments. Roslyn selects
+the entry point and ArcSharp passes the process arguments after the
+executable name. An `int` result determines the exit status.
+
+| API | Supported forms |
+|---|---|
+| Standard input | `Console.ReadLine()` and `Console.In.ReadLine()`. Read a UTF-8 line, or return null at end of input. |
+| Standard output | Existing `Console.Write` and `Console.WriteLine` overloads. `Console.Out` also supports direct calls to `Write(string)`, `WriteLine(string)` and `WriteLine()`. |
+| Standard error | Direct calls to `Console.Error.Write(string)`, `Console.Error.WriteLine(string)` and `Console.Error.WriteLine()`. |
+| Environment | `Environment.GetEnvironmentVariable(string)` reads from the current process. Missing variables return null. A null name raises `ArgumentNullException`. |
+
+Redirect the streams when launching the executable to connect pipes or files.
+The line reader accepts LF, CR and CRLF. The output streams encode text as
+UTF-8.
+
 ## Strings and formatting
 
 Strings store immutable length-delimited UTF-16 code units. `Length` counts code units and indexing (`str[i]`) returns a `char`. Supplementary Unicode characters occupy two code units, and console output transcodes UTF-16 to UTF-8.
