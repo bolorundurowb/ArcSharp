@@ -267,6 +267,30 @@ public sealed class UnsupportedConstructTests
         Ensure.Must(diagnostics.Any(d => d.Id == DiagnosticCatalog.UnsupportedConstructId)).Be(unsupported);
     }
 
+    [Fact]
+    public async Task ReportsArc3001AtTheUnsupportedStatementInTheLibraryFile()
+    {
+        var diagnostics = await AnalyzerTestHost.AnalyzeAsync(
+            new UnsupportedConstructAnalyzer(),
+            ("Program.cs", "class Program { static void Main() { Library.Run(new object()); } }"),
+            ("Library.cs", """
+                static class Library
+                {
+                    public static void Run(object gate)
+                    {
+                        lock (gate) { }
+                    }
+                }
+                """));
+
+        Ensure.Must<Diagnostic>(diagnostics).HaveCount(1);
+        Ensure.Must(diagnostics[0].Id).Be(DiagnosticCatalog.UnsupportedConstructId);
+        var span = diagnostics[0].Location.GetLineSpan();
+        Ensure.Must(span.Path).Be("Library.cs");
+        Ensure.Must(span.StartLinePosition.Line + 1).Be(5);
+        Ensure.Must(span.StartLinePosition.Character + 1).Be(9);
+    }
+
     [Theory]
     [MemberData(nameof(UnsupportedSources))]
     public async Task Reports_arc3001_for_unsupported_construct(string name, string source)
