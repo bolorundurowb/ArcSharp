@@ -441,6 +441,29 @@ try {
     $diag = Invoke-Captured (@("build", $diagProject) + $sdkProps) -Environment $sdkEnv
     Write-SdkResult "sdk/diagnostic" (($diag.ExitCode -ne 0) -and (($diag.Out + $diag.Err) -match "CS0139")) "exit=$($diag.ExitCode), compiler error reported" ($diag.Out + $diag.Err)
 
+    # M15.1: native shared library output via CLI (--library) and SDK (OutputType=Library).
+    $sharedExt = if ($Target -eq "windows") { ".dll" } elseif ($Target -eq "macos-arm64") { ".dylib" } else { ".so" }
+    $cliLibBase = Join-Path $build "native_lib_cli"
+    $cliLibPath = $cliLibBase + $sharedExt
+    $cliLib = Invoke-Captured @($dll, (Join-Path $root "samples/native_lib.cs"), "--library", "-o", $cliLibBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--verify")
+    $cliLibExists = Test-Path -LiteralPath $cliLibPath
+    Write-SdkResult "native-lib/cli" (($cliLib.ExitCode -eq 0) -and $cliLibExists) "exit=$($cliLib.ExitCode), output=$(Split-Path -Leaf $cliLibPath)" ($cliLib.Out + $cliLib.Err)
+
+    $cliLibRun = Invoke-Captured @($dll, (Join-Path $root "samples/native_lib.cs"), "--library", "--run", "-o", $cliLibBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime)
+    Write-SdkResult "native-lib/cli-reject-run" (($cliLibRun.ExitCode -eq 2) -and ($cliLibRun.Err -match "--run cannot be used with --library")) "exit=$($cliLibRun.ExitCode)" ($cliLibRun.Out + $cliLibRun.Err)
+
+    $sdkLibDir = Join-Path $build "sdk/native-lib"
+    New-Item -ItemType Directory -Force -Path $sdkLibDir | Out-Null
+    Copy-Item -LiteralPath (Join-Path $root "samples/sdk/native_lib/native_lib.csproj") -Destination $sdkLibDir
+    Copy-Item -LiteralPath (Join-Path $root "samples/sdk/native_lib/Library.cs") -Destination $sdkLibDir
+    Set-Content -LiteralPath (Join-Path $sdkLibDir "nuget.config") -Value $sdkNuGetConfig -Encoding utf8
+    $sdkLibProject = Join-Path $sdkLibDir "native_lib.csproj"
+    $sdkLibBuild = Invoke-Captured (@("build", $sdkLibProject) + $sdkProps) -Environment $sdkEnv
+    $sdkLibOutput = Join-Path $sdkLibDir "bin/Debug/native_lib$sharedExt"
+    $sdkLibExists = Test-Path -LiteralPath $sdkLibOutput
+    $sdkLibPdbOk = ($Target -ne "windows") -or (Test-Path -LiteralPath (Join-Path $sdkLibDir "bin/Debug/native_lib.pdb"))
+    Write-SdkResult "native-lib/sdk" (($sdkLibBuild.ExitCode -eq 0) -and $sdkLibExists -and $sdkLibPdbOk) "exit=$($sdkLibBuild.ExitCode), output=$(Split-Path -Leaf $sdkLibOutput)" ($sdkLibBuild.Out + $sdkLibBuild.Err)
+
     # Keep the graph outside the repository and exercise the packed SDK, including paths with spaces.
     $graph = Join-Path $build "source projects"
     foreach ($folder in @("libs/Numbers", "libs/TextTools", "sdk/source_app")) {

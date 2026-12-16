@@ -21,17 +21,20 @@
     <ArcSharpVerify Condition="'$(ArcSharpVerify)' == '' And '$(Configuration)' == 'Debug'">true</ArcSharpVerify>
     <ArcSharpVerify Condition="'$(ArcSharpVerify)' == ''">false</ArcSharpVerify>
     <ArcSharpBoundsChecks Condition="'$(ArcSharpBoundsChecks)' == ''">true</ArcSharpBoundsChecks>
-    <ArcSharpExecutableSuffix Condition="'$(ArcSharpTarget)' == 'windows'">.exe</ArcSharpExecutableSuffix>
-    <TargetFileName>$(AssemblyName)$(ArcSharpExecutableSuffix)</TargetFileName>
+    <ArcSharpOutputSuffix Condition="'$(OutputType)' == 'Exe' And '$(ArcSharpTarget)' == 'windows'">.exe</ArcSharpOutputSuffix>
+    <ArcSharpOutputSuffix Condition="'$(OutputType)' == 'Library' And '$(ArcSharpTarget)' == 'windows'">.dll</ArcSharpOutputSuffix>
+    <ArcSharpOutputSuffix Condition="'$(OutputType)' == 'Library' And ('$(ArcSharpTarget)' == 'linux-x64' Or '$(ArcSharpTarget)' == 'linux-arm64')">.so</ArcSharpOutputSuffix>
+    <ArcSharpOutputSuffix Condition="'$(OutputType)' == 'Library' And '$(ArcSharpTarget)' == 'macos-arm64'">.dylib</ArcSharpOutputSuffix>
+    <TargetFileName>$(AssemblyName)$(ArcSharpOutputSuffix)</TargetFileName>
     <TargetPath>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/$(OutDir)$(TargetFileName)'))</TargetPath>
-    <RunCommand>$(TargetPath)</RunCommand>
+    <RunCommand Condition="'$(OutputType)' == 'Exe'">$(TargetPath)</RunCommand>
   </PropertyGroup>
 
   <Target Name="ArcSharpValidate">
     <Error Condition="'$(ArcSharpCompilerPath)' == ''" Text="Set ArcSharpCompilerPath to the path of arcsharp.dll or set ARCSHARP_HOME to its installation directory." />
     <Error Condition="'$(ArcSharpCompilerPath)' != '' And !Exists('$(ArcSharpCompilerPath)')" Text="ArcSharpCompilerPath '$(ArcSharpCompilerPath)' does not exist." />
     <Error Condition="'$(ArcSharpTarget)' == ''" Text="ArcSharp has no target for runtime identifier '$(_ArcSharpRuntimeIdentifier)'. Use win-x64, linux-x64, linux-arm64 or osx-arm64, or set ArcSharpTarget." />
-    <Error Condition="'$(OutputType)' != 'Exe'" Text="ArcSharp builds only executables. Set OutputType to Exe." />
+    <Error Condition="'$(OutputType)' != 'Exe' And '$(OutputType)' != 'Library'" Text="ArcSharp builds only executables and native shared libraries. Set OutputType to Exe or Library." />
   </Target>
 
   <UsingTask TaskName="ArcSharp.Sdk.CollectSources" AssemblyFile="$(MSBuildThisFileDirectory)../tools/ArcSharp.Sdk.dll" />
@@ -41,6 +44,7 @@
       <_ArcSharpHost Condition="'$(DOTNET_HOST_PATH)' != ''">$(DOTNET_HOST_PATH)</_ArcSharpHost>
       <_ArcSharpHost Condition="'$(_ArcSharpHost)' == ''">dotnet</_ArcSharpHost>
       <_ArcSharpObjectBase>$(IntermediateOutputPath)$(AssemblyName)</_ArcSharpObjectBase>
+      <_ArcSharpLibraryFlag Condition="'$(OutputType)' == 'Library'">--library</_ArcSharpLibraryFlag>
       <_ArcSharpVerifyFlag Condition="'$(ArcSharpVerify)' == 'true'">--verify</_ArcSharpVerifyFlag>
       <_ArcSharpWarnAsError Condition="'$(TreatWarningsAsErrors)' == 'true'">-Werror</_ArcSharpWarnAsError>
       <_ArcSharpNoBounds Condition="'$(ArcSharpBoundsChecks)' != 'true'">--no-bounds</_ArcSharpNoBounds>
@@ -62,7 +66,7 @@
       <_ArcSharpDependencies Include="$(ProjectAssetsFile)" Condition="Exists('$(ProjectAssetsFile)')" />
       <_ArcSharpDependencies Include="$(MSBuildProjectExtensionsPath)$(MSBuildProjectFile).nuget.g.props" Condition="Exists('$(MSBuildProjectExtensionsPath)$(MSBuildProjectFile).nuget.g.props')" />
       <_ArcSharpDependencies Include="$(MSBuildProjectExtensionsPath)$(MSBuildProjectFile).nuget.g.targets" Condition="Exists('$(MSBuildProjectExtensionsPath)$(MSBuildProjectFile).nuget.g.targets')" />
-      <_ArcSharpBuildSettings Include="host=$(_ArcSharpHost);compiler=$(ArcSharpCompilerPath);runtime=$(ArcSharpRuntimePath);clang=$(ArcSharpClangPath);target=$(ArcSharpTarget);optimization=$(ArcSharpOptimization);verify=$(_ArcSharpVerifyFlag);warnings=$(_ArcSharpWarnAsError);bounds=$(_ArcSharpNoBounds);output=$(TargetPath)" />
+      <_ArcSharpBuildSettings Include="host=$(_ArcSharpHost);compiler=$(ArcSharpCompilerPath);runtime=$(ArcSharpRuntimePath);clang=$(ArcSharpClangPath);target=$(ArcSharpTarget);outputType=$(OutputType);optimization=$(ArcSharpOptimization);verify=$(_ArcSharpVerifyFlag);warnings=$(_ArcSharpWarnAsError);bounds=$(_ArcSharpNoBounds);output=$(TargetPath)" />
     </ItemGroup>
 
     <!-- MSBuild only sees the current items when comparing timestamps. Record their
@@ -88,9 +92,9 @@
     <Delete Files="$(_ArcSharpSuccessFile)" />
     <MakeDir Directories="$(OutDir)" />
 
-    <Exec Command="&quot;$(_ArcSharpHost)&quot; &quot;$(ArcSharpCompilerPath)&quot; &quot;@$(_ArcSharpResponseFile)&quot; -o &quot;$(_ArcSharpObjectBase)&quot; --target $(ArcSharpTarget) --clang &quot;$(ArcSharpClangPath)&quot; --runtime &quot;$(ArcSharpRuntimePath)&quot; -O$(ArcSharpOptimization) $(_ArcSharpVerifyFlag) $(_ArcSharpWarnAsError) $(_ArcSharpNoBounds)" />
+    <Exec Command="&quot;$(_ArcSharpHost)&quot; &quot;$(ArcSharpCompilerPath)&quot; &quot;@$(_ArcSharpResponseFile)&quot; -o &quot;$(_ArcSharpObjectBase)&quot; --target $(ArcSharpTarget) --clang &quot;$(ArcSharpClangPath)&quot; --runtime &quot;$(ArcSharpRuntimePath)&quot; -O$(ArcSharpOptimization) $(_ArcSharpLibraryFlag) $(_ArcSharpVerifyFlag) $(_ArcSharpWarnAsError) $(_ArcSharpNoBounds)" />
 
-    <Copy SourceFiles="$(_ArcSharpObjectBase)$(ArcSharpExecutableSuffix)" DestinationFolder="$(OutDir)" />
+    <Copy SourceFiles="$(_ArcSharpObjectBase)$(ArcSharpOutputSuffix)" DestinationFolder="$(OutDir)" />
     <Copy Condition="'$(ArcSharpTarget)' == 'windows'" SourceFiles="$(_ArcSharpObjectBase).pdb" DestinationFolder="$(OutDir)" />
     <Touch Files="$(_ArcSharpSuccessFile)" AlwaysCreate="true" />
   </Target>

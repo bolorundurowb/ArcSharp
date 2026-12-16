@@ -101,6 +101,7 @@ for supported constructs and known issues.
 - [Local source references](features/local-source-references.md)
 - [Source packages](features/source-packages.md)
 - [Shared library sample](features/shared-library-sample.md)
+- [Native shared libraries](features/native-shared-libraries.md)
 - [Incremental SDK builds](features/incremental-builds.md)
 - [Language server](features/language-server.md)
 - [SDK, analyser and compiler releases](features/releases.md)

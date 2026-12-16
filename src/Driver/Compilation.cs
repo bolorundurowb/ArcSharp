@@ -14,6 +14,7 @@ public sealed class Options
     public List<SourceInput> Inputs { get; } = [];
     public string Output = "";
     public string Target = "windows";
+    public bool Library;
     public bool Check;
     public bool EmitLlvmOnly;
     public bool DumpOwnership;
@@ -53,6 +54,12 @@ public static class Compilation
             return 2;
         }
 
+        if (o.Library && o.Run)
+        {
+            Console.Error.WriteLine("error: --run cannot be used with --library");
+            return 2;
+        }
+
         var windows = o.Target == "windows";
         string[] linkLibraries = o.Target is "linux-x64" or "linux-arm64" ? ["-lm"] : [];
         var diags = new List<(string file, Diagnostic d)>();
@@ -66,7 +73,7 @@ public static class Compilation
             }
         }
 
-        var program = RoslynFrontend.Bind(o.Inputs, diags, o.Check);
+        var program = RoslynFrontend.Bind(o.Inputs, diags, o.Check || o.Library);
         diags.RemoveAll(x => x.d.Severity == DiagnosticSeverity.Warning && o.SuppressedWarnings.Contains(x.d.Id));
 
         foreach (var (file, d) in diags)
@@ -94,7 +101,7 @@ public static class Compilation
             return 0;
         }
 
-        var emitter = new Emitter(program, triple, lifetime, o.BoundsChecks);
+        var emitter = new Emitter(program, triple, lifetime, o.BoundsChecks, o.Library);
         using var context = LlvmObjectWriter.CreateContext();
         if (!emitter.TryEmitModule(context, out var emittedModule, out var emitError))
         {
@@ -120,7 +127,14 @@ public static class Compilation
             return 0;
         }
 
-        var exe = baseName + (windows ? ".exe" : "");
+        var outputPath = o.Library
+            ? baseName + (o.Target switch
+            {
+                "windows" => ".dll",
+                "macos-arm64" => ".dylib",
+                _ => ".so"
+            })
+            : baseName + (windows ? ".exe" : "");
         var objPath = baseName + (windows ? ".obj" : ".o");
         if (!LlvmObjectWriter.TryWriteObject(module, triple, objPath, o.OptLevel, out var objectError))
         {
@@ -131,10 +145,18 @@ public static class Compilation
         Console.Error.WriteLine($"[arcsharp] wrote {objPath}");
         var pdbPath = baseName + ".pdb";
         string[] runtimeDefines = o.Verify ? ["-DARC_VERIFY"] : [];
+        string[] sharedFlags = !o.Library
+            ? []
+            : o.Target switch
+            {
+                "windows" => ["-shared"],
+                "macos-arm64" => ["-dynamiclib", "-fPIC"],
+                _ => ["-shared", "-fPIC"]
+            };
         string[] linkArgs = windows
-            ? [$"--target={triple}", .. runtimeDefines, objPath, o.Runtime, "-g", "-gcodeview", "-o", exe,
+            ? [$"--target={triple}", .. runtimeDefines, .. sharedFlags, objPath, o.Runtime, "-g", "-gcodeview", "-o", outputPath,
                 "-Xlinker", "/DEBUG:FULL", "-Xlinker", $"/PDB:{Path.GetFullPath(pdbPath)}"]
-            : [$"--target={triple}", .. runtimeDefines, objPath, o.Runtime, "-o", exe, .. linkLibraries];
+            : [$"--target={triple}", .. runtimeDefines, .. sharedFlags, objPath, o.Runtime, "-o", outputPath, .. linkLibraries];
         var linkExitCode = Exec(o.Clang, linkArgs);
         if (linkExitCode != 0)
         {
@@ -142,7 +164,7 @@ public static class Compilation
             return linkExitCode;
         }
 
-        Console.Error.WriteLine($"[arcsharp] wrote {exe}");
+        Console.Error.WriteLine($"[arcsharp] wrote {outputPath}");
         if (windows)
         {
             Console.Error.WriteLine($"[arcsharp] wrote {pdbPath}");
@@ -150,8 +172,8 @@ public static class Compilation
 
         if (o.Run)
         {
-            Console.Error.WriteLine($"[arcsharp] running {exe}");
-            return Exec(Path.IsPathRooted(exe) || exe.Contains('/') || exe.Contains('\\') ? exe : "./" + exe, []);
+            Console.Error.WriteLine($"[arcsharp] running {outputPath}");
+            return Exec(Path.IsPathRooted(outputPath) || outputPath.Contains('/') || outputPath.Contains('\\') ? outputPath : "./" + outputPath, []);
         }
 
         return 0;

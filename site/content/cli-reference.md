@@ -26,6 +26,7 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 | `--verify` | Off | Compile the runtime with `-DARC_VERIFY`: enables the `[arc]` line, `ARC_CHECK`, `ARC_LEAKS`, and `ARC_STATS` |
 | `-O0`, `-O1`, `-O2`, `-O3` | `-O0` | LLVM optimisation level run in-process before writing the object file |
 | `--no-bounds` | Off | Omit ordinary array bounds checks (pinned array pointer offsets still check bounds) |
+| `--library` | Off | Compile a native shared library (`.dll`, `.so`, or `.dylib`) without requiring `Main` |
 | `--emit-llvm` | Off | Write the unoptimised LLVM module to `<base>.ll` and stop |
 | `--dump-ownership` | Off | Print lifetime pass ownership classifications and moves to stderr |
 | `--nowarn <code>` | None | Suppress a warning across all inputs before `-Werror` applies. Repeat for multiple codes. |

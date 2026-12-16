@@ -825,12 +825,12 @@ a C foreign function interface. [M14](#m14--shared-source-libraries) covers
 sharing source between ArcSharp projects. M15 covers exporting native
 entry points to host applications.
 
-**Status.** Next milestone.
+**Status.** In progress.
 
-1. **Shared library output.** Add a compiler and SDK library mode that links
-   the ArcSharp runtime and emits a Windows x64 `.dll` without requiring
-   `Main`. Extend it to Linux x64 and ARM64 `.so` files and macOS ARM64
-   `.dylib` files.
+1. **Implemented.** [Shared library output](features/native-shared-libraries.md).
+   The compiler (`--library`) and `ArcSharp.Sdk` (`OutputType=Library`) link
+   the ArcSharp runtime and emit a Windows x64 `.dll`, Linux x64/ARM64 `.so`,
+   or macOS ARM64 `.dylib` without requiring `Main`.
 2. **Explicit C ABI exports.** Let authors opt in individual static methods
    under stable public names. Generate wrappers with the platform C calling
    convention and publish the corresponding C declarations. Start with

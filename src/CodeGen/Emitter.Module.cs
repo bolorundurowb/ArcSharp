@@ -22,7 +22,10 @@ public sealed partial class Emitter
                 _debugBuilder.DIBuilderFinalize();
             }
 
-            EmitMain(context, module);
+            if (!_library)
+            {
+                EmitMain(context, module);
+            }
             success = module.TryVerify(LLVMVerifierFailureAction.LLVMReturnStatusAction, out error);
             return success;
         }

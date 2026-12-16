@@ -65,6 +65,7 @@ for (var i = 0; i < arguments.Count; i++)
             break;
         }
         case "--check": o.Check = true; break;
+        case "--library": o.Library = true; break;
         case "--emit-llvm": o.EmitLlvmOnly = true; break;
         case "--dump-ownership": o.DumpOwnership = true; break;
         case "--run": o.Run = true; break;
@@ -98,7 +99,7 @@ for (var i = 0; i < arguments.Count; i++)
         case "-h":
         case "--help":
             Console.WriteLine(
-                "usage: arcsharp <input.cs> [input2.cs ...] [@file] [--origin label] [-o name] [--target windows|linux-x64|linux-arm64|macos-arm64] [--check] [--emit-llvm] [--dump-ownership] [--run] [--no-bounds] [--verify] [-O0|-O1|-O2|-O3] [-Werror] [--nowarn code] [--runtime path] [--clang path]");
+                "usage: arcsharp <input.cs> [input2.cs ...] [@file] [--origin label] [-o name] [--target windows|linux-x64|linux-arm64|macos-arm64] [--library] [--check] [--emit-llvm] [--dump-ownership] [--run] [--no-bounds] [--verify] [-O0|-O1|-O2|-O3] [-Werror] [--nowarn code] [--runtime path] [--clang path]");
             return 0;
         default:
             if (a.StartsWith('-'))
