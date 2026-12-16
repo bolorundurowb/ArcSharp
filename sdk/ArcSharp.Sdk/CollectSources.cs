@@ -11,6 +11,7 @@ public sealed class CollectSources : Microsoft.Build.Utilities.Task
     [Required] public string Application { get; set; } = "";
     [Required] public string Configuration { get; set; } = "";
     public string TargetFramework { get; set; } = "";
+    public ITaskItem[] PackageReferences { get; set; } = [];
     public string AssetsFile { get; set; } = "";
     public ITaskItem[] Sources { get; set; } = [];
     public ITaskItem[] References { get; set; } = [];
@@ -144,7 +145,7 @@ public sealed class CollectSources : Microsoft.Build.Utilities.Task
         var assetsPath = string.IsNullOrWhiteSpace(AssetsFile) ? "" : Path.GetFullPath(AssetsFile);
         if (string.IsNullOrEmpty(assetsPath) || !File.Exists(assetsPath))
         {
-            if (packageSources.Count > 0)
+            if (PackageReferences.Length > 0 || packageSources.Count > 0)
             {
                 Log.LogError($"NuGet assets file '{AssetsFile}' was not found; run dotnet restore before building.");
                 return false;
@@ -265,7 +266,6 @@ public sealed class CollectSources : Microsoft.Build.Utilities.Task
         }
 
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var sourceSet = new HashSet<string>(sourcePackageIds, StringComparer.OrdinalIgnoreCase);
         var result = orderedPackages;
 
         void VisitPackage(string id)
@@ -279,14 +279,18 @@ public sealed class CollectSources : Microsoft.Build.Utilities.Task
             {
                 foreach (var dep in deps.Order(StringComparer.Ordinal))
                 {
-                    if (sourceSet.Contains(dep))
+                    if (resolvedIds.Contains(dep))
                     {
                         VisitPackage(dep);
                     }
                 }
             }
 
-            result.Add((packageLabels[id], packageSources[id].Order(StringComparer.Ordinal).ToArray()));
+            // Metapackages connect source packages without supplying any files themselves.
+            if (packageSources.TryGetValue(id, out var sources))
+            {
+                result.Add((packageLabels[id], sources.Order(StringComparer.Ordinal).ToArray()));
+            }
         }
 
         foreach (var id in sourcePackageIds.Order(StringComparer.Ordinal))

@@ -43,7 +43,7 @@ subdirectories from the application's default source list. Only files
 selected by the library's `Compile` items enter through that reference.
 Build targets that generate sources are not run. Circular project
 references and projects without `ArcSharpLibrary` set to `true` fail the
-build. Source packages via `PackageReference` are planned for M14 step 7.
+build. Use [source packages](source-packages.md) to share code across repositories.
 
 ## Try the sample
 

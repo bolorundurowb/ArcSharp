@@ -174,13 +174,31 @@ subdirectories from the application's default source list. Only files
 selected by the library's `Compile` items enter through that reference.
 Build targets that generate sources are not run. Circular project
 references and projects without `ArcSharpLibrary` set to `true` fail the
-build. Source packages via `PackageReference` are planned for M14 step 7.
+build. Use [source packages](#nuget-source-packages) to share code across repositories.
 
 The SDK writes `obj/<Configuration>/<AssemblyName>.rsp` when the input list
 changes. Inspect this file to check origin labels and source order.
 Incremental builds track transitive files, project files and this list.
 See [source library boundaries](/language-reference#source-library-boundaries)
 for namespace and visibility rules.
+
+## NuGet source packages
+
+Pack C# files under `contentFiles/cs/any/` with `BuildAction="Compile"`,
+set `IncludeBuildOutput` to `false` and add the `arcsharp-source` package
+tag. For a dependency on another source package, set
+`PrivateAssets="analyzers;build"` so its source files reach consumers.
+
+Add a `PackageReference` in the application. The SDK puts dependencies
+before their dependants, even through a metapackage that only declares
+dependencies. Each source package appears once with its ID and version.
+Assembly-only libraries and untagged C# compile content fail the build.
+Analyser and build-only packages stay out of the compiler input list.
+
+Set `RestorePackagesWithLockFile` to `true`, run `dotnet restore` and commit
+`packages.lock.json`. In CI, run `dotnet restore --locked-mode` before
+`dotnet build --no-restore`. A changed dependency fails locked restore.
+If the assets file is missing, restore before building.
 
 ---
 

@@ -66,6 +66,13 @@ add and remove a source file, change an option, and delete the executable.
 Windows also checks that deleting the PDB triggers a rebuild. The harness
 checks whether each build invokes the compiler.
 
+## NuGet source packages
+
+On 15 December 2026 the Windows x64 harness reported **322 passed, 0 failed**.
+The [package checks](features/source-packages.md) include a stale lock file,
+a missing assets file and dependency order through a metapackage. The native
+package application printed `twice=42` with `alloc=3 dead=3 freed=3 live=0`.
+
 ## Local source references
 
 On 14 December 2026 the full Windows x64 harness reported **313 passed, 0 failed** with .NET SDK 11.0.101.
