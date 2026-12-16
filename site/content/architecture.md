@@ -100,3 +100,9 @@ During `-O1` to `-O3`, LLVM optimises the generated module in-process via LLVMSh
 ## Runtime boundary
 
 `runtime/arc_runtime.c` (with `arc_strings.inc` and `arc_decimal.inc`) is portable C11 using only the standard library. Verification accounting, `ARC_CHECK`, `ARC_LEAKS`, and `ARC_STATS` are guarded by `#ifdef ARC_VERIFY` (enabled only with `--verify`), with minimal stubs in the `#else` branch so release builds link cleanly with zero accounting overhead.
+
+[Native library exports](/projects-and-tooling#native-shared-libraries) use
+an atomic entry flag and thread-local ownership to keep calls on a single
+native thread. ARC counts within the runtime remain non-atomic. At shutdown,
+the runtime uses compiler-generated tables of static reference slots,
+including references inside static structs.

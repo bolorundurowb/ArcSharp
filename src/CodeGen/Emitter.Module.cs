@@ -66,52 +66,51 @@ public sealed partial class Emitter
         return AddPointerTable(module, pointer, "arc_exception_types", entries);
     }
 
-    private LLVMValueRef EmitStaticRoots(LLVMContextRef context, LLVMModuleRef module, out int count)
+    private LLVMValueRef EmitStaticRoots(LLVMContextRef context, LLVMModuleRef module, out int count,
+        bool weak = false, bool includeTypeFailures = false)
     {
         var roots = new List<LLVMValueRef>();
         foreach (var type in _program.Types)
         {
+            if (includeTypeFailures && type.HasExplicitStaticConstructor && type.StaticFieldInitialiser is { } initialiser)
+            {
+                roots.Add(module.GetNamedGlobal(TypeFailureSlot(initialiser)[1..]));
+            }
+
             foreach (var field in type.StaticFields)
             {
-                if (field.IsWeak)
-                {
-                    continue;
-                }
-
                 var address = module.GetNamedGlobal(field.MangledStatic[1..]);
-                if (field.Type.IsReferenceType)
+                if (field.Type.IsReferenceType && field.IsWeak == weak)
                 {
                     roots.Add(address);
                 }
                 else if (field.Type.Kind == TypeKind.Struct)
                 {
-                    AddStructRoots(context, roots, field.Type, address, 0);
+                    AddStructRoots(context, roots, field.Type, address, 0, weak);
                 }
             }
         }
 
         count = roots.Count;
-        return count == 0 ? default : AddPointerTable(module, context.CreatePointerType(0), "arc_static_roots", roots.ToArray());
+        var pointer = context.CreatePointerType(0);
+        return count == 0 ? LLVMValueRef.CreateConstNull(pointer)
+            : AddPointerTable(module, pointer, weak ? "arc_static_weak_roots" : "arc_static_roots", roots.ToArray());
     }
 
-    private static void AddStructRoots(LLVMContextRef context, List<LLVMValueRef> roots, TypeSymbol type, LLVMValueRef address, int offset)
+    private static void AddStructRoots(LLVMContextRef context, List<LLVMValueRef> roots, TypeSymbol type,
+        LLVMValueRef address, int offset, bool weak)
     {
         foreach (var field in type.InstanceFields)
         {
-            if (field.IsWeak)
-            {
-                continue;
-            }
-
             var fieldOffset = offset + field.ByteOffset;
-            if (field.Type.IsReferenceType)
+            if (field.Type.IsReferenceType && field.IsWeak == weak)
             {
                 var index = LLVMValueRef.CreateConstInt(context.Int64Type, (ulong)fieldOffset);
                 roots.Add(LLVMValueRef.CreateConstGEP2(context.Int8Type, address, [index]));
             }
             else if (field.Type.Kind == TypeKind.Struct)
             {
-                AddStructRoots(context, roots, field.Type, address, fieldOffset);
+                AddStructRoots(context, roots, field.Type, address, fieldOffset, weak);
             }
         }
     }
@@ -240,37 +239,101 @@ public sealed partial class Emitter
             return;
         }
 
-        var windows = _triple.Contains("windows", StringComparison.Ordinal);
         using var builder = context.CreateBuilder();
-        foreach (var export in _program.Exports)
+        var intType = context.Int32Type;
+        var pointer = context.CreatePointerType(0);
+        var zero = Int(0);
+
+        LLVMValueRef Int(int value) =>
+            LLVMValueRef.CreateConstInt(intType, unchecked((uint)value));
+
+        LLVMValueRef Count(int value) =>
+            LLVMValueRef.CreateConstInt(context.Int64Type, (ulong)value);
+
+        LLVMValueRef Call(string name, params LLVMValueRef[] args)
         {
-            var target = module.GetNamedFunction(export.Method.MangledName);
-            var returnType = Type(export.Method.ReturnType.LlvmType);
-            var paramTypes = export.Method.Parameters.Select(p => Type(p.Type.LlvmType)).ToArray();
-            var wrapper = module.AddFunction(export.EntryPoint, LLVMTypeRef.CreateFunction(returnType, paramTypes));
+            var function = module.GetNamedFunction(name);
+            return builder.BuildCall2(function.GlobalValueType, function, args);
+        }
+
+        LLVMValueRef BeginExport(string name, LLVMTypeRef[] paramTypes, int expectedState)
+        {
+            var wrapper = module.AddFunction(name, LLVMTypeRef.CreateFunction(intType, paramTypes));
             wrapper.FunctionCallConv = (uint)LLVMCallConv.LLVMCCallConv;
             wrapper.Visibility = LLVMVisibility.LLVMDefaultVisibility;
-            if (windows)
+            if (_triple.Contains("windows", StringComparison.Ordinal))
             {
                 wrapper.DLLStorageClass = LLVMDLLStorageClass.LLVMDLLExportStorageClass;
             }
 
             builder.PositionAtEnd(context.AppendBasicBlock(wrapper, "entry"));
+            var status = Call("arc_library_begin", Int(expectedState));
+            var accepted = context.AppendBasicBlock(wrapper, "accepted");
+            var rejected = context.AppendBasicBlock(wrapper, "rejected");
+            var success = builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, status, zero, "entered");
+            builder.BuildCondBr(success, accepted, rejected);
+            builder.PositionAtEnd(rejected);
+            builder.BuildRet(status);
+            builder.PositionAtEnd(accepted);
+            return wrapper;
+        }
+
+        var roots = EmitStaticRoots(context, module, out var rootCount, includeTypeFailures: true);
+        var weakRoots = EmitStaticRoots(context, module, out var weakCount, weak: true);
+        BeginExport("arc_library_init", [], 0);
+        Call("arc_set_exception_types", EmitExceptionTypeTable(context, module), Count(RuntimeExceptionTypes.Length));
+        Call("arc_set_roots", roots, Count(rootCount));
+        builder.BuildRet(Call("arc_library_end", Int(1)));
+
+        BeginExport("arc_library_shutdown", [], 1);
+        if (_program.ClearAsyncScheduler is { } clearAsyncScheduler)
+        {
+            Call(clearAsyncScheduler.MangledName);
+        }
+
+        Call("arc_library_clear", roots, Count(rootCount), weakRoots, Count(weakCount));
+        builder.BuildRet(Call("arc_library_end", Int(2)));
+
+        foreach (var export in _program.Exports)
+        {
+            var hasResult = export.Method.ReturnType.Kind != TypeKind.Void;
+            var paramTypes = export.Method.Parameters.Select(p => Type(p.Type.LlvmType)).ToArray();
+            var wrapper = BeginExport(export.EntryPoint, hasResult ? [.. paramTypes, pointer] : paramTypes, 1);
+            var resultSlot = hasResult ? wrapper.GetParam((uint)paramTypes.Length) : default;
+            if (hasResult)
+            {
+                var valid = context.AppendBasicBlock(wrapper, "result.valid");
+                var invalid = context.AppendBasicBlock(wrapper, "result.invalid");
+                var nonNull = builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, resultSlot,
+                    LLVMValueRef.CreateConstNull(pointer), "has.result");
+                builder.BuildCondBr(nonNull, valid, invalid);
+                builder.PositionAtEnd(invalid);
+                Call("arc_library_end", Int(-1));
+                builder.BuildRet(Int(5));
+                builder.PositionAtEnd(valid);
+            }
+
             var args = new LLVMValueRef[paramTypes.Length];
-            for (var i = 0; i < paramTypes.Length; i++)
+            for (var i = 0; i < args.Length; i++)
             {
                 args[i] = wrapper.GetParam((uint)i);
             }
 
-            var call = builder.BuildCall2(target.GlobalValueType, target, args);
-            if (export.Method.ReturnType.Kind == TypeKind.Void)
+            var result = Call(export.Method.MangledName, args);
+            var status = Call("arc_library_end", Int(-1));
+            if (hasResult)
             {
-                builder.BuildRetVoid();
+                var store = context.AppendBasicBlock(wrapper, "result.store");
+                var done = context.AppendBasicBlock(wrapper, "done");
+                var success = builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, status, zero, "returned");
+                builder.BuildCondBr(success, store, done);
+                builder.PositionAtEnd(store);
+                builder.BuildStore(result, resultSlot);
+                builder.BuildBr(done);
+                builder.PositionAtEnd(done);
             }
-            else
-            {
-                builder.BuildRet(call);
-            }
+
+            builder.BuildRet(status);
         }
     }
 }

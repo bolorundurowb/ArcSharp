@@ -115,6 +115,7 @@ The SDK also supports [NuGet source packages](docs/features/source-packages.md) 
 [response files and input origins](docs/cli-reference.md#response-files-and-origin-labels) and can [check a library without an entry point](docs/features/library-check.md).
 [Library diagnostics](docs/features/library-diagnostics.md) identify the source project or package and support selective warning suppression.
 [Source library boundaries](docs/features/library-boundaries.md) reserve `System` and its child namespaces for the core library in labelled inputs.
+[Native shared libraries](docs/features/native-shared-libraries.md) expose a C ABI with explicit initialisation, shutdown and error statuses.
 Native CI checks sample output, ARC accounting, diagnostics and
 runtime failures across all four target platforms. [Roadmap](docs/roadmap.md) · [Verification results](docs/verification.md)
 

@@ -269,6 +269,13 @@ sealed partial class RoslynLowering
                     continue;
                 }
 
+                if (entryPoint.StartsWith("arc_", StringComparison.Ordinal)
+                    || entryPoint.StartsWith("ARCSHARP_", StringComparison.Ordinal))
+                {
+                    Report(location, $"native export name '{entryPoint}' uses a reserved prefix ('arc_' or 'ARCSHARP_')", "ARC2019");
+                    continue;
+                }
+
                 if (!seen.Add(entryPoint))
                 {
                     Report(location, $"duplicate native export name '{entryPoint}'", "ARC2020");

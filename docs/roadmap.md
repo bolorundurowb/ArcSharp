@@ -836,12 +836,12 @@ entry points to host applications.
    The compiler generates C calling convention wrappers, emits `<base>.h` C declarations,
    diagnoses unsupported signatures (`ARC2019`) and duplicate names (`ARC2020`), and hides
    runtime internals from the public symbol table.
-3. **Runtime boundary.** Define initialisation and shutdown for library
-   calls and release library-owned state during shutdown. Define how export
-   wrappers translate escaping ArcSharp exceptions to an error status and
-   clear the pending exception before returning to the host. Specify and
-   enforce the runtime's single-threaded, non-reentrant calling contract.
-   Document process-fatal runtime failures separately from recoverable errors.
+3. **Implemented.** [Runtime boundary](features/native-shared-libraries.md#runtime-boundary).
+   Hosts initialise and shut down a library instance on the same native thread.
+   Export wrappers reject overlapping, re-entrant and wrong-thread calls,
+   translate escaping exceptions to status codes and clear the pending exception.
+   Shutdown releases library-owned references and reports ARC accounting in
+   verification builds.
 4. **Scope.** Defer strings, arrays, structs, object handles, callbacks, and
    importing arbitrary native functions from ArcSharp. Future reference
    exports need an explicit ownership contract.

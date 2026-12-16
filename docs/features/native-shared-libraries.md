@@ -52,10 +52,46 @@ public static class MathOps
 
 Supported parameter types are `sbyte`, `byte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, and `double`. Supported return types are the same set plus `void`.
 
-- Invalid signatures, non-static or generic methods, `ref`/`out`/`in`/`params` parameters, `CallConvs`, or missing/invalid `EntryPoint` names report `ARC2019`.
+- Invalid signatures, non-static or generic methods, `ref`/`out`/`in`/`params` parameters, `CallConvs`, or missing/invalid `EntryPoint` names report `ARC2019`. The `arc_` and `ARCSHARP_` prefixes are reserved.
 - Duplicate `EntryPoint` names report `ARC2020`.
 - When a library has one or more exports, the compiler writes a C header `<base>.h` containing `extern "C"` declarations, and `ArcSharp.Sdk` copies it to the output directory.
 - Internal ArcSharp symbols and runtime functions are hidden from the public symbol table (`dllexport` only on Windows; `-fvisibility=hidden` and hidden LLVM visibility on Linux and macOS).
+
+## Runtime boundary
+
+On one native thread, call `arc_library_init()` once, call the exported methods,
+then call `arc_library_shutdown()` before unloading. Both lifecycle functions
+are declared in the generated header. Initialisation registers runtime
+metadata. C# static initialisers run when first needed, and static state persists
+between calls. Shutdown releases library-owned static references, cached type
+initialisation failures, reflection objects and scheduler state. A loaded
+instance can be shut down once. The usual ARC rules for strong cycles apply.
+
+Every entry point returns an `int32_t` status. For a C# method with a return
+value, pass a trailing pointer to writable storage of the corresponding C type.
+The wrapper writes to that pointer only on success. For a C# `void` method,
+pass its declared arguments.
+
+| Status | Meaning |
+|---|---|
+| `ARCSHARP_OK` (0) | The operation succeeded |
+| `ARCSHARP_EXCEPTION` (1) | An ArcSharp exception escaped. The wrapper releases it and clears the pending slot, so subsequent calls can proceed. Side effects before the exception persist |
+| `ARCSHARP_INVALID_STATE` (2) | The operation is unavailable at this point in the lifecycle |
+| `ARCSHARP_BUSY` (3) | An entry point is already running. Calls that overlap or re-enter return immediately |
+| `ARCSHARP_WRONG_THREAD` (4) | An active library was called from a thread other than the one that initialised it |
+| `ARCSHARP_INVALID_ARGUMENT` (5) | The result pointer was null |
+
+Fatal runtime failures, including allocation failure, finaliser resurrection
+and ARC verification violations, terminate the host process. A non-null result
+pointer must point to valid, aligned storage. A finaliser that throws is
+reported and ignored under the usual runtime rules. With `--verify`, shutdown
+writes the ARC accounting line to stderr.
+
+The [C host](../../samples/native_lib_host.c) includes the generated header
+and links the shared library (the generated import library on Windows). The
+[.NET host](../../samples/native_lib_dotnet_host.cs) uses `DllImport` with
+`CallingConvention.Cdecl`, returns `int` for the status and passes scalar
+result storage by reference.
 
 ## Implementation decisions
 
@@ -70,3 +106,4 @@ Supported parameter types are `sbyte`, `byte`, `short`, `ushort`, `int`, `uint`,
 - `native-lib/cli`: compiling `samples/native_lib.cs` with `--library` produces the target shared library.
 - `native-lib/cli-reject-run`: combining `--library` and `--run` fails with exit code `2`.
 - `native-lib/sdk`: building `samples/sdk/native_lib/native_lib.csproj` with `OutputType=Library` produces the target shared library (and `.pdb` on Windows).
+- `native-lib/c-host` and `native-lib/dotnet-host`: exercise the same exports, recover from an escaped exception and check that all sample allocations are freed at shutdown. The C host checks lifecycle and null output rejection. The .NET host checks thread affinity and runtime symbol visibility.

@@ -453,6 +453,24 @@ elapsed time and memory only.
 
 ---
 
+## M15.3 runtime boundary medians (16 December 2026)
+
+`tools/compare-gc.ps1 -Runs 5` ran on Windows x64 with .NET SDK 11.0.101
+and Clang 22.1.8. Checksums matched for all three workloads, and all 15
+ArcSharp runs reported `live=0`. The .NET pause observer missed a collection
+in one churn run. The table reports elapsed time and memory.
+
+| Workload | Runtime | Median elapsed | Median peak working set | Median peak private commit |
+|---|---|---:|---:|---:|
+| baseline | ArcSharp | 20.4 ms | 4.1 MiB | 0.6 MiB |
+| baseline | .NET | 71.1 ms | 23.7 MiB | 6.3 MiB |
+| retained | ArcSharp | 81.7 ms | 25.3 MiB | 23.4 MiB |
+| retained | .NET | 76.1 ms | 36.1 MiB | 18.7 MiB |
+| churn | ArcSharp | 197.3 ms | 36.0 MiB | 34.7 MiB |
+| churn | .NET | 108.1 ms | 61.7 MiB | 44.2 MiB |
+
+---
+
 ## What the original numbers support
 
 **The empty process is smaller.** The ArcSharp baseline commits 0.6 MiB and
