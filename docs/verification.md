@@ -25,13 +25,6 @@ All four jobs passed for the M13 closeout on
 [PR #66](https://github.com/bolorundurowb/ArcSharp/actions/runs/48599624389).
 The tables below record the earlier Windows x64 baseline.
 
-The native shared library checks build the same exports for a C host and a
-.NET host using `DllImport`. Both recover from an escaped divide-by-zero
-exception and check finalisation of a value held in a static struct at
-shutdown. On Windows x64, both hosts reported
-`[arc] alloc=4 dead=4 freed=4 live=0`. The harness also checks lifecycle
-errors, wrong-thread rejection and that runtime entry points stay private.
-
 Each run prints `[arc] alloc=A dead=D freed=F live=L` to stderr:
 `alloc` = objects created, `dead` = objects whose strong count hit 0 (destructor
 ran), `freed` = allocations whose weak count reached zero, `live` = `alloc − dead` (objects
@@ -43,6 +36,21 @@ Peak memory and collector pauses are a separate measurement. The programs in
 [Comparing ArcSharp with the .NET garbage collector](features/gc-comparison.md).
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
+
+## M15 native library exports
+
+The [native shared library sample](features/native-shared-libraries.md#run-the-c-and-net-hosts)
+uses the same exported functions from C and from .NET via `DllImport`. The
+harness checks the mixed-width integer and floating-point results, repeated
+calls, rejection of a call from a different thread, recovery after an escaped
+divide-by-zero exception and finalisation of a value held in a static struct.
+Both hosts emit `[arc] alloc=4 dead=4 freed=4 live=0` at shutdown.
+The matrix passed on Windows x64, Linux x64, Linux ARM64 and macOS ARM64 for
+the merged [runtime boundary change](https://github.com/bolorundurowb/ArcSharp/actions/runs/49851178557).
+The closeout run on Windows x64 on 16 December 2026 reported
+**337 passed, 0 failed**, including both host checks.
+See the [M15 closeout medians](features/gc-comparison.md#m15-closeout-medians-16-december-2026)
+for the separate five-run GC comparison.
 
 ## Installer checks
 

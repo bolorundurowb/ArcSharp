@@ -9,10 +9,6 @@ ArcSharp's single test gate is `tools/verify.ps1`, which builds the compiler, co
 
 Library checks cover [diagnostic origins](./diagnostics), duplicate types, cross-library cycles and warning suppression under `-Werror`. The harness checks `ARC2018` on labelled declarations and runs a multi-file program that calls an `internal` library method.
 
-The [native shared library](/projects-and-tooling#native-shared-libraries)
-checks run C and .NET hosts against the same exports. They exercise
-exception recovery, lifecycle checks and ARC accounting at shutdown.
-
 The [local source reference](/projects-and-tooling#local-source-references) checks build a library with the .NET SDK, run the native application, compare LLVM IR and exercise incremental builds across a shared dependency.
 
 ## Verification harness and CI matrix
@@ -108,3 +104,12 @@ The five-run Windows x64 comparison on 16 December 2026 used .NET SDK
 | Baseline | 27.6 / 75.8 ms | 4.6 / 24.6 MiB |
 | Retained | 85.7 / 87.6 ms | 25.8 / 36.9 MiB |
 | Churn | 193.8 / 120.9 ms | 36.5 / 62.5 MiB |
+
+## M15 native library exports
+
+The [native shared library sample](/projects-and-tooling#native-shared-libraries)
+runs the same scalar exports from C and .NET. Both hosts recover after an
+exported call raises an exception, and the verification build reports
+`[arc] alloc=4 dead=4 freed=4 live=0` at shutdown. The harness passed on
+Windows x64, Linux x64, Linux ARM64 and macOS ARM64 for the merged
+[runtime boundary change](https://github.com/bolorundurowb/ArcSharp/actions/runs/49851178557).

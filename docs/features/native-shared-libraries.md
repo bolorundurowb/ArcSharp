@@ -93,6 +93,39 @@ and links the shared library (the generated import library on Windows). The
 `CallingConvention.Cdecl`, returns `int` for the status and passes scalar
 result storage by reference.
 
+## Run the C and .NET hosts
+
+From the repository root, build the sample library and run both hosts. This
+PowerShell example uses the Windows x64 toolchain.
+
+```powershell
+dotnet build -c Release
+$work = Join-Path ([IO.Path]::GetTempPath()) "arcsharp-native-sample"
+New-Item -ItemType Directory -Force -Path $work | Out-Null
+$clang = "C:/Program Files/LLVM/bin/clang.exe"
+dotnet bin/Release/net11.0/arcsharp.dll samples/native_lib.cs --library --verify `
+  --target windows --clang $clang --runtime runtime/arc_runtime.c -o "$work/native_lib_cli"
+& $clang samples/native_lib_host.c "-I$work" "$work/native_lib_cli.lib" -o "$work/native_lib_host.exe"
+& "$work/native_lib_host.exe"
+dotnet run --project samples/native_lib_dotnet_host.csproj --artifacts-path "$work/dotnet" -- "$work/native_lib_cli.dll"
+```
+
+On Linux or macOS, set `$clang = "clang"` and select the matching
+[`--target`](#command-line). Replace the final three commands with the
+following and set `$library` to the corresponding `.so` or `.dylib` path.
+
+```powershell
+$library = "$work/native_lib_cli.so" # Use native_lib_cli.dylib on macOS.
+& $clang samples/native_lib_host.c "-I$work" $library "-Wl,-rpath,$work" -o "$work/native_lib_host"
+& "$work/native_lib_host"
+dotnet run --project samples/native_lib_dotnet_host.csproj --artifacts-path "$work/dotnet" -- $library
+```
+
+Both hosts print `sum=42 mixed=65110 fma=11.5 acc=12`. Both verify that a
+divide-by-zero exception returns an error status and that the next call
+succeeds. The library prints `library state finalised` and reports
+`[arc] alloc=4 dead=4 freed=4 live=0` when shut down in verification mode.
+
 ## Implementation decisions
 
 - **No `main` function in library mode.** When `--library` is set, Roslyn binds with `OutputKind.DynamicallyLinkedLibrary` so `Main` is not required, and the LLVM emitter omits the executable `main` wrapper.
@@ -107,3 +140,4 @@ result storage by reference.
 - `native-lib/cli-reject-run`: combining `--library` and `--run` fails with exit code `2`.
 - `native-lib/sdk`: building `samples/sdk/native_lib/native_lib.csproj` with `OutputType=Library` produces the target shared library (and `.pdb` on Windows).
 - `native-lib/c-host` and `native-lib/dotnet-host`: exercise the same exports, recover from an escaped exception and check that all sample allocations are freed at shutdown. The C host checks lifecycle and null output rejection. The .NET host checks thread affinity and runtime symbol visibility.
+- `native-lib/reject-duplicate` and `native-lib/reject-unsupported`: check duplicate entry points, unsupported scalar signatures and reserved names.
