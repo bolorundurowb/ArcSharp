@@ -482,6 +482,11 @@ sealed partial class RoslynLowering
             return reflectionType;
         }
 
+        if (named.ToDisplayString() == "System.StringComparison")
+        {
+            return _int;
+        }
+
         // Roslyn recognises these interfaces by their core assembly identity.
         if (named.OriginalDefinition.SpecialType is not (
                 SpecialType.System_Collections_IEnumerable or SpecialType.System_Collections_IEnumerator

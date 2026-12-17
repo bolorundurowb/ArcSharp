@@ -640,3 +640,138 @@ void arc_console_write_double(double v, int nl) {
     if (nl) putchar('\n');
 }
 void arc_console_newline(void) { putchar('\n'); }
+
+static uint16_t arc_ascii_upper(uint16_t c) {
+    return (c >= 'a' && c <= 'z') ? (uint16_t)(c - 'a' + 'A') : c;
+}
+
+int32_t arc_str_compare_ex(void* a, void* b, int32_t comparison) {
+    if (comparison != 4 && comparison != 5) {
+        arc_raise(ARC_EXC_ARGUMENT, "Unsupported StringComparison value.");
+        return 0;
+    }
+    if (a == b) return 0;
+    if (!a) return -1;
+    if (!b) return 1;
+    intptr_t la = arc_str_length(a);
+    intptr_t lb = arc_str_length(b);
+    const uint16_t* da = arc_str_data(a);
+    const uint16_t* db = arc_str_data(b);
+    intptr_t n = la < lb ? la : lb;
+    int ignore_case = (comparison == 5);
+    for (intptr_t i = 0; i < n; i++) {
+        uint16_t ca = ignore_case ? arc_ascii_upper(da[i]) : da[i];
+        uint16_t cb = ignore_case ? arc_ascii_upper(db[i]) : db[i];
+        if (ca != cb) return ca < cb ? -1 : 1;
+    }
+    return la < lb ? -1 : (la > lb ? 1 : 0);
+}
+
+int32_t arc_str_find_ex(void* s, void* value, int32_t start, int32_t mode, int32_t comparison) {
+    if (comparison != 4 && comparison != 5) {
+        arc_raise(ARC_EXC_ARGUMENT, "Unsupported StringComparison value.");
+        return -1;
+    }
+    if (!s) {
+        arc_raise(ARC_EXC_NULL_REFERENCE, "Object reference not set to an instance of an object.");
+        return -1;
+    }
+    if (!value) {
+        arc_raise(ARC_EXC_ARGUMENT_NULL, "Value cannot be null.");
+        return -1;
+    }
+    intptr_t ls = arc_str_length(s);
+    intptr_t lv = arc_str_length(value);
+    if (start < 0 || start > ls) {
+        arc_raise(ARC_EXC_ARGUMENT_OUT_OF_RANGE, "Specified argument was out of the range of valid values.");
+        return -1;
+    }
+    const uint16_t* ds = arc_str_data(s);
+    const uint16_t* dv = arc_str_data(value);
+    int ignore_case = (comparison == 5);
+    if (mode == 1) {
+        if (lv > ls) return -1;
+        for (intptr_t i = 0; i < lv; i++) {
+            uint16_t cs = ignore_case ? arc_ascii_upper(ds[i]) : ds[i];
+            uint16_t cv = ignore_case ? arc_ascii_upper(dv[i]) : dv[i];
+            if (cs != cv) return -1;
+        }
+        return 0;
+    }
+    if (mode == 2) {
+        if (lv > ls) return -1;
+        intptr_t off = ls - lv;
+        for (intptr_t i = 0; i < lv; i++) {
+            uint16_t cs = ignore_case ? arc_ascii_upper(ds[off + i]) : ds[off + i];
+            uint16_t cv = ignore_case ? arc_ascii_upper(dv[i]) : dv[i];
+            if (cs != cv) return -1;
+        }
+        return (int32_t)off;
+    }
+    if (lv == 0) return start;
+    if (lv > ls - start) return -1;
+    intptr_t limit = ls - lv;
+    for (intptr_t i = start; i <= limit; i++) {
+        int match = 1;
+        for (intptr_t j = 0; j < lv; j++) {
+            uint16_t cs = ignore_case ? arc_ascii_upper(ds[i + j]) : ds[i + j];
+            uint16_t cv = ignore_case ? arc_ascii_upper(dv[j]) : dv[j];
+            if (cs != cv) { match = 0; break; }
+        }
+        if (match) return (int32_t)i;
+    }
+    return -1;
+}
+
+int32_t arc_int_try_parse(void* s, int32_t is_signed, int32_t bits, int64_t* out_val) {
+    *out_val = 0;
+    if (!s) return 0;
+    intptr_t len = arc_str_length(s);
+    const uint16_t* data = arc_str_data(s);
+    intptr_t i = 0;
+    while (i < len && (data[i] == ' ' || data[i] == '\t' || data[i] == '\r' || data[i] == '\n')) i++;
+    while (len > i && (data[len - 1] == ' ' || data[len - 1] == '\t' || data[len - 1] == '\r' || data[len - 1] == '\n')) len--;
+    if (i >= len) return 0;
+
+    int neg = 0;
+    if (data[i] == '+') {
+        i++;
+    } else if (data[i] == '-') {
+        if (!is_signed) return 0;
+        neg = 1;
+        i++;
+    }
+    if (i >= len) return 0;
+
+    uint64_t max_mag;
+    if (is_signed) {
+        if (bits == 64) {
+            max_mag = neg ? ((uint64_t)1 << 63) : (((uint64_t)1 << 63) - 1);
+        } else {
+            uint64_t half = (uint64_t)1 << (bits - 1);
+            max_mag = neg ? half : (half - 1);
+        }
+    } else {
+        max_mag = (bits == 64) ? UINT64_MAX : (((uint64_t)1 << bits) - 1);
+    }
+
+    uint64_t acc = 0;
+    for (; i < len; i++) {
+        uint16_t ch = data[i];
+        if (ch < '0' || ch > '9') return 0;
+        uint64_t digit = (uint64_t)(ch - '0');
+        if (acc > (max_mag - digit) / 10) return 0;
+        acc = acc * 10 + digit;
+    }
+
+    if (is_signed && neg) {
+        if (bits == 64 && acc == ((uint64_t)1 << 63)) {
+            *out_val = INT64_MIN;
+        } else {
+            *out_val = -(int64_t)acc;
+        }
+    } else {
+        *out_val = (int64_t)acc;
+    }
+    return 1;
+}

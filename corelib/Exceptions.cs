@@ -209,6 +209,89 @@ namespace System
         {
         }
     }
+
+    public class ObjectDisposedException : InvalidOperationException
+    {
+        public ObjectDisposedException(string objectName) : base("Cannot access a disposed object: " + objectName)
+        {
+        }
+
+        public ObjectDisposedException(string objectName, string message) : base(message)
+        {
+        }
+    }
+
+    public class UnauthorizedAccessException : SystemException
+    {
+        public UnauthorizedAccessException() : base("Attempted to perform an unauthorized operation.")
+        {
+        }
+
+        public UnauthorizedAccessException(string message) : base(message)
+        {
+        }
+    }
+}
+
+namespace System.IO
+{
+    public class IOException : System.SystemException
+    {
+        public IOException() : base("I/O error occurred.")
+        {
+        }
+
+        public IOException(string message) : base(message)
+        {
+        }
+    }
+
+    public class FileNotFoundException : IOException
+    {
+        public FileNotFoundException() : base("Unable to find the specified file.")
+        {
+        }
+
+        public FileNotFoundException(string message) : base(message)
+        {
+        }
+    }
+
+    public class DirectoryNotFoundException : IOException
+    {
+        public DirectoryNotFoundException() : base("Attempted to access a path that is not on the disk.")
+        {
+        }
+
+        public DirectoryNotFoundException(string message) : base(message)
+        {
+        }
+    }
+}
+
+namespace System.Text
+{
+    public sealed class DecoderFallbackException : System.ArgumentException
+    {
+        public DecoderFallbackException() : base("Unable to translate bytes to Unicode.")
+        {
+        }
+
+        public DecoderFallbackException(string message) : base(message)
+        {
+        }
+    }
+
+    public sealed class EncoderFallbackException : System.ArgumentException
+    {
+        public EncoderFallbackException() : base("Unable to translate Unicode character to bytes.")
+        {
+        }
+
+        public EncoderFallbackException(string message) : base(message)
+        {
+        }
+    }
 }
 
 namespace System.Runtime.CompilerServices

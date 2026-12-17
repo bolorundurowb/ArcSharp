@@ -1,0 +1,53 @@
+namespace System.IO
+{
+    internal static class NativeIO
+    {
+        internal static int LastError() => 0;
+
+        internal static int PathSeparator() => '/';
+
+        internal static long Open(string path, int mode, int access) => -1;
+
+        internal static int Close(long handle) => 0;
+
+        internal static int Read(long handle, byte[] buffer, int offset, int count) => -1;
+
+        internal static int Write(long handle, byte[] buffer, int offset, int count) => -1;
+
+        internal static long Seek(long handle, long offset, int origin) => -1;
+
+        internal static long Length(long handle) => -1;
+
+        internal static int FileExists(string path) => 0;
+
+        internal static int DirectoryExists(string path) => 0;
+
+        internal static int CreateDirectory(string path) => -1;
+
+        internal static int DeleteFile(string path) => -1;
+
+        internal static int DeleteDirectory(string path) => -1;
+
+        internal static string[] ListDirectory(string path, int kind) => null;
+
+        internal static void ThrowForError(int error, string path)
+        {
+            if (error == 1)
+            {
+                throw new FileNotFoundException("Could not find file '" + path + "'.");
+            }
+
+            if (error == 2)
+            {
+                throw new DirectoryNotFoundException("Could not find a part of the path '" + path + "'.");
+            }
+
+            if (error == 3)
+            {
+                throw new UnauthorizedAccessException("Access to the path '" + path + "' is denied.");
+            }
+
+            throw new IOException("I/O operation failed for '" + path + "'.");
+        }
+    }
+}

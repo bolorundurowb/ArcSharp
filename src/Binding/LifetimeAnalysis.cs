@@ -318,6 +318,8 @@ public sealed class LifetimeAnalysis
         BoundDecimalOp decimalOp => decimalOp.Arguments,
         BoundLength length => [length.Receiver],
         BoundStringOp text => [text.Receiver, .. text.Arguments],
+        BoundIntTryParse tryParse => [tryParse.Input, tryParse.Target],
+        BoundNativeIoCall ioCall => ioCall.Arguments,
         BoundConsoleCall call => [call.Argument],
         BoundArrayExactTypeCheck check => [check.Array],
         BoundReflection reflection => [reflection.Receiver],

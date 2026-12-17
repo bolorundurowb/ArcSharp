@@ -32,6 +32,21 @@ sealed partial class RoslynLowering
             return StringOperation(StringOp.Format, _string, LowerExpr(number), [LowerExpr(call.Arguments[0].Value)]);
         }
 
+        if (target.Name == "TryParse" && target.Parameters.Length == 2 && call.Instance == null
+            && IsIntegerPrimitive(owner))
+        {
+            var input = LowerExpr(call.Arguments[0].Value);
+            var targetExpr = LowerExpr(call.Arguments[1].Value);
+            var valueType = MapType(target.ContainingType);
+            return new BoundIntTryParse
+            {
+                Input = input,
+                Target = targetExpr,
+                ValueType = valueType,
+                Type = _bool
+            };
+        }
+
         if (owner != SpecialType.System_String)
         {
             return null;
@@ -42,15 +57,24 @@ sealed partial class RoslynLowering
             return LowerCompositeFormat(call);
         }
 
+        var hasComparison = target.Parameters.Length > 0
+            && target.Parameters[^1].Type.ToDisplayString() == "System.StringComparison";
         var character = target.Parameters.FirstOrDefault()?.Type.SpecialType == SpecialType.System_Char;
         var member = target.Name switch
         {
+            "CompareOrdinal" when target.Parameters.Length == 2 => (StringOp.Compare, _int),
+            "Compare" when hasComparison && target.Parameters.Length == 3 => (StringOp.CompareComparison, _int),
+            "Equals" when hasComparison => (StringOp.EqualsComparison, _bool),
             "Equals" when target.Parameters.All(parameter => parameter.Type.SpecialType == SpecialType.System_String)
                 => (StringOp.Equals, _bool),
             "Substring" => (StringOp.Substring, _string),
+            "Contains" when hasComparison => (StringOp.ContainsComparison, _bool),
             "Contains" => (character ? StringOp.ContainsChar : StringOp.Contains, _bool),
+            "IndexOf" when hasComparison => (StringOp.IndexOfComparison, _int),
             "IndexOf" => (character ? StringOp.IndexOfChar : StringOp.IndexOf, _int),
+            "StartsWith" when hasComparison => (StringOp.StartsWithComparison, _bool),
             "StartsWith" => (StringOp.StartsWith, _bool),
+            "EndsWith" when hasComparison => (StringOp.EndsWithComparison, _bool),
             "EndsWith" => (StringOp.EndsWith, _bool),
             "IsNullOrEmpty" => (StringOp.IsNullOrEmpty, _bool),
             "IsNullOrWhiteSpace" => (StringOp.IsNullOrWhiteSpace, _bool),
@@ -82,6 +106,12 @@ sealed partial class RoslynLowering
 
     private static bool IsFormattedNumber(SpecialType type) =>
         IsTextPrimitive(type) && type is not (SpecialType.System_Boolean or SpecialType.System_Char);
+
+    private static bool IsIntegerPrimitive(SpecialType type) => type is
+        SpecialType.System_SByte or SpecialType.System_Byte or
+        SpecialType.System_Int16 or SpecialType.System_UInt16 or
+        SpecialType.System_Int32 or SpecialType.System_UInt32 or
+        SpecialType.System_Int64 or SpecialType.System_UInt64;
 
     private BoundExpr LowerCompositeFormat(IInvocationOperation call)
     {

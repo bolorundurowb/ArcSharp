@@ -191,3 +191,15 @@ class Program
 - Ordering keys must be a primitive, `string`, a type declaring `CompareTo`, or paired with an `IComparer<TKey>`.
 - Anonymous types cannot capture or mention a generic type parameter (`ARC3001`).
 - Every operator disposes its source enumerator and releases internal buffers when enumeration ends (including on early exit such as `First()` or `Take(n)`).
+
+## Files and text
+
+ArcSharp supports portable file I/O, path composition, directory enumeration, UTF-8 encoding, integer `TryParse`, and ordinal string comparisons:
+
+- `System.IO.Path`: `DirectorySeparatorChar`, `AltDirectorySeparatorChar`, `Combine`, `GetFileName`, `GetFileNameWithoutExtension`, `GetExtension`, `GetDirectoryName`, `IsPathRooted`.
+- `System.IO.Directory`: `Exists`, `CreateDirectory`, `Delete`, `GetFiles`, `GetDirectories`, `GetFileSystemEntries`, `EnumerateFiles`, `EnumerateDirectories`, `EnumerateFileSystemEntries`.
+- `System.IO.Stream`, `FileStream`, `StreamReader`, `StreamWriter`, and `File` (`Exists`, `Open`, `OpenRead`, `OpenWrite`, `Create`, `OpenText`, `CreateText`, `AppendText`, `ReadAllBytes`, `WriteAllBytes`, `ReadAllText`, `WriteAllText`, `ReadAllLines`, `Delete`).
+- `System.Text.Encoding` and `UTF8Encoding` (replacement `\uFFFD` mode by default, or `DecoderFallbackException` / `EncoderFallbackException` when `throwOnInvalidBytes` is `true`).
+- Integer `TryParse(string, out T)` for all eight signed and unsigned fixed-width integer types.
+- `StringComparison.Ordinal` and `StringComparison.OrdinalIgnoreCase` with `CompareOrdinal`, `Compare`, `Equals`, `StartsWith`, `EndsWith`, `IndexOf`, and `Contains`.
+- File errors raise `FileNotFoundException`, `DirectoryNotFoundException`, `UnauthorizedAccessException`, or `IOException`. `FileStream.Dispose()` closes the native handle immediately, and a finaliser closes it if released without disposal.
