@@ -38,10 +38,10 @@ can be used from another.
   different types.
 - Only type declarations may appear at the top level. Top-level statements are
   not supported.
-- The entry point must be a static method named `Main` with **no parameters**,
-  returning `void` or `int`. `static int Main()` sets the process exit code.
-  `Main(string[] args)` is not recognised, and compilation fails with
-  [`ARC2050`](diagnostics.md#arc2050).
+- The entry point is `static Main()` or `static Main(string[] args)`, returning
+  `void`, `int`, `Task` or `Task<int>`. An `int` result sets the process exit
+  code. The array contains the arguments after the executable name.
+  See [Process arguments, console and environment](features/process-and-console.md).
 
 ## Source library boundaries
 
@@ -641,6 +641,9 @@ collections, LINQ, tasks, reflection and exceptions.
 | Member | Notes |
 |---|---|
 | `Console.Write(x)`, `Console.WriteLine(x)` | `x` is a `string`, `bool`, `char`, integer, `float`, or `double`. A `char` prints as the character. `Console.WriteLine()` with no argument prints an empty line. |
+| `Console.ReadLine()`, `Console.In.ReadLine()` | Read UTF-8 from standard input and return a line or null at end of input. |
+| `Console.Out`, `Console.Error` | Direct calls to `Write(string)`, `WriteLine(string)` and `WriteLine()` on the corresponding stream. |
+| `Environment.GetEnvironmentVariable(string)` | Read a variable in the current process. Missing variables return null. |
 | `decimal.Zero`, `One`, `MinusOne`, `MaxValue`, `MinValue` | Constants of `decimal`. `Console.Write`, `Console.WriteLine`, string concatenation and `ToString()` print a decimal |
 | `array.Length` | Number of elements |
 | `str.Length`, `str[index]` | Count and access UTF-16 code units |

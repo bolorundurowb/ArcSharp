@@ -106,3 +106,8 @@ an atomic entry flag and thread-local ownership to keep calls on a single
 native thread. ARC counts within the runtime remain non-atomic. At shutdown,
 the runtime uses compiler-generated tables of static reference slots,
 including references inside static structs.
+
+For [process entry points with arguments](/core-library#process-and-console),
+the native wrapper creates the managed string array and releases its
+reference after the managed entry returns. Standard stream calls and
+environment lookup lower to runtime helpers.

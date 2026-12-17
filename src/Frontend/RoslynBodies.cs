@@ -1271,7 +1271,31 @@ sealed partial class RoslynLowering
 
         if (IsConsole(target))
         {
+            if (target.Name == "ReadLine")
+            {
+                return StringOperation(StringOp.ReadLine, _string, null, []);
+            }
+
             return LowerConsole(call);
+        }
+
+        if (target.Name == "GetEnvironmentVariable" && target.ContainingType.ToDisplayString() == "System.Environment")
+        {
+            return StringOperation(StringOp.GetEnvironmentVariable, _string, null, [LowerExpr(call.Arguments[0].Value)]);
+        }
+
+        if (call.Instance is IPropertyReferenceOperation stream
+            && stream.Property.ContainingType.ToDisplayString() == "System.Console")
+        {
+            if (stream.Property.Name == "In" && target.Name == "ReadLine")
+            {
+                return StringOperation(StringOp.ReadLine, _string, null, []);
+            }
+
+            if (stream.Property.Name is "Out" or "Error" && target.Name is "Write" or "WriteLine")
+            {
+                return LowerConsole(call, standardError: stream.Property.Name == "Error");
+            }
         }
 
         if (IsConcat(target) && call.Syntax is BinaryExpressionSyntax)
@@ -1376,7 +1400,7 @@ sealed partial class RoslynLowering
         };
     }
 
-    private BoundExpr LowerConsole(IInvocationOperation call)
+    private BoundExpr LowerConsole(IInvocationOperation call, bool standardError = false)
     {
         var which = call.TargetMethod.Name == "Write" ? ConsoleKind.Write : ConsoleKind.WriteLine;
         if (call.TargetMethod.Name is not ("Write" or "WriteLine"))
@@ -1387,7 +1411,7 @@ sealed partial class RoslynLowering
 
         if (call.Arguments.Length == 0)
         {
-            return new BoundConsoleCall { Which = which, Type = _void };
+            return new BoundConsoleCall { Which = which, Type = _void, StandardError = standardError };
         }
 
         if (call.Arguments.Length != 1)
@@ -1418,7 +1442,7 @@ sealed partial class RoslynLowering
             literal.Type = _string;
         }
 
-        return new BoundConsoleCall { Which = which, Argument = argument, Type = _void };
+        return new BoundConsoleCall { Which = which, Argument = argument, Type = _void, StandardError = standardError };
     }
 
     private BoundExpr LowerConcat(IInvocationOperation call)

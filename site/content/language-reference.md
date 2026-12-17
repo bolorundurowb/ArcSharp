@@ -16,7 +16,7 @@ A program is one or more `.cs` files compiled together. Their type declarations 
 - `using` directives are honoured. The compiler adds a global `using System`, so `Console` resolves without an explicit directive.
 - Block-scoped and file-scoped `namespace` declarations are part of a type's identity.
 - Only type declarations may appear at the top level; top-level statements are not supported (`ARC3001`).
-- The entry point must be a parameterless `static Main` returning `void`, `int`, `Task`, or `Task<int>`. Returning `int` or `Task<int>` sets the process exit code. `Main(string[] args)` is not recognised and reports [`ARC2050`](/diagnostics#arc2050).
+- Use `static Main()` or `static Main(string[] args)` returning `void`, `int`, `Task` or `Task<int>`. An `int` result sets the exit code. See [Process and console](/core-library#process-and-console).
 
 ## Source library boundaries
 

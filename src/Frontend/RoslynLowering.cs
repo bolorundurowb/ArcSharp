@@ -136,12 +136,13 @@ sealed partial class RoslynLowering
         }
 
         var roslynEntry = _compilation.GetEntryPoint(default);
-        if (roslynEntry is { Parameters.Length: 0, ReturnType: INamedTypeSymbol entryReturn }
-            && entryReturn.ContainingNamespace.ToDisplayString() == "System.Threading.Tasks"
-            && entryReturn.Name == "Task"
-            && MapMethod(roslynEntry, roslynEntry.Locations.FirstOrDefault()) is { } asyncEntry)
+        if (roslynEntry != null && MapMethod(roslynEntry, roslynEntry.Locations.FirstOrDefault()) is { } entry)
         {
-            program.Entry = WrapAsyncEntry(asyncEntry);
+            program.Entry = roslynEntry.ReturnType is INamedTypeSymbol entryReturn
+                && entryReturn.ContainingNamespace.ToDisplayString() == "System.Threading.Tasks"
+                && entryReturn.Name == "Task"
+                ? WrapAsyncEntry(entry)
+                : entry;
         }
 
         var scheduler = _compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.AsyncScheduler");
@@ -202,10 +203,9 @@ sealed partial class RoslynLowering
             return;
         }
 
-        program.Entry ??= FindEntry(program.Types);
         if (program.Entry == null)
         {
-            Report(Location.None, "no static 'Main()' entry point found", "ARC2050");
+            Report(Location.None, "no supported static 'Main' entry point found", "ARC2050");
         }
     }
 
@@ -1856,22 +1856,6 @@ sealed partial class RoslynLowering
         return location == null ? 0 : location.GetLineSpan().StartLinePosition.Line + 1;
     }
 
-    private MethodSymbol? FindEntry(List<TypeSymbol> types)
-    {
-        foreach (var type in types)
-        {
-            foreach (var method in type.Methods)
-            {
-                if (method.IsStatic && method.Name == "Main" && method.Parameters.Count == 0)
-                {
-                    return method;
-                }
-            }
-        }
-
-        return null;
-    }
-
     private MethodSymbol? WrapAsyncEntry(MethodSymbol entry)
     {
         var getAwaiter = FindMethod(entry.ReturnType, "GetAwaiter", 0);
@@ -1887,7 +1871,13 @@ sealed partial class RoslynLowering
             Name = "$asyncMain", Owner = entry.Owner, ReturnType = getResult.ReturnType, IsStatic = true,
             DeclarationLine = entry.DeclarationLine
         };
-        var task = new BoundCall { Method = entry, Type = entry.ReturnType };
+        wrapper.Parameters.AddRange(entry.Parameters);
+        var task = new BoundCall
+        {
+            Method = entry, Type = entry.ReturnType,
+            Arguments = entry.Parameters.Select(parameter => (BoundExpr)new BoundParam
+                { Symbol = parameter, Type = parameter.Type }).ToList()
+        };
         var awaiter = new BoundCall { Method = getAwaiter, Receiver = task, Type = getAwaiter.ReturnType };
         var result = new BoundCall { Method = getResult, Receiver = awaiter, Type = getResult.ReturnType };
         BoundStmt statement = getResult.ReturnType == _void

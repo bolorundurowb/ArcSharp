@@ -130,7 +130,11 @@ public sealed partial class Emitter
         var intType = context.Int32Type;
         var longType = context.Int64Type;
         var zero = LLVMValueRef.CreateConstInt(intType, 0);
-        var main = module.AddFunction("main", LLVMTypeRef.CreateFunction(intType, []));
+        var argsElement = _program.Entry?.Parameters.SingleOrDefault()?.Type.ElementType;
+        var hasArgs = argsElement != null;
+        var windows = _triple.Contains("windows", StringComparison.Ordinal);
+        var main = module.AddFunction(hasArgs && windows ? "wmain" : "main",
+            LLVMTypeRef.CreateFunction(intType, hasArgs ? [intType, context.CreatePointerType(0)] : []));
         using var builder = context.CreateBuilder();
         builder.PositionAtEnd(context.AppendBasicBlock(main, "entry"));
 
@@ -156,7 +160,18 @@ public sealed partial class Emitter
 
         Call("arc_set_exception_types", EmitExceptionTypeTable(context, module),
             LLVMValueRef.CreateConstInt(longType, (ulong)RuntimeExceptionTypes.Length));
-        var result = Call(entry.MangledName);
+        LLVMValueRef result;
+        if (argsElement != null)
+        {
+            var identity = module.GetNamedGlobal(ArrayElementIdentity(argsElement)[1..]);
+            var args = Call("arc_process_args", main.GetParam(0), main.GetParam(1), identity);
+            result = Call(entry.MangledName, args);
+            Call("arc_release", args);
+        }
+        else
+        {
+            result = Call(entry.MangledName);
+        }
 
         var exception = module.GetNamedGlobal("arc_exception");
         var pointerType = exception.GlobalValueType;

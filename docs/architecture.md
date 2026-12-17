@@ -462,6 +462,12 @@ This section records only how the subset is lowered.
   `i1` to `i32` so that it matches the C `int` parameter. A `char` is written
   as its UTF-8 character, and the same encoding is used when a `char` is
   concatenated into a string.
+- **Process entry and streams.** Roslyn selects `Main`. When it takes
+  `string[]`, the native wrapper allocates the array and transfers each
+  converted argument into its element slot. It releases the array after
+  the managed entry call. Direct standard-stream calls and environment
+  lookup lower to runtime operations. Returned text follows the same ARC
+  ownership rules as other string expressions.
 - **Compilation units** are merged: `using` directives are skipped, namespace
   names are discarded, and a trailing `?` on a type is ignored.
 - **Field initialisers** lower to assignments. An instance constructor that
@@ -541,7 +547,7 @@ The [compatibility target](roadmap.md#compatibility-target) is the bound. These 
 | ARC: retain/release/deinit, statement & scope cleanup  | Implemented                           |
 | `WeakReference<T>` fields, locals, and generic arguments | Implemented |
 | Arrays (value & reference element types)               | Implemented                           |
-| Strings + `Console`                                    | UTF-16 indexing, common methods, formatting, and `StringBuilder` |
+| Strings + `Console`                                    | UTF-16 indexing, common methods, formatting, `StringBuilder`, and [process streams and arguments](features/process-and-console.md) |
 | Collections                                            | `List<T>`, `Dictionary<TKey, TValue>`, `HashSet<T>`, `Queue<T>`, `Stack<T>` (corelib, specialised per closed type, with [generic enumeration](features/collection-enumeration.md)) |
 | Control flow (`if`/`while`/`do`/`for`/`break`/`continue`/`return`, `foreach` over arrays and supported reference enumerators, constant-label `switch`)             | Implemented                           |
 | Iterator methods and getters (`yield return`, `yield break`)  | Implemented                           |

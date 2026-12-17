@@ -10,6 +10,21 @@
 // including Console. System.Console.WriteLine and a using System directive
 // both bind. There is no global Console.
 
+namespace System.IO
+{
+    public abstract class TextReader
+    {
+        public virtual string ReadLine() => null;
+    }
+
+    public abstract class TextWriter
+    {
+        public virtual void Write(string value) { }
+        public virtual void WriteLine(string value) { }
+        public virtual void WriteLine() { }
+    }
+}
+
 namespace System
 {
     public class Object
@@ -309,6 +324,7 @@ namespace System
     public static class Environment
     {
         public static string NewLine => null;
+        public static string GetEnvironmentVariable(string variable) => null;
     }
 
     public abstract class Array
@@ -366,6 +382,11 @@ namespace System
 
     public static class Console
     {
+        public static IO.TextReader In => null;
+        public static IO.TextWriter Out => null;
+        public static IO.TextWriter Error => null;
+        public static string ReadLine() => null;
+
         public static void Write(object value)
         {
         }

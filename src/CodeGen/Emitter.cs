@@ -125,6 +125,10 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             EmitMethod(b);
         }
 
+        if (_program.Reflection != null && _program.Entry?.Parameters.SingleOrDefault()?.Type.ElementType is { } argsElement)
+        {
+            ArrayElementIdentity(argsElement);
+        }
         EmitReflectionMetadata();
     }
 
@@ -177,6 +181,10 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         Declare("arc_str_from_float", "ptr", "float");
         Declare("arc_str_from_double", "ptr", "double");
         Declare("arc_console_write", "void", "ptr", "i32");
+        Declare("arc_console_error_write", "void", "ptr", "i32");
+        Declare("arc_console_read_line", "ptr");
+        Declare("arc_process_args", "ptr", "i32", "ptr", "ptr");
+        Declare("arc_get_environment_variable", "ptr", "ptr");
         Declare("arc_console_write_int", "void", "i64", "i32");
         Declare("arc_console_write_uint", "void", "i64", "i32");
         Declare("arc_console_write_char", "void", "i32", "i32");
@@ -2140,6 +2148,14 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 return Call("arc_str_trim", [new("ptr", receiver!)]);
             case StringOp.NewLine:
                 return Call("arc_str_newline", []);
+            case StringOp.ReadLine:
+                return Call("arc_console_read_line", []);
+            case StringOp.GetEnvironmentVariable:
+            {
+                var value = Call("arc_get_environment_variable", [new("ptr", arguments[0])]);
+                EmitPendingCheck();
+                return value;
+            }
             case StringOp.Replace:
             {
                 var replaced = Call("arc_str_replace", [new("ptr", receiver!), new("ptr", arguments[0]), new("ptr", arguments[1])]);
@@ -3859,6 +3875,17 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     private string EmitConsole(BoundConsoleCall c)
     {
         var nl = c.Which == ConsoleKind.WriteLine ? 1 : 0;
+        if (c.StandardError)
+        {
+            var value = c.Argument == null ? "null" : EmitR(c.Argument);
+            if (c.Argument != null)
+            {
+                TrackReferenceTemp(c.Argument, value);
+            }
+            Call("arc_console_error_write", [new("ptr", value), new("i32", nl)]);
+            return "";
+        }
+
         if (c.Argument == null)
         {
             Call("arc_console_newline", []);

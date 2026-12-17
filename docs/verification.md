@@ -37,6 +37,19 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
+## M16.1 process and console
+
+The harness launches `process_console` as a redirected child process. The
+argument vector includes spaces, quotes, an empty argument, a trailing
+backslash and Unicode. The child reads a 302-code-unit line, an empty line
+and an unterminated final line, checks present and missing environment
+variables, and returns exit code 23. On Windows x64, stdout was
+`process ok`, stderr included `process diagnostic`, and the report was
+`[arc] alloc=26 dead=26 freed=26 live=0`. The async entry fixture printed
+`async arguments=0` and reported `[arc] alloc=7 dead=7 freed=7 live=0`.
+The full Windows x64 suite reported **339 passed, 0 failed**.
+See [Process arguments, console and environment](features/process-and-console.md).
+
 ## M15 native library exports
 
 The [native shared library sample](features/native-shared-libraries.md#run-the-c-and-net-hosts)
@@ -441,7 +454,7 @@ sample, `release = retain + dead`. The harness does not assert these counts.
 ## Diagnostics
 
 Diagnostics print with a stable code and a severity, for example
-`(0,0): error ARC2050: no static 'Main()' entry point found`. Compilation fails
+`(0,0): error ARC2050: no supported static 'Main' entry point found`. Compilation fails
 when the error count is non-zero. Warnings, including definite-assignment
 `ARC2100` and cycle `ARC3100`, do not fail the build unless `-Werror` is
 passed, so the samples above still pass.
