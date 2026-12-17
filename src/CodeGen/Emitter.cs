@@ -185,6 +185,23 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         Declare("arc_console_read_line", "ptr");
         Declare("arc_process_args", "ptr", "i32", "ptr", "ptr");
         Declare("arc_get_environment_variable", "ptr", "ptr");
+        Declare("arc_str_compare_ex", "i32", "ptr", "ptr", "i32");
+        Declare("arc_str_find_ex", "i32", "ptr", "ptr", "i32", "i32", "i32");
+        Declare("arc_int_try_parse", "i32", "ptr", "i32", "i32", "ptr");
+        Declare("arc_io_last_error", "i32");
+        Declare("arc_io_path_sep", "i32");
+        Declare("arc_io_open", "i64", "ptr", "i32", "i32");
+        Declare("arc_io_close", "i32", "i64");
+        Declare("arc_io_read", "i32", "i64", "ptr", "i32", "i32");
+        Declare("arc_io_write", "i32", "i64", "ptr", "i32", "i32");
+        Declare("arc_io_seek", "i64", "i64", "i64", "i32");
+        Declare("arc_io_length", "i64", "i64");
+        Declare("arc_io_file_exists", "i32", "ptr");
+        Declare("arc_io_dir_exists", "i32", "ptr");
+        Declare("arc_io_dir_create", "i32", "ptr");
+        Declare("arc_io_file_delete", "i32", "ptr");
+        Declare("arc_io_dir_delete", "i32", "ptr");
+        Declare("arc_io_dir_list", "ptr", "ptr", "i32", "ptr");
         Declare("arc_console_write_int", "void", "i64", "i32");
         Declare("arc_console_write_uint", "void", "i64", "i32");
         Declare("arc_console_write_char", "void", "i32", "i32");
@@ -1621,6 +1638,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             case BoundFieldAccess fa: return EmitFieldAccess(fa);
             case BoundLength len: return EmitLength(len);
             case BoundStringOp text: return EmitStringOp(text);
+            case BoundIntTryParse tryParse: return EmitIntTryParse(tryParse);
+            case BoundNativeIoCall ioCall: return EmitNativeIoCall(ioCall);
             case BoundCall c: return EmitCall(c);
             case BoundReflection reflection: return EmitReflection(reflection);
             case BoundArrayExactTypeCheck check:
@@ -2199,9 +2218,87 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 EmitPendingCheck();
                 return text.Op == StringOp.IndexOf ? index : Compare(LLVMIntPredicate.LLVMIntSGE, "i32", index, "0");
             }
+            case StringOp.CompareComparison:
+            {
+                var cmp = Call("arc_str_compare_ex", [new("ptr", arguments[0]), new("ptr", arguments[1]), new("i32", arguments[2])]);
+                EmitPendingCheck();
+                return cmp;
+            }
+            case StringOp.EqualsComparison:
+            {
+                var left = receiver ?? arguments[0];
+                var right = receiver != null ? arguments[0] : arguments[1];
+                var comp = receiver != null ? arguments[1] : arguments[2];
+                var cmp = Call("arc_str_compare_ex", [new("ptr", left), new("ptr", right), new("i32", comp)]);
+                EmitPendingCheck();
+                return Compare(LLVMIntPredicate.LLVMIntEQ, "i32", cmp, "0");
+            }
+            case StringOp.ContainsComparison:
+            case StringOp.IndexOfComparison:
+            case StringOp.StartsWithComparison:
+            case StringOp.EndsWithComparison:
+            {
+                var mode = text.Op == StringOp.StartsWithComparison ? 1 : text.Op == StringOp.EndsWithComparison ? 2 : 0;
+                var hasStart = text.Op == StringOp.IndexOfComparison && arguments.Length == 3;
+                var start = hasStart ? arguments[1] : "0";
+                var comp = hasStart ? arguments[2] : arguments[1];
+                var index = Call("arc_str_find_ex", [new("ptr", receiver!), new("ptr", arguments[0]), new("i32", start), new("i32", mode), new("i32", comp)]);
+                EmitPendingCheck();
+                return text.Op == StringOp.IndexOfComparison ? index : Compare(LLVMIntPredicate.LLVMIntSGE, "i32", index, "0");
+            }
             default:
                 throw new InvalidOperationException($"Unknown string operation {text.Op}");
         }
+    }
+
+    private string EmitIntTryParse(BoundIntTryParse tryParse)
+    {
+        var input = EmitR(tryParse.Input);
+        _stmtTemps.Add(input);
+
+        var slot = Alloca("i64");
+        var isSigned = tryParse.ValueType.IsUnsignedInteger ? "0" : "1";
+        var width = int.Parse(tryParse.ValueType.LlvmType.AsSpan(1), System.Globalization.CultureInfo.InvariantCulture);
+        var ok = Call("arc_int_try_parse", [new("ptr", input), new("i32", isSigned), new("i32", width.ToString()), new("ptr", slot)]);
+        var parsed64 = Load("i64", slot);
+        var finalVal = width == 64 ? parsed64 : Cast(LLVMOpcode.LLVMTrunc, "i64", parsed64, tryParse.ValueType.LlvmType);
+        var pins = BeginPins();
+        var targetAddr = EmitManagedAddress(tryParse.Target, pins);
+        Store(tryParse.ValueType.LlvmType, finalVal, targetAddr);
+        EndPins(pins);
+        return Compare(LLVMIntPredicate.LLVMIntNE, "i32", ok, "0");
+    }
+
+    private string EmitNativeIoCall(BoundNativeIoCall ioCall)
+    {
+        var args = new string[ioCall.Arguments.Count];
+        for (var i = 0; i < ioCall.Arguments.Count; i++)
+        {
+            args[i] = EmitR(ioCall.Arguments[i]);
+            if (ioCall.Arguments[i].Type.IsReferenceType)
+            {
+                _stmtTemps.Add(args[i]);
+            }
+        }
+
+        return ioCall.Name switch
+        {
+            "LastError" => Call("arc_io_last_error", []),
+            "PathSeparator" => Call("arc_io_path_sep", []),
+            "Open" => Call("arc_io_open", [new("ptr", args[0]), new("i32", args[1]), new("i32", args[2])]),
+            "Close" => Call("arc_io_close", [new("i64", args[0])]),
+            "Read" => Call("arc_io_read", [new("i64", args[0]), new("ptr", args[1]), new("i32", args[2]), new("i32", args[3])]),
+            "Write" => Call("arc_io_write", [new("i64", args[0]), new("ptr", args[1]), new("i32", args[2]), new("i32", args[3])]),
+            "Seek" => Call("arc_io_seek", [new("i64", args[0]), new("i64", args[1]), new("i32", args[2])]),
+            "Length" => Call("arc_io_length", [new("i64", args[0])]),
+            "FileExists" => Call("arc_io_file_exists", [new("ptr", args[0])]),
+            "DirectoryExists" => Call("arc_io_dir_exists", [new("ptr", args[0])]),
+            "CreateDirectory" => Call("arc_io_dir_create", [new("ptr", args[0])]),
+            "DeleteFile" => Call("arc_io_file_delete", [new("ptr", args[0])]),
+            "DeleteDirectory" => Call("arc_io_dir_delete", [new("ptr", args[0])]),
+            "ListDirectory" => Call("arc_io_dir_list", [new("ptr", args[0]), new("i32", args[1]), new("ptr", ArrayElementIdentity(ioCall.Type.ElementType!))]),
+            _ => throw new InvalidOperationException($"Unknown NativeIO call {ioCall.Name}")
+        };
     }
 
     private (string Value, int Kind) EmitFormatValue(BoundExpr operand)

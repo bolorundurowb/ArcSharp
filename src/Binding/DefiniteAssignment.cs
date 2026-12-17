@@ -544,6 +544,20 @@ public static class DefiniteAssignment
                     if (text.Receiver != null) { VisitExpr(text.Receiver, assigned); }
                     foreach (var argument in text.Arguments) { VisitExpr(argument, assigned); }
                     break;
+                case BoundIntTryParse tryParse:
+                    VisitExpr(tryParse.Input, assigned);
+                    if (tryParse.Target is BoundLocal outLocal)
+                    {
+                        assigned.Add(outLocal.Symbol.Id);
+                    }
+                    else
+                    {
+                        VisitExpr(tryParse.Target, assigned);
+                    }
+                    break;
+                case BoundNativeIoCall ioCall:
+                    foreach (var argument in ioCall.Arguments) { VisitExpr(argument, assigned); }
+                    break;
                 case BoundSameType same: VisitExpr(same.Left, assigned); VisitExpr(same.Right, assigned); break;
                 case BoundDecimalOp decimalOp:
                     foreach (var argument in decimalOp.Arguments)

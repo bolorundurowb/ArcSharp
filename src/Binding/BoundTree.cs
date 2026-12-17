@@ -340,9 +340,10 @@ public sealed class BoundAs : BoundExpr
 
 public enum StringOp
 {
-    ToString, Index, Equals, Substring, IndexOf, IndexOfChar, Contains,
-    ContainsChar, StartsWith, EndsWith, IsNullOrEmpty, IsNullOrWhiteSpace,
-    Trim, Replace, ReplaceChar, Concat, NewLine, Format, Align, CompositeFormat, Hash, Compare,
+    ToString, Index, Equals, EqualsComparison, Substring, IndexOf, IndexOfChar, IndexOfComparison, Contains,
+    ContainsChar, ContainsComparison, StartsWith, StartsWithComparison, EndsWith, EndsWithComparison,
+    IsNullOrEmpty, IsNullOrWhiteSpace,
+    Trim, Replace, ReplaceChar, Concat, NewLine, Format, Align, CompositeFormat, Hash, Compare, CompareComparison,
     ReadLine, GetEnvironmentVariable
 }
 
@@ -350,6 +351,19 @@ public sealed class BoundStringOp : BoundExpr
 {
     public required StringOp Op { get; init; }
     public BoundExpr? Receiver { get; init; }
+    public required List<BoundExpr> Arguments { get; init; }
+}
+
+public sealed class BoundIntTryParse : BoundExpr
+{
+    public required BoundExpr Input { get; init; }
+    public required BoundExpr Target { get; init; }
+    public required TypeSymbol ValueType { get; init; }
+}
+
+public sealed class BoundNativeIoCall : BoundExpr
+{
+    public required string Name { get; init; }
     public required List<BoundExpr> Arguments { get; init; }
 }
 

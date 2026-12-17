@@ -990,6 +990,7 @@ int arc_identity_hash(void* p) {
    here lets them share private helpers without exporting new runtime symbols. */
 #include "arc_decimal.inc"
 #include "arc_strings.inc"
+#include "arc_io.inc"
 
 /* ---- WeakReference<T> ----------------------------------------------- */
 /* A small ARC object whose single 8-byte slot (offset 24) holds a weak ref. */

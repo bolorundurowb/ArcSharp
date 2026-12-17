@@ -179,48 +179,56 @@ namespace System
     {
         public override string ToString() => null;
         public string ToString(string format) => null;
+        public static bool TryParse(string s, out sbyte result) { result = 0; return false; }
     }
 
     public struct Byte
     {
         public override string ToString() => null;
         public string ToString(string format) => null;
+        public static bool TryParse(string s, out byte result) { result = 0; return false; }
     }
 
     public struct Int16
     {
         public override string ToString() => null;
         public string ToString(string format) => null;
+        public static bool TryParse(string s, out short result) { result = 0; return false; }
     }
 
     public struct UInt16
     {
         public override string ToString() => null;
         public string ToString(string format) => null;
+        public static bool TryParse(string s, out ushort result) { result = 0; return false; }
     }
 
     public struct Int32
     {
         public override string ToString() => null;
         public string ToString(string format) => null;
+        public static bool TryParse(string s, out int result) { result = 0; return false; }
     }
 
     public struct UInt32
     {
         public override string ToString() => null;
         public string ToString(string format) => null;
+        public static bool TryParse(string s, out uint result) { result = 0; return false; }
     }
 
     public struct Int64
     {
         public override string ToString() => null;
         public string ToString(string format) => null;
+        public static bool TryParse(string s, out long result) { result = 0; return false; }
     }
 
     public struct UInt64
     {
         public override string ToString() => null;
         public string ToString(string format) => null;
+        public static bool TryParse(string s, out ulong result) { result = 0; return false; }
     }
 
     // Roslyn requires this predefined type when it emits a list pattern.
@@ -240,6 +248,12 @@ namespace System
         public string ToString(string format) => null;
     }
 
+    public enum StringComparison
+    {
+        Ordinal = 4,
+        OrdinalIgnoreCase = 5
+    }
+
     public sealed class String
     {
         private String()
@@ -254,15 +268,24 @@ namespace System
         public char this[int index] => default;
         public override string ToString() => this;
         public bool Equals(string value) => default;
+        public bool Equals(string value, StringComparison comparisonType) => default;
         public static bool Equals(string a, string b) => default;
+        public static bool Equals(string a, string b, StringComparison comparisonType) => default;
+        public static int CompareOrdinal(string strA, string strB) => default;
+        public static int Compare(string strA, string strB, StringComparison comparisonType) => default;
         public string Substring(int startIndex) => null;
         public string Substring(int startIndex, int length) => null;
         public bool Contains(string value) => default;
+        public bool Contains(string value, StringComparison comparisonType) => default;
         public bool Contains(char value) => default;
         public int IndexOf(string value) => default;
+        public int IndexOf(string value, StringComparison comparisonType) => default;
+        public int IndexOf(string value, int startIndex, StringComparison comparisonType) => default;
         public int IndexOf(char value) => default;
         public bool StartsWith(string value) => default;
+        public bool StartsWith(string value, StringComparison comparisonType) => default;
         public bool EndsWith(string value) => default;
+        public bool EndsWith(string value, StringComparison comparisonType) => default;
         public static bool IsNullOrEmpty(string value) => default;
         public static bool IsNullOrWhiteSpace(string value) => default;
         public string Trim() => null;

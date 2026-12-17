@@ -189,8 +189,11 @@ The latest local results are in [Verification](verification.md).
   [Exceptions](features/exceptions.md).
 - Diagnostics with stable codes and severities, `-Werror`, definite-assignment
   warnings (`ARC2100`), and `ARC3001` for unsupported constructs.
-- M16.1 is implemented. Executables accept command-line arguments, use
-  redirected standard streams and read process environment variables.
+- M16.1 and M16.2 are implemented. Executables accept command-line arguments, use
+  redirected standard streams, read process environment variables, and support
+  [files and text](features/files-and-text.md) (paths, directory enumeration,
+  streams, readers, writers, UTF-8 encoding, integer `TryParse`, and ordinal
+  string comparison).
   [Process arguments, console and environment](features/process-and-console.md)
 - M15 native library exports are complete. [C and .NET hosts](features/native-shared-libraries.md#run-the-c-and-net-hosts)
   call the same scalar exports, recover from escaped exceptions and verify ARC
@@ -867,7 +870,11 @@ and ARC accounting at shutdown.
    Support `Main(string[] args)`, redirected standard input, output and error,
    and environment variable lookup. The child-process fixture checks quoting,
    missing variables and exit codes.
-2. **Files and text.** Add path composition, directory enumeration, file opening, disposable byte streams, buffered readers and writers, UTF-8 encoding, integer `TryParse` and ordinal string comparison. Document encoding errors and file exceptions. Verify file handles close on success and when an exception unwinds.
+2. **Implemented.** [Files and text](features/files-and-text.md).
+   Path composition, directory enumeration, file opening, disposable byte
+   streams, buffered readers and writers, UTF-8 encoding, integer `TryParse`
+   and ordinal string comparison, with encoding and file exceptions and
+   verified handle closure on normal exit and exception unwinding.
 3. **Time and JSON.** Provide elapsed time through `Stopwatch` and `TimeSpan`, UTC timestamps through `DateTimeOffset.UtcNow`, and streaming JSON reader and writer operations. Cover escaped text, malformed input and tokens split across buffers.
 
 **Completion.** Document the supported overloads in the guides and on the website. Run a harness fixture on each native target that processes UTF-8 input larger than its read buffer, checks the report on stdout and diagnostics on stderr, and verifies handle cleanup and zero live ARC objects on success and handled failure.
