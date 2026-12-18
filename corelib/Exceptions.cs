@@ -175,6 +175,10 @@ namespace System
         public FormatException() : base("Input string was not in a correct format.")
         {
         }
+
+        public FormatException(string message) : base(message)
+        {
+        }
     }
 
     public class InvalidOperationException : SystemException
@@ -289,6 +293,20 @@ namespace System.Text
         }
 
         public EncoderFallbackException(string message) : base(message)
+        {
+        }
+    }
+}
+
+namespace System.Text.Json
+{
+    public class JsonException : System.Exception
+    {
+        public JsonException() : base("The JSON value could not be read or written.")
+        {
+        }
+
+        public JsonException(string message) : base(message)
         {
         }
     }

@@ -202,6 +202,9 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         Declare("arc_io_file_delete", "i32", "ptr");
         Declare("arc_io_dir_delete", "i32", "ptr");
         Declare("arc_io_dir_list", "ptr", "ptr", "i32", "ptr");
+        Declare("arc_time_stopwatch_timestamp", "i64");
+        Declare("arc_time_stopwatch_frequency", "i64");
+        Declare("arc_time_utc_now_ticks", "i64");
         Declare("arc_console_write_int", "void", "i64", "i32");
         Declare("arc_console_write_uint", "void", "i64", "i32");
         Declare("arc_console_write_char", "void", "i32", "i32");
@@ -2297,6 +2300,9 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             "DeleteFile" => Call("arc_io_file_delete", [new("ptr", args[0])]),
             "DeleteDirectory" => Call("arc_io_dir_delete", [new("ptr", args[0])]),
             "ListDirectory" => Call("arc_io_dir_list", [new("ptr", args[0]), new("i32", args[1]), new("ptr", ArrayElementIdentity(ioCall.Type.ElementType!))]),
+            "Time_StopwatchTimestamp" => Call("arc_time_stopwatch_timestamp", []),
+            "Time_StopwatchFrequency" => Call("arc_time_stopwatch_frequency", []),
+            "Time_UtcNowTicks" => Call("arc_time_utc_now_ticks", []),
             _ => throw new InvalidOperationException($"Unknown NativeIO call {ioCall.Name}")
         };
     }

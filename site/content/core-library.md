@@ -203,3 +203,13 @@ ArcSharp supports portable file I/O, path composition, directory enumeration, UT
 - Integer `TryParse(string, out T)` for all eight signed and unsigned fixed-width integer types.
 - `StringComparison.Ordinal` and `StringComparison.OrdinalIgnoreCase` with `CompareOrdinal`, `Compare`, `Equals`, `StartsWith`, `EndsWith`, `IndexOf`, and `Contains`.
 - File errors raise `FileNotFoundException`, `DirectoryNotFoundException`, `UnauthorizedAccessException`, or `IOException`. `FileStream.Dispose()` closes the native handle immediately, and a finaliser closes it if released without disposal.
+
+## Time and JSON
+
+ArcSharp provides monotonic timing, UTC timestamps, in-memory streams, and streaming UTF-8 JSON:
+
+- `System.TimeSpan`: tick constants, constructors, `From*` factories, component and `Total*` properties, arithmetic and comparison operators, and `ToString()`.
+- `System.Diagnostics.Stopwatch`: `Frequency`, `GetTimestamp()`, `StartNew()`, `GetElapsedTime`, `Start()`, `Stop()`, `Reset()`, `Restart()`, `ElapsedTicks`, `ElapsedMilliseconds`, and `Elapsed`.
+- `System.DateTimeOffset`: `UtcNow`, `FromUnixTimeSeconds`, `FromUnixTimeMilliseconds`, calendar constructors and properties, `ToUnixTimeSeconds`/`ToUnixTimeMilliseconds`, `Add`/`Subtract`, `ToUniversalTime`, `ToOffset`, and ISO-8601 `ToString("O")`.
+- `System.IO.MemoryStream`: resizable in-memory `Stream` with `ToArray()`.
+- `System.Text.Json`: `JsonTokenType`, `JsonException`, `JsonReaderOptions`, `JsonReaderState`, `JsonWriterOptions`, streaming `Utf8JsonReader` (including tokens split across buffers, Unicode escapes and strict validation), and `Utf8JsonWriter`.
