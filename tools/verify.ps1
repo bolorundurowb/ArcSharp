@@ -778,20 +778,28 @@ try {
     Invoke-Sample files_and_text "alloc=642 dead=642 freed=642 live=0" "lines=12 sum=66 replaced=3 strict=True parse=True cmp=True ex=True" @("files_and_text")
     Invoke-Sample time_and_json "alloc=666 dead=666 freed=666 live=0" "time_and_json PASS sum=1249975000" @("time_and_json")
     foreach ($parallelCase in @(
-        @{ Name = "m17_publication"; Expected = "m17_publication PASS len=33" },
-        @{ Name = "m17_safe_acquisition"; Expected = "m17_safe_acquisition PASS observed=second:second" },
-        @{ Name = "m17_worker_pool"; Expected = "m17_worker_pool PASS sum=500500" }
+        @{ Name = "m17_publication"; Expected = "m17_publication PASS len=33"; ExpectShared = $true },
+        @{ Name = "m17_safe_acquisition"; Expected = "m17_safe_acquisition PASS observed=second:second"; ExpectShared = $true },
+        @{ Name = "m17_worker_pool"; Expected = "m17_worker_pool PASS sum=500500"; ExpectShared = $true },
+        @{ Name = "m17_parallel_verify"; Expected = "m17_parallel_verify PASS reads="; ExpectShared = $true },
+        @{ Name = "m17_confined_nonatomic"; Expected = "m17_confined_nonatomic PASS total=250000"; ExpectShared = $false }
     )) {
         $pBase = Join-Path $build ("out/" + $parallelCase.Name)
         $pExe = $pBase + $(if ($Target -eq "windows") { ".exe" } else { "" })
         $pBuild = Invoke-Captured @($dll, (Join-Path $root ("samples/" + $parallelCase.Name + ".cs")), "-o", $pBase,
             "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--verify", "-O$OptLevel")
         if ($pBuild.ExitCode -eq 0) {
-            $pRun = Invoke-Captured -Executable $pExe -Arguments @() -Environment @{ ARC_CHECK = "1" }
+            $pRun = Invoke-Captured -Executable $pExe -Arguments @() -Environment @{ ARC_CHECK = "1"; ARC_SHARED_STATS = "1" }
+            $sharedOk = if ($parallelCase.ExpectShared) {
+                $pRun.Err -match '\[arc-shared\] retain=[1-9]\d* release=[1-9]\d*'
+            } else {
+                $pRun.Err -match '\[arc-shared\] retain=0 release=0'
+            }
             $pOk = ($pRun.ExitCode -eq 0) `
                 -and ($pRun.Out -like ("*" + $parallelCase.Expected + "*")) `
-                -and ($pRun.Err -match '\[arc\] alloc=(\d+) dead=\1 freed=\1 live=0')
-            Write-SdkResult $parallelCase.Name $pOk "exit=$($pRun.ExitCode), balanced live=0" ($pRun.Out + $pRun.Err)
+                -and ($pRun.Err -match '\[arc\] alloc=(\d+) dead=\1 freed=\1 live=0') `
+                -and $sharedOk
+            Write-SdkResult $parallelCase.Name $pOk "exit=$($pRun.ExitCode), balanced live=0, shared=$($parallelCase.ExpectShared)" ($pRun.Out + $pRun.Err)
         } else {
             Write-SdkResult $parallelCase.Name $false "compiler exit=$($pBuild.ExitCode)" ($pBuild.Out + $pBuild.Err)
         }

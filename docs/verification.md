@@ -37,6 +37,21 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
+## M17 parallel tasks and selective atomic reference counting (18 December 2026)
+
+The M17 verification suite exercises `m17_publication`, `m17_safe_acquisition`,
+`m17_worker_pool`, `m17_parallel_verify`, and `m17_confined_nonatomic` under
+`ARC_CHECK=1` and `ARC_SHARED_STATS=1`. The parallel rendezvous ran overlapping
+CPU jobs on distinct OS worker threads, forced concurrent publication, shared
+slot replacement, weak promotion during finalisation, isolated worker
+exceptions, and derived-before-base finalisation on the last-releasing worker
+thread, all with `alloc == dead == freed` and `live=0`. The single-threaded
+`m17_confined_nonatomic` fixture reported `[arc-shared] retain=0 release=0`.
+On four workers, four 50M-iteration CPU kernels ran in 41 ms versus 162 ms
+sequentially (3.95x speedup). The full Windows x64 suite reported **348 passed,
+0 failed**. See [Parallel tasks (M17)](features/parallel-tasks.md) and the
+[M17 closeout medians](features/gc-comparison.md#m17-closeout-medians-18-december-2026).
+
 ## M16 extended base class library (18 December 2026)
 
 The M16 closeout fixture `m16_cli_report` streams a UTF-8 JSON file larger

@@ -523,6 +523,24 @@ workloads, and all 15 ArcSharp runs reported `live=0`.
 
 ---
 
+## M17 closeout medians (18 December 2026)
+
+`tools/compare-gc.ps1 -Runs 5` ran on Windows x64 with .NET SDK 11.0.101
+and Clang 22.1.8. Checksums matched across both runtimes for all three
+workloads, all 15 ArcSharp runs reported `live=0`, and confined objects
+performed zero atomic refcount operations.
+
+| Workload | Runtime | Median elapsed | Median peak working set | Median peak private commit |
+|---|---|---:|---:|---:|
+| baseline | ArcSharp | 24.2 ms | 4.6 MiB | 0.7 MiB |
+| baseline | .NET | 73.1 ms | 24.6 MiB | 6.4 MiB |
+| retained | ArcSharp | 111.4 ms | 25.9 MiB | 23.5 MiB |
+| retained | .NET | 76.7 ms | 36.9 MiB | 18.7 MiB |
+| churn | ArcSharp | 286.5 ms | 36.6 MiB | 34.8 MiB |
+| churn | .NET | 105.9 ms | 62.6 MiB | 44.2 MiB |
+
+---
+
 ## What the original numbers support
 
 **The empty process is smaller.** The ArcSharp baseline commits 0.6 MiB and

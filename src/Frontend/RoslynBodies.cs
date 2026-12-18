@@ -1203,6 +1203,16 @@ sealed partial class RoslynLowering
             return StringOperation(StringOp.NewLine, _string, null, []);
         }
 
+        if (property.IsStatic && property.Name == "CurrentManagedThreadId" && property.ContainingType.ToDisplayString() == "System.Environment")
+        {
+            return new BoundNativeIoCall
+            {
+                Name = "Parallel_CurrentThreadIdI32",
+                Arguments = [],
+                Type = _int
+            };
+        }
+
         if (property.IsIndexer && property.ContainingType.SpecialType == SpecialType.System_String)
         {
             return StringOperation(StringOp.Index, _char, LowerExpr(operation.Instance!),
@@ -1284,6 +1294,24 @@ sealed partial class RoslynLowering
             {
                 Name = "Time_" + target.Name,
                 Arguments = [],
+                Type = MapType(target.ReturnType)
+            };
+        }
+
+        if (target.ContainingType.ToDisplayString() == "System.Threading.Interlocked"
+            && target.Name is "Add" or "Exchange" or "CompareExchange" or "Read")
+        {
+            var args = new List<BoundExpr>(call.Arguments.Length);
+            foreach (var arg in call.Arguments)
+            {
+                args.Add(LowerExpr(arg.Value));
+            }
+
+            var suffix = target.ReturnType.SpecialType == SpecialType.System_Int64 ? "I64" : "I32";
+            return new BoundNativeIoCall
+            {
+                Name = "Interlocked_" + target.Name + "_" + suffix,
+                Arguments = args,
                 Type = MapType(target.ReturnType)
             };
         }

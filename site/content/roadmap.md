@@ -39,7 +39,7 @@ ArcSharp develops towards a defined **compatibility target**. Milestones **M1 th
 | **M14 — Shared source libraries** | The compiler supports `@response` files, `--check`, `--origin` and `--nowarn`. Labelled inputs enforce [namespace boundaries](/language-reference#source-library-boundaries). [Local project references](/projects-and-tooling#local-source-references) and source-only NuGet packages work. [Two applications](/projects-and-tooling#shared-library-sample) exercise both routes. | Complete |
 | **M15 — Native library exports** | [Native shared libraries](/projects-and-tooling#native-shared-libraries) with an explicit C ABI, lifecycle and error statuses. C and .NET host checks cover all four [native targets](/verification#m15-native-library-exports). | Complete |
 | **M16 — Extended base class library** | [Command-line arguments, standard streams and environment lookup](/core-library#process-and-console), [files, directories, UTF-8 text and integer parsing](/core-library#files-and-text), [clocks and streaming JSON](/core-library#time-and-json) | Complete |
-| **M17 — Parallel tasks and selective atomic reference counting** | Worker-pool tasks, non-atomic ARC for confined objects and synchronised ARC for shared graphs | Planned after M16 |
+| **M17 — Parallel tasks and selective atomic reference counting** | Worker-pool `Task.Run`/`await`, `Interlocked`, non-atomic ARC for confined objects and synchronised ARC for shared graphs | Complete |
 
 M16 targets a command-line tool that processes files larger than its read buffer and writes a machine-readable report. Verification covers output, diagnostics, deterministic handle cleanup and ARC accounting on success and failure.
 

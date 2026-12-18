@@ -347,6 +347,7 @@ namespace System
     public static class Environment
     {
         public static string NewLine => null;
+        public static int CurrentManagedThreadId => 0;
         public static string GetEnvironmentVariable(string variable) => null;
     }
 

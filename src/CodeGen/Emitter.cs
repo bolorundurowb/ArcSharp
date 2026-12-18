@@ -230,6 +230,12 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         Declare("arc_sched_wait", "void");
         Declare("arc_sched_notify_all", "void");
         Declare("arc_current_thread_id", "i64");
+        Declare("arc_current_thread_id_i32", "i32");
+        Declare("arc_atomic_add_i32", "i32", "ptr", "i32");
+        Declare("arc_atomic_xchg_i32", "i32", "ptr", "i32");
+        Declare("arc_atomic_cas_i32", "i32", "ptr", "i32", "i32");
+        Declare("arc_atomic_add_i64", "i64", "ptr", "i64");
+        Declare("arc_atomic_load_i64", "i64", "ptr");
         Declare("arc_console_write_int", "void", "i64", "i32");
         Declare("arc_console_write_uint", "void", "i64", "i32");
         Declare("arc_console_write_char", "void", "i32", "i32");
@@ -2305,6 +2311,23 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
 
     private string EmitNativeIoCall(BoundNativeIoCall ioCall)
     {
+        if (ioCall.Name.StartsWith("Interlocked_", StringComparison.Ordinal))
+        {
+            var pins = BeginPins();
+            var locAddr = EmitManagedAddress(ioCall.Arguments[0], pins);
+            string res = ioCall.Name switch
+            {
+                "Interlocked_Add_I32" => Call("arc_atomic_add_i32", [new("ptr", locAddr), new("i32", EmitR(ioCall.Arguments[1]))]),
+                "Interlocked_Exchange_I32" => Call("arc_atomic_xchg_i32", [new("ptr", locAddr), new("i32", EmitR(ioCall.Arguments[1]))]),
+                "Interlocked_CompareExchange_I32" => Call("arc_atomic_cas_i32", [new("ptr", locAddr), new("i32", EmitR(ioCall.Arguments[1])), new("i32", EmitR(ioCall.Arguments[2]))]),
+                "Interlocked_Add_I64" => Call("arc_atomic_add_i64", [new("ptr", locAddr), new("i64", EmitR(ioCall.Arguments[1]))]),
+                "Interlocked_Read_I64" => Call("arc_atomic_load_i64", [new("ptr", locAddr)]),
+                _ => throw new InvalidOperationException($"Unknown Interlocked call {ioCall.Name}")
+            };
+            EndPins(pins);
+            return res;
+        }
+
         var args = new string[ioCall.Arguments.Count];
         for (var i = 0; i < ioCall.Arguments.Count; i++)
         {
@@ -2346,6 +2369,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             "Parallel_Wait" => EmitVoidNativeCall("arc_sched_wait", []),
             "Parallel_NotifyAll" => EmitVoidNativeCall("arc_sched_notify_all", []),
             "Parallel_CurrentThreadId" => Call("arc_current_thread_id", []),
+            "Parallel_CurrentThreadIdI32" => Call("arc_current_thread_id_i32", []),
             _ => throw new InvalidOperationException($"Unknown NativeIO call {ioCall.Name}")
         };
     }

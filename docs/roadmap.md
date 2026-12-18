@@ -80,7 +80,7 @@ and unrestricted threading APIs are outside the target. M17 adds parallel tasks.
 | `IDisposable` / `using` | Full | `using` runs `Dispose()` on normal completion, on `return`, and while an exception unwinds, then releases the resource. | [Shipped](#where-we-are) | Disposal stays an explicit call. A finaliser does not call `Dispose()`. |
 | `Span<T>` / `ref` struct | Full | A `ref` that would outlive the call is rejected. | [M10](#m10--spans-and-ref-structs) | Roslyn's escape rules stay. Stack storage does not, by itself, keep a heap object alive. |
 | `WeakReference<T>` | Full | Supported, including as a field, a local, and a generic argument. | [Shipped](#where-we-are) | The native weak reference. It does not keep the target alive. |
-| Parallel tasks | Thread-confined and shared ARC objects | Single-threaded runtime | [M17](#m17--parallel-tasks-and-selective-atomic-reference-counting) | Publish shared graphs before workers can access them. |
+| Parallel tasks | Thread-confined and shared ARC objects | Complete | [M17](#m17--parallel-tasks-and-selective-atomic-reference-counting) | Publish shared graphs before workers can access them. |
 | Extended base class library | Selected process, file, text, time and JSON APIs | Complete | [M16](#m16--extended-base-class-library) | Streaming I/O and deterministic disposal. |
 | Reflection | Limited | [Implemented](features/reflection.md). | [M11](#m11--limited-surfaces) | Metadata for type names, bases, fields, and methods. |
 | `dynamic` | Limited | [Implemented](features/dynamic.md). | [M11](#m11--limited-surfaces) | Accepted only when the call binds to a member this compiler can already lower. The CLR runtime binder is not a target. |
@@ -189,6 +189,14 @@ The latest local results are in [Verification](verification.md).
   [Exceptions](features/exceptions.md).
 - Diagnostics with stable codes and severities, `-Werror`, definite-assignment
   warnings (`ARC2100`), and `ARC3001` for unsupported constructs.
+- M17 parallel tasks and selective atomic reference counting is complete.
+  `Task.Run` executes concurrent work on a lazy 4-thread native worker pool
+  with monotonic confined-to-shared graph publication, striped slot locks for
+  safe shared reference acquisition, ABA-free weak promotion during
+  finalisation, per-worker exceptions and destruction worklists, `Interlocked`,
+  and `Environment.CurrentManagedThreadId`. Confined objects keep non-atomic
+  counts. See [Parallel tasks (M17)](features/parallel-tasks.md) and the
+  [M17 closeout medians](features/gc-comparison.md#m17-closeout-medians-18-december-2026).
 - M16 extended base class library is complete. Executables accept command-line
   arguments, use redirected standard streams, read process environment variables,
   and support [files and text](features/files-and-text.md) and
@@ -890,12 +898,12 @@ and ARC accounting at shutdown.
 
 ## M17 — Parallel tasks and selective atomic reference counting
 
-**Starts after M16.** Run independent tasks concurrently on a native worker pool. Adopt the distinction used by [Lean 4](https://lean-lang.org/doc/reference/latest/Run-Time-Code/Reference-Counting/) between thread-confined objects with non-atomic counts and objects shared across workers with synchronised counts. ArcSharp must also preserve mutable C# field semantics, weak references and synchronous finalisation.
+**Status.** Complete. See [Parallel tasks (M17)](features/parallel-tasks.md) and the [M17 closeout medians](features/gc-comparison.md#m17-closeout-medians-18-december-2026). Run independent tasks concurrently on a native worker pool. Adopt the distinction used by [Lean 4](https://lean-lang.org/doc/reference/latest/Run-Time-Code/Reference-Counting/) between thread-confined objects with non-atomic counts and objects shared across workers with synchronised counts. ArcSharp must also preserve mutable C# field semantics, weak references and synchronous finalisation.
 
 1. **Implemented.** [Define publication](features/parallel-tasks-publication.md). Before a worker can observe a captured object or result, transition its reachable graph to shared counting. Handle cycles, existing aliases, weak targets and later stores into shared fields, arrays and statics. Specify the ordering between promotion and publication. Keep shared objects in shared mode for the rest of their lifetime.
 2. **Implemented.** [Make reference acquisition safe](features/parallel-tasks-safe-acquisition.md). Coordinate reading and retaining a shared slot with replacement and last release. Define weak promotion during destruction. Apply borrow and move optimisations across shared accesses only with a lifetime proof. Document the synchronisation application code needs for compound mutations.
 3. **Implemented.** [Schedule and unwind work](features/parallel-tasks-worker-pool.md). Start with a documented subset of `Task.Run` and `await`. Synchronise task completion and continuation registration. Isolate pending exceptions and destruction worklists per worker, and define shutdown with queued work. Preserve exactly-once, derived-before-base finalisation on the last-releasing thread. Keep the M15 native entry contract in force.
-4. **Verify both paths.** Demonstrate overlapping CPU jobs on separate workers using a rendezvous. Force interleavings for publication, slot replacement, weak promotion and final release. Check exception delivery, finaliser thread identity and ARC accounting on every native target. Confirm confined objects keep non-atomic operations and measure single-thread overhead and parallel throughput.
+4. **Implemented.** [Verify both paths](features/parallel-tasks.md). Demonstrate overlapping CPU jobs on separate workers using a rendezvous. Force interleavings for publication, slot replacement, weak promotion and final release. Check exception delivery, finaliser thread identity and ARC accounting on every native target. Confirm confined objects keep non-atomic operations and measure single-thread overhead and parallel throughput.
 
 ---
 
