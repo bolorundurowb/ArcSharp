@@ -777,6 +777,47 @@ try {
     Invoke-Sample process_async_args "alloc=7 dead=7 freed=7 live=0" "async arguments=0" @("process_async_args")
     Invoke-Sample files_and_text "alloc=642 dead=642 freed=642 live=0" "lines=12 sum=66 replaced=3 strict=True parse=True cmp=True ex=True" @("files_and_text")
     Invoke-Sample time_and_json "alloc=666 dead=666 freed=666 live=0" "time_and_json PASS sum=1249975000" @("time_and_json")
+
+    $cliBase = Join-Path $build "out/m16_cli_report"
+    $cliExe = $cliBase + $(if ($Target -eq "windows") { ".exe" } else { "" })
+    $cliBuild = Invoke-Captured @($dll, (Join-Path $root "samples/m16_cli_report.cs"), "-o", $cliBase,
+        "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--verify", "-O$OptLevel")
+    if ($cliBuild.ExitCode -eq 0) {
+        $goodJsonPath = Join-Path $build "m16_good.json"
+        $badJsonPath = Join-Path $build "m16_bad.json"
+        $entries = New-Object System.Collections.Generic.List[string]
+        for ($i = 1; $i -le 30; $i++) {
+            $cat = if (($i % 2) -eq 0) { "caf$([char]0xe9)" } else { "books" }
+            $entries.Add("{`"category`":`"$cat`",`"amount`":$i}")
+        }
+        $goodPayload = "[" + ($entries -join ",") + "]"
+        [IO.File]::WriteAllText($goodJsonPath, $goodPayload, (New-Object Text.UTF8Encoding($false)))
+        $badPayload = "[{`"category`":`"books`",`"amount`":1},{`"category`":`"broken`",`"amount`":}]"
+        [IO.File]::WriteAllText($badJsonPath, $badPayload, (New-Object Text.UTF8Encoding($false)))
+
+        $goodRun = Invoke-Captured -Executable $cliExe -Arguments @($goodJsonPath) -Environment @{ ARC_CHECK = "1" }
+        $goodClean = $false
+        if (Test-Path $goodJsonPath) { Remove-Item $goodJsonPath -Force; $goodClean = -not (Test-Path $goodJsonPath) }
+        $goodOk = ($goodRun.ExitCode -eq 0) `
+            -and ($goodRun.Out -match '"records":30,"cafe":240,"books":225,"generatedAt":"') `
+            -and ($goodRun.Err -match 'processed records=30') `
+            -and ($goodRun.Err -match '\[arc\] alloc=\d+ dead=\d+ freed=\d+ live=0') `
+            -and $goodClean
+        Write-SdkResult "m16-cli-success" $goodOk "exit=$($goodRun.ExitCode), live=0, handle closed" ($goodRun.Out + $goodRun.Err)
+
+        $badRun = Invoke-Captured -Executable $cliExe -Arguments @($badJsonPath) -Environment @{ ARC_CHECK = "1" }
+        $badClean = $false
+        if (Test-Path $badJsonPath) { Remove-Item $badJsonPath -Force; $badClean = -not (Test-Path $badJsonPath) }
+        $badOk = ($badRun.ExitCode -eq 2) `
+            -and ($badRun.Out -eq "") `
+            -and ($badRun.Err -match 'error: ') `
+            -and ($badRun.Err -match '\[arc\] alloc=\d+ dead=\d+ freed=\d+ live=0') `
+            -and $badClean
+        Write-SdkResult "m16-cli-failure" $badOk "exit=$($badRun.ExitCode), live=0, handle closed" ($badRun.Out + $badRun.Err)
+    } else {
+        Write-SdkResult "m16-cli-success" $false "compiler exit=$($cliBuild.ExitCode)" ($cliBuild.Out + $cliBuild.Err)
+        Write-SdkResult "m16-cli-failure" $false "compiler exit=$($cliBuild.ExitCode)" ($cliBuild.Out + $cliBuild.Err)
+    }
     Invoke-Sample generics "alloc=72 dead=72 freed=72 live=0" "generics PASS" @("generics", "generics_lib")
     Invoke-Sample generic_structs "alloc=28 dead=28 freed=28 live=0" "layout=20,30,99,40" @("generic_structs")
     Invoke-Sample inherit       "alloc=5 dead=5 freed=5 live=0" "sum=42"                     @("inherit")
