@@ -43,6 +43,7 @@ typedef struct ObjHeader {
 #define ARC_FLAG_NO_FINALISE  ((intptr_t)1 << 32) /* GC.SuppressFinalize was called  */
 #define ARC_FLAG_FINALISING   ((intptr_t)1 << 33) /* the finaliser chain is running  */
 #define ARC_FLAG_SHARED       ((intptr_t)1 << 34) /* published across threads (M17)  */
+#define ARC_FINALISE_BIAS     ((intptr_t)1 << 48) /* prevents weak promotion ABA     */
 #define WEAK_COUNT(h)         ((h)->weak & ARC_WEAK_COUNT_MASK)
 #define IS_SHARED_RELAXED(h)  ((atomic_load_explicit((_Atomic intptr_t*)&(h)->weak, memory_order_relaxed) & ARC_FLAG_SHARED) != 0)
 
@@ -99,11 +100,17 @@ static void check_shared_invariants(ObjHeader* h);
 #ifdef ARC_VERIFY
 #define ARC_ACCOUNT(stmt) do { stmt; } while (0)
 /* long long, not long: C long is 32 bits on Windows (LLP64). */
-static long long g_alloc = 0;   /* total objects allocated                    */
-static long long g_dead  = 0;   /* objects whose strong count reached 0        */
-static long long g_free  = 0;   /* allocations actually freed (weak hit 0)     */
-static long long g_retain = 0;  /* strong-count increments after allocation   */
-static long long g_release = 0; /* strong-count decrements                     */
+static _Atomic long long g_alloc = 0;          /* total objects allocated                    */
+static _Atomic long long g_dead  = 0;          /* objects whose strong count reached 0        */
+static _Atomic long long g_free  = 0;          /* allocations actually freed (weak hit 0)     */
+static _Atomic long long g_retain = 0;         /* strong-count increments after allocation   */
+static _Atomic long long g_release = 0;        /* strong-count decrements                     */
+static _Atomic long long g_shared_retain = 0;  /* atomic retains on shared objects (M17)     */
+static _Atomic long long g_shared_release = 0; /* atomic releases on shared objects (M17)    */
+static atomic_flag g_verify_lock = ATOMIC_FLAG_INIT;
+static void verify_lock(void) { while (atomic_flag_test_and_set_explicit(&g_verify_lock, memory_order_acquire)) {} }
+static void verify_unlock(void) { atomic_flag_clear_explicit(&g_verify_lock, memory_order_release); }
+static void arc_inc(_Atomic long long* counter) { atomic_fetch_add_explicit(counter, 1, memory_order_relaxed); }
 #else
 #define ARC_ACCOUNT(stmt) ((void)0)
 #endif
@@ -114,7 +121,7 @@ typedef struct ArcAllocFrame {
 } ArcAllocFrame;
 
 #ifdef ARC_VERIFY
-static ArcAllocFrame* g_alloc_frame;
+static _Thread_local ArcAllocFrame* g_alloc_frame;
 #define ARC_ALLOC_STACK_LIMIT 16
 
 /* Registry of objects with storage still owned by ARC. Nodes are plain
@@ -229,19 +236,25 @@ static ArcRec* rec_remove(const void* p) {
 }
 
 static void check_header(const char* operation, const ObjHeader* h, int needs_live) {
+    intptr_t s, w;
     if (!checks_on()) {
         return;
     }
-    if (!rec_find(h)) {
+    verify_lock();
+    int found = rec_find(h) != 0;
+    verify_unlock();
+    if (!found) {
         check_fail(operation, "freed or untracked object");
     }
-    if (h->strong < 0) {
+    s = atomic_load_explicit((_Atomic intptr_t*)&h->strong, memory_order_relaxed);
+    w = atomic_load_explicit((_Atomic intptr_t*)&h->weak, memory_order_relaxed);
+    if (s < 0) {
         check_fail(operation, "negative strong count");
     }
-    if (needs_live && h->strong == 0) {
+    if (needs_live && s == 0) {
         check_fail(operation, "dead object");
     }
-    if (WEAK_COUNT(h) == 0) {
+    if ((w & ARC_WEAK_COUNT_MASK) == 0) {
         check_fail(operation, "non-positive weak count");
     }
 }
@@ -303,7 +316,10 @@ static void track(ObjHeader* h, const char* site) {
             r->methods[depth] = frame->method;
             frame = frame->caller;
         }
-        if (rec_insert(r)) {
+        verify_lock();
+        int inserted = rec_insert(r);
+        verify_unlock();
+        if (inserted) {
             return;
         }
         free(r);
@@ -314,27 +330,42 @@ static void track(ObjHeader* h, const char* site) {
 }
 
 static void retire(ObjHeader* h) {
+    verify_lock();
     ArcRec* dead = rec_remove(h);
+    if (dead && checks_on()) {
+        /* Prevent address reuse from making a stale pointer appear valid. */
+        dead->next = g_quarantine;
+        g_quarantine = dead;
+        verify_unlock();
+        return;
+    }
+    verify_unlock();
     if (dead) {
-        if (checks_on()) {
-            /* Prevent address reuse from making a stale pointer appear valid. */
-            dead->next = g_quarantine;
-            g_quarantine = dead;
-            return;
-        }
         free(dead);
     }
     free(h);
 }
 
 void arc_report(void) {
+    long long alloc = atomic_load_explicit(&g_alloc, memory_order_relaxed);
+    long long dead = atomic_load_explicit(&g_dead, memory_order_relaxed);
+    long long freed = atomic_load_explicit(&g_free, memory_order_relaxed);
     fprintf(stderr, "[arc] alloc=%lld dead=%lld freed=%lld live=%lld\n",
-            g_alloc, g_dead, g_free, g_alloc - g_dead);
+            alloc, dead, freed, alloc - dead);
     if (stats_on()) {
         fprintf(stderr, "[arc-stats] retain=%lld release=%lld\n",
-                g_retain, g_release);
+                atomic_load_explicit(&g_retain, memory_order_relaxed),
+                atomic_load_explicit(&g_release, memory_order_relaxed));
     }
     if (leaks_on()) arc_report_leaks();
+}
+
+int64_t arc_shared_retain_count(void) {
+    return (int64_t)atomic_load_explicit(&g_shared_retain, memory_order_relaxed);
+}
+
+int64_t arc_shared_release_count(void) {
+    return (int64_t)atomic_load_explicit(&g_shared_release, memory_order_relaxed);
 }
 
 #else
@@ -348,6 +379,8 @@ static void retire(ObjHeader* h) { free(h); }
 void arc_alloc_frame_enter(ArcAllocFrame* frame, const char* method) { (void)frame; (void)method; }
 void arc_alloc_frame_leave(ArcAllocFrame* frame) { (void)frame; }
 void arc_report(void) {}
+int64_t arc_shared_retain_count(void) { return 0; }
+int64_t arc_shared_release_count(void) { return 0; }
 #endif
 
 /* ---- core retain / release ------------------------------------------- */
@@ -377,8 +410,13 @@ void arc_retain(void* p) {
         ObjHeader* h = (ObjHeader*)p;
         if (h->type == &arc_stack_array_ti) return;
         check_header("retain", h, 1);
-        h->strong++;
-        ARC_ACCOUNT(g_retain++);
+        if (IS_SHARED_RELAXED(h)) {
+            atomic_fetch_add_explicit((_Atomic intptr_t*)&h->strong, 1, memory_order_relaxed);
+            ARC_ACCOUNT(arc_inc(&g_shared_retain));
+        } else {
+            h->strong++;
+        }
+        ARC_ACCOUNT(arc_inc(&g_retain));
     }
 }
 
@@ -386,7 +424,11 @@ void arc_weak_retain(void* p) {
     if (p) {
         ObjHeader* h = (ObjHeader*)p;
         check_header("weak retain", h, 0);
-        h->weak++;
+        if (IS_SHARED_RELAXED(h)) {
+            atomic_fetch_add_explicit((_Atomic intptr_t*)&h->weak, 1, memory_order_relaxed);
+        } else {
+            h->weak++;
+        }
     }
 }
 
@@ -394,13 +436,20 @@ void arc_weak_release(void* p) {
     if (!p) return;
     ObjHeader* h = (ObjHeader*)p;
     check_header("weak release", h, 0);
-    h->weak--;
-    if (WEAK_COUNT(h) == 0) {
-        if (checks_on() && h->strong > 0) {
+    intptr_t remaining;
+    if (IS_SHARED_RELAXED(h)) {
+        intptr_t prev = atomic_fetch_sub_explicit((_Atomic intptr_t*)&h->weak, 1, memory_order_acq_rel);
+        remaining = (prev - 1) & ARC_WEAK_COUNT_MASK;
+    } else {
+        h->weak--;
+        remaining = WEAK_COUNT(h);
+    }
+    if (remaining == 0) {
+        if (checks_on() && atomic_load_explicit((_Atomic intptr_t*)&h->strong, memory_order_relaxed) > 0) {
             check_fail("weak release", "lost implicit weak reference");
         }
         retire(h);
-        ARC_ACCOUNT(g_free++);
+        ARC_ACCOUNT(arc_inc(&g_free));
     }
 }
 
@@ -586,24 +635,42 @@ void arc_report(void);
 static void run_finalisers(ObjHeader* h) {
     TypeInfo* t = h->type;
     void* outer;
-    if (!t || !t->finalizer || (h->weak & ARC_FLAG_NO_FINALISE)) return;
+    intptr_t w = atomic_load_explicit((_Atomic intptr_t*)&h->weak, memory_order_acquire);
+    int shared = (w & ARC_FLAG_SHARED) != 0;
+    if (!t || !t->finalizer || (w & ARC_FLAG_NO_FINALISE)) return;
     /* A release can happen while an exception is in flight, on an unwind path.
        The finaliser must not see that exception as its own, so it is set aside
        and put back afterwards. */
     outer = arc_exception;
     arc_exception = 0;
-    h->weak |= ARC_FLAG_FINALISING;
-    h->strong = 1;
+    if (shared) {
+        atomic_fetch_or_explicit((_Atomic intptr_t*)&h->weak, ARC_FLAG_FINALISING, memory_order_release);
+        atomic_store_explicit((_Atomic intptr_t*)&h->strong, ARC_FINALISE_BIAS, memory_order_release);
+    } else {
+        h->weak |= ARC_FLAG_FINALISING;
+        h->strong = ARC_FINALISE_BIAS;
+    }
     t->finalizer(h);
     arc_finaliser_exception(h);
     arc_exception = outer;
-    if (--h->strong != 0) {
+    intptr_t leftover;
+    if (shared) {
+        leftover = atomic_fetch_sub_explicit((_Atomic intptr_t*)&h->strong, ARC_FINALISE_BIAS, memory_order_acq_rel) - ARC_FINALISE_BIAS;
+    } else {
+        h->strong -= ARC_FINALISE_BIAS;
+        leftover = h->strong;
+    }
+    if (leftover != 0) {
         fprintf(stderr, "ResurrectionException: a finaliser of %s kept a reference to the object it was finalising\n",
                 t->name ? t->name : "?");
         arc_report();
         exit(70);
     }
-    h->weak &= ~ARC_FLAG_FINALISING;
+    if (shared) {
+        atomic_fetch_and_explicit((_Atomic intptr_t*)&h->weak, ~ARC_FLAG_FINALISING, memory_order_release);
+    } else {
+        h->weak &= ~ARC_FLAG_FINALISING;
+    }
 }
 
 static void arc_destroy(ObjHeader* h) {
@@ -637,8 +704,15 @@ void arc_release(void* p) {
     ObjHeader* h = (ObjHeader*)p;
     if (h->type == &arc_stack_array_ti) return;
     check_header("release", h, 1);
-    ARC_ACCOUNT(g_release++);
-    if (--h->strong == 0) arc_destroy(h);
+    ARC_ACCOUNT(arc_inc(&g_release));
+    if (IS_SHARED_RELAXED(h)) {
+        ARC_ACCOUNT(arc_inc(&g_shared_release));
+        if (atomic_fetch_sub_explicit((_Atomic intptr_t*)&h->strong, 1, memory_order_acq_rel) == 1) {
+            arc_destroy(h);
+        }
+    } else {
+        if (--h->strong == 0) arc_destroy(h);
+    }
 }
 
 /* GC.SuppressFinalize: skips the user finalisers at the last release. The
@@ -647,7 +721,11 @@ void arc_suppress_finalize(void* p) {
     if (!p) return;
     ObjHeader* h = (ObjHeader*)p;
     check_header("suppress finalize", h, 1);
-    h->weak |= ARC_FLAG_NO_FINALISE;
+    if (IS_SHARED_RELAXED(h)) {
+        atomic_fetch_or_explicit((_Atomic intptr_t*)&h->weak, ARC_FLAG_NO_FINALISE, memory_order_release);
+    } else {
+        h->weak |= ARC_FLAG_NO_FINALISE;
+    }
 }
 
 /* ---- slot assignment ------------------------------------------------- */
@@ -721,16 +799,61 @@ void arc_library_clear(void*** strong, intptr_t strong_count, void*** weak, intp
 }
 #endif
 
+/* ---- striped slot locks for shared reference acquisition (M17.2) ------ */
+#define ARC_SLOT_LOCKS 256
+static atomic_flag g_slot_locks[ARC_SLOT_LOCKS];
+
+static size_t arc_slot_stripe(const void* slot) {
+    uint64_t k = (uint64_t)(uintptr_t)slot >> 3;
+    k ^= k >> 17;
+    return (size_t)(k & (ARC_SLOT_LOCKS - 1));
+}
+
+static void arc_slot_lock(const void* slot) {
+    atomic_flag* lock = &g_slot_locks[arc_slot_stripe(slot)];
+    while (atomic_flag_test_and_set_explicit(lock, memory_order_acquire)) {}
+}
+
+static void arc_slot_unlock(const void* slot) {
+    atomic_flag_clear_explicit(&g_slot_locks[arc_slot_stripe(slot)], memory_order_release);
+}
+
 /* load a weak reference; returns a +1 strong reference or NULL if dead */
 void* arc_load_weak(void** slot) {
-    ObjHeader* h = (ObjHeader*)*slot;
-    if (!h) return 0;
+    ObjHeader* h;
+    arc_slot_lock(slot);
+    h = (ObjHeader*)*slot;
+    if (!h) {
+        arc_slot_unlock(slot);
+        return 0;
+    }
     check_header("weak load", h, 0);
-    /* The object is logically destroyed at zero, and also while its
-       finalisers run, when the count is held at one only to balance them. */
-    if (h->strong <= 0 || (h->weak & ARC_FLAG_FINALISING)) return 0;
+    if (IS_SHARED_RELAXED(h)) {
+        for (;;) {
+            intptr_t cur = atomic_load_explicit((_Atomic intptr_t*)&h->strong, memory_order_acquire);
+            /* Reject dead objects (<= 0) and finalising objects (>= ARC_FINALISE_BIAS). */
+            if (cur <= 0 || cur >= ARC_FINALISE_BIAS) {
+                arc_slot_unlock(slot);
+                return 0;
+            }
+            if (atomic_compare_exchange_weak_explicit(
+                    (_Atomic intptr_t*)&h->strong, &cur, cur + 1,
+                    memory_order_acq_rel, memory_order_relaxed)) {
+                ARC_ACCOUNT(arc_inc(&g_shared_retain));
+                ARC_ACCOUNT(arc_inc(&g_retain));
+                arc_slot_unlock(slot);
+                return h;
+            }
+        }
+    }
+    /* Confined fast path. */
+    if (h->strong <= 0 || h->strong >= ARC_FINALISE_BIAS || (h->weak & ARC_FLAG_FINALISING)) {
+        arc_slot_unlock(slot);
+        return 0;
+    }
     h->strong++;
-    ARC_ACCOUNT(g_retain++);
+    ARC_ACCOUNT(arc_inc(&g_retain));
+    arc_slot_unlock(slot);
     return h;
 }
 
@@ -1139,9 +1262,8 @@ int arc_has_interface(void* obj, intptr_t slot) {
 
 void arc_weakref_set(void* wr, void* target) {
     if (!wr) return;
-    arc_publish_if_shared(wr, target);
     void** slot = (void**)((char*)wr + 24);
-    arc_store_weak(slot, target);
+    arc_store_weak_container(wr, slot, target);
 }
 
 #ifdef ARC_VERIFY

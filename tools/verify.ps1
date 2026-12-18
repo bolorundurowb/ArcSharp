@@ -778,6 +778,8 @@ try {
     Invoke-Sample files_and_text "alloc=642 dead=642 freed=642 live=0" "lines=12 sum=66 replaced=3 strict=True parse=True cmp=True ex=True" @("files_and_text")
     Invoke-Sample time_and_json "alloc=666 dead=666 freed=666 live=0" "time_and_json PASS sum=1249975000" @("time_and_json")
     Invoke-Sample m17_publication "alloc=37 dead=37 freed=37 live=0" "m17_publication PASS len=33" @("m17_publication")
+    Invoke-Sample m17_safe_acquisition "alloc=29 dead=29 freed=29 live=0" "m17_safe_acquisition PASS observed=second:second" @("m17_safe_acquisition")
+    Invoke-Sample m17_safe_acquisition "alloc=29 dead=29 freed=29 live=0" "m17_safe_acquisition PASS observed=second:second" @("m17_safe_acquisition")
 
     $cliBase = Join-Path $build "out/m16_cli_report"
     $cliExe = $cliBase + $(if ($Target -eq "windows") { ".exe" } else { "" })

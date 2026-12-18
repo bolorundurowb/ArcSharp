@@ -11,5 +11,9 @@ namespace System.Threading
         }
 
         internal static int IsShared(object obj) => 0;
+
+        internal static long SharedRetainCount() => 0;
+
+        internal static long SharedReleaseCount() => 0;
     }
 }

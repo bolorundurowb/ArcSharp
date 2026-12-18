@@ -170,6 +170,102 @@ void arc_publish_all_roots(void) {
     }
 }
 
+/* ---- M17.2: Safe shared slot loads and replacements ------------------ */
+/* Confined containers keep the plain, lock-free fast path. Shared containers
+   and static slots (when parallel work is active) acquire the slot's stripe
+   lock while retaining or swapping the pointer, and always release the
+   displaced value outside the lock so finalisers never run under a lock. */
+
+void* arc_load_strong_container(void* container, void** slot) {
+    void* p;
+    if (container && IS_SHARED_RELAXED((ObjHeader*)container)) {
+        arc_slot_lock(slot);
+        p = *slot;
+        if (p) arc_retain(p);
+        arc_slot_unlock(slot);
+        return p;
+    }
+    p = *slot;
+    if (p) arc_retain(p);
+    return p;
+}
+
+void* arc_load_strong_static(void** slot) {
+    void* p;
+    if (atomic_load_explicit(&g_parallel_active, memory_order_relaxed)) {
+        arc_slot_lock(slot);
+        p = *slot;
+        if (p) arc_retain(p);
+        arc_slot_unlock(slot);
+        return p;
+    }
+    p = *slot;
+    if (p) arc_retain(p);
+    return p;
+}
+
+void arc_assign_take_container(void* container, void** slot, void* v) {
+    void* old;
+    if (container && IS_SHARED_RELAXED((ObjHeader*)container)) {
+        if (v) arc_publish(v);
+        arc_slot_lock(slot);
+        old = *slot;
+        *slot = v;
+        arc_slot_unlock(slot);
+        if (old) arc_release(old);
+        return;
+    }
+    old = *slot;
+    *slot = v;
+    if (old) arc_release(old);
+}
+
+void arc_assign_take_static(void** slot, void* v) {
+    void* old;
+    if (atomic_load_explicit(&g_parallel_active, memory_order_relaxed)) {
+        if (v) arc_publish(v);
+        arc_slot_lock(slot);
+        old = *slot;
+        *slot = v;
+        arc_slot_unlock(slot);
+        if (old) arc_release(old);
+        return;
+    }
+    old = *slot;
+    *slot = v;
+    if (old) arc_release(old);
+}
+
+void arc_store_weak_container(void* container, void** slot, void* v) {
+    void* old;
+    if (container && IS_SHARED_RELAXED((ObjHeader*)container)) {
+        if (v) arc_publish(v);
+        if (v) arc_weak_retain(v);
+        arc_slot_lock(slot);
+        old = *slot;
+        *slot = v;
+        arc_slot_unlock(slot);
+        if (old) arc_weak_release(old);
+        return;
+    }
+    arc_store_weak(slot, v);
+}
+
+void arc_store_weak_static(void** slot, void* v) {
+    void* old;
+    if (atomic_load_explicit(&g_parallel_active, memory_order_relaxed)) {
+        if (v) arc_publish(v);
+        if (v) arc_weak_retain(v);
+        arc_slot_lock(slot);
+        old = *slot;
+        *slot = v;
+        arc_slot_unlock(slot);
+        if (old) arc_weak_release(old);
+        return;
+    }
+    arc_store_weak(slot, v);
+}
+
 #ifdef ARC_VERIFY
 static void check_shared_slots(char* base, ArcSlot* slots, intptr_t count) {
     intptr_t i;
