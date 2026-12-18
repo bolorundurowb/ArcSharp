@@ -777,6 +777,7 @@ try {
     Invoke-Sample process_async_args "alloc=7 dead=7 freed=7 live=0" "async arguments=0" @("process_async_args")
     Invoke-Sample files_and_text "alloc=642 dead=642 freed=642 live=0" "lines=12 sum=66 replaced=3 strict=True parse=True cmp=True ex=True" @("files_and_text")
     Invoke-Sample time_and_json "alloc=666 dead=666 freed=666 live=0" "time_and_json PASS sum=1249975000" @("time_and_json")
+    Invoke-Sample m17_publication "alloc=37 dead=37 freed=37 live=0" "m17_publication PASS len=33" @("m17_publication")
 
     $cliBase = Join-Path $build "out/m16_cli_report"
     $cliExe = $cliBase + $(if ($Target -eq "windows") { ".exe" } else { "" })

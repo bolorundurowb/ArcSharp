@@ -205,6 +205,13 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         Declare("arc_time_stopwatch_timestamp", "i64");
         Declare("arc_time_stopwatch_frequency", "i64");
         Declare("arc_time_utc_now_ticks", "i64");
+        Declare("arc_publish", "void", "ptr");
+        Declare("arc_is_shared", "i32", "ptr");
+        Declare("arc_publish_if_shared", "void", "ptr", "ptr");
+        Declare("arc_publish_struct_if_shared", "void", "ptr", "ptr", "ptr");
+        Declare("arc_publish_static", "void", "ptr");
+        Declare("arc_publish_static_struct", "void", "ptr", "ptr");
+        Declare("arc_publish_all_roots", "void");
         Declare("arc_console_write_int", "void", "i64", "i32");
         Declare("arc_console_write_uint", "void", "i64", "i32");
         Declare("arc_console_write_char", "void", "i32", "i32");
@@ -283,6 +290,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         {
             if (field.IsWeak)
             {
+                entries.Add(RecordConstant("%ArcSlot", $"{field.ByteOffset}", "3", "0", "null"));
                 continue;
             }
 
@@ -2303,8 +2311,17 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             "Time_StopwatchTimestamp" => Call("arc_time_stopwatch_timestamp", []),
             "Time_StopwatchFrequency" => Call("arc_time_stopwatch_frequency", []),
             "Time_UtcNowTicks" => Call("arc_time_utc_now_ticks", []),
+            "Parallel_Publish" => EmitVoidNativeCall("arc_publish", [new("ptr", args[0])]),
+            "Parallel_PublishAllRoots" => EmitVoidNativeCall("arc_publish_all_roots", []),
+            "Parallel_IsShared" => Call("arc_is_shared", [new("ptr", args[0])]),
             _ => throw new InvalidOperationException($"Unknown NativeIO call {ioCall.Name}")
         };
+    }
+
+    private string EmitVoidNativeCall(string name, Argument[] args)
+    {
+        Call(name, args);
+        return "0";
     }
 
     private (string Value, int Kind) EmitFormatValue(BoundExpr operand)
@@ -3333,6 +3350,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 var address = AliasAddress(alias);
                 if (alias.Type.IsReferenceType)
                 {
+                    var aliasOwner = Load("ptr", _localSlot[alias.Symbol.ManagedOwner.Id]);
+                    Call("arc_publish_if_shared", [new("ptr", aliasOwner), new("ptr", value)]);
                     Call("arc_assign_take", [new("ptr", address), new("ptr", value)]);
                     Call("arc_retain", [new("ptr", value)]);
                 }
@@ -3392,6 +3411,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                     var addr = ElemAddr(arr, idx, ix.Type, checkBounds: false);
                     var pp = addr;
                     UntrackInFlight(inFlight);
+                    Call("arc_publish_if_shared", [new("ptr", arr), new("ptr", value)]);
                     Call("arc_assign_take", [new("ptr", pp), new("ptr", value)]);
                     Call("arc_retain", [new("ptr", value)]);
                 }
@@ -3415,17 +3435,59 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     {
         var ty = a.Type.LlvmType;
         var src = EmitR(a.Value);
-        var dst = a.Target switch
+        string dst;
+        switch (a.Target)
         {
-            BoundLocal { Symbol.ManagedOwner: not null } alias => AliasAddress(alias),
-            BoundLocal lo => _localSlot[lo.Symbol.Id],
-            BoundParam p => p.ByRef
-                ? Load("ptr", $"%arg{p.Symbol.Index}")
-                : $"%a{p.Symbol.Index}",
-            BoundFieldAccess fa => EmitStructFieldAddress(fa),
-            BoundIndex index => EmitIndexRead(index),
-            _ => "null"
-        };
+            case BoundLocal { Symbol.ManagedOwner: not null } alias:
+            {
+                dst = AliasAddress(alias);
+                var aliasOwner = Load("ptr", _localSlot[alias.Symbol.ManagedOwner.Id]);
+                Call("arc_publish_struct_if_shared", [new("ptr", aliasOwner), new("ptr", src), new("ptr", $"@{a.Type.Name}__ti")]);
+                break;
+            }
+            case BoundLocal lo:
+                dst = _localSlot[lo.Symbol.Id];
+                break;
+            case BoundParam p:
+                dst = p.ByRef ? Load("ptr", $"%arg{p.Symbol.Index}") : $"%a{p.Symbol.Index}";
+                break;
+            case BoundFieldAccess fa:
+            {
+                if (fa.Field.IsStatic)
+                {
+                    dst = StaticFieldAddress(fa.Field);
+                    Call("arc_publish_static_struct", [new("ptr", src), new("ptr", $"@{a.Type.Name}__ti")]);
+                }
+                else
+                {
+                    var receiver = fa.Receiver!;
+                    var recv = EmitR(receiver);
+                    if (receiver.Type.IsReferenceType)
+                    {
+                        _stmtTemps.Add(recv);
+                        EmitNullCheck(receiver, recv);
+                        Call("arc_publish_struct_if_shared", [new("ptr", recv), new("ptr", src), new("ptr", $"@{a.Type.Name}__ti")]);
+                    }
+
+                    dst = FieldAddr(recv, receiver.Type, fa.Field);
+                }
+
+                break;
+            }
+            case BoundIndex index:
+            {
+                var arr = EmitR(index.Receiver);
+                _stmtTemps.Add(arr);
+                var idx = EmitArrayIndex(index.Index);
+                dst = ElemAddr(arr, idx, index.Type, forceBounds: index.RequiresBoundsCheck);
+                Call("arc_publish_struct_if_shared", [new("ptr", arr), new("ptr", src), new("ptr", $"@{a.Type.Name}__ti")]);
+                break;
+            }
+            default:
+                dst = "null";
+                break;
+        }
+
         Call($"{a.Type.Name}__copy", [new("ptr", dst), new("ptr", src)]);
         return src;
     }
@@ -3441,6 +3503,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     private string EmitFieldStore(BoundFieldAccess fa, string value, int inFlight)
     {
         string addr;
+        string? container = null;
         if (fa.Field.IsStatic)
         {
             addr = StaticFieldAddress(fa.Field);
@@ -3452,6 +3515,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             if (receiver.Type.IsReferenceType)
             {
                 _stmtTemps.Add(recv);
+                container = recv;
             }
 
             EmitNullCheck(receiver, recv);
@@ -3463,6 +3527,15 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
 
         if (fa.Field.Type.Kind == TypeKind.Struct)
         {
+            if (fa.Field.IsStatic)
+            {
+                Call("arc_publish_static_struct", [new("ptr", value), new("ptr", $"@{fa.Field.Type.Name}__ti")]);
+            }
+            else if (container != null)
+            {
+                Call("arc_publish_struct_if_shared", [new("ptr", container), new("ptr", value), new("ptr", $"@{fa.Field.Type.Name}__ti")]);
+            }
+
             Call($"{fa.Field.Type.Name}__copy", [new("ptr", addr), new("ptr", value)]);
             return value;
         }
@@ -3470,6 +3543,15 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var ty = fa.Field.Type.LlvmType;
         if (fa.Field.IsWeak)
         {
+            if (fa.Field.IsStatic)
+            {
+                Call("arc_publish_static", [new("ptr", value)]);
+            }
+            else if (container != null)
+            {
+                Call("arc_publish_if_shared", [new("ptr", container), new("ptr", value)]);
+            }
+
             var pp = addr;
             Call("arc_store_weak", [new("ptr", pp), new("ptr", value)]);
             return value;
@@ -3477,6 +3559,15 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
 
         if (fa.Field.Type.IsReferenceType)
         {
+            if (fa.Field.IsStatic)
+            {
+                Call("arc_publish_static", [new("ptr", value)]);
+            }
+            else if (container != null)
+            {
+                Call("arc_publish_if_shared", [new("ptr", container), new("ptr", value)]);
+            }
+
             var pp = addr;
             Call("arc_assign_take", [new("ptr", pp), new("ptr", value)]);
             Call("arc_retain", [new("ptr", value)]);
