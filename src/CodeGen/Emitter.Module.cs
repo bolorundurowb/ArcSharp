@@ -173,20 +173,21 @@ public sealed partial class Emitter
             result = Call(entry.MangledName);
         }
 
-        var exception = module.GetNamedGlobal("arc_exception");
-        var pointerType = exception.GlobalValueType;
+        Call("arc_worker_shutdown");
+
+        var pointerType = LLVMTypeRef.CreatePointer(context.Int8Type, 0);
         var nullPointer = LLVMValueRef.CreateConstNull(pointerType);
         if (_program.ClearAsyncScheduler is { } clearAsyncScheduler)
         {
             var restore = context.AppendBasicBlock(main, "main.restore");
             var cleaned = context.AppendBasicBlock(main, "main.cleaned");
-            var entryException = builder.BuildLoad2(pointerType, exception, "entry.exception");
-            builder.BuildStore(nullPointer, exception);
+            var entryException = Call("arc_get_exception");
+            Call("arc_set_exception", nullPointer);
             Call(clearAsyncScheduler.MangledName);
             var failed = builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, entryException, nullPointer, "entry.failed");
             builder.BuildCondBr(failed, restore, cleaned);
             builder.PositionAtEnd(restore);
-            Call("arc_assign_take", exception, entryException);
+            Call("arc_set_exception", entryException);
             builder.BuildBr(cleaned);
             builder.PositionAtEnd(cleaned);
         }
@@ -202,7 +203,7 @@ public sealed partial class Emitter
 
         var unhandled = context.AppendBasicBlock(main, "main.unhandled");
         var done = context.AppendBasicBlock(main, "main.done");
-        var pending = builder.BuildLoad2(pointerType, exception, "pending");
+        var pending = Call("arc_get_exception");
         var failedMain = builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, pending, nullPointer, "unhandled");
         builder.BuildCondBr(failedMain, unhandled, done);
         builder.PositionAtEnd(unhandled);

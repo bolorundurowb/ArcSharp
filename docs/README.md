@@ -107,7 +107,7 @@ for supported constructs and known issues.
 - [Time and JSON](features/time-and-json.md)
 - [Parallel tasks: publication protocol](features/parallel-tasks-publication.md)
 - [Parallel tasks: safe reference acquisition](features/parallel-tasks-safe-acquisition.md)
-- [Parallel tasks: safe reference acquisition](features/parallel-tasks-safe-acquisition.md)
+- [Parallel tasks: native worker pool and unwinding](features/parallel-tasks-worker-pool.md)
 - [Incremental SDK builds](features/incremental-builds.md)
 - [Language server](features/language-server.md)
 - [SDK, analyser and compiler releases](features/releases.md)

@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Threading;
 
 namespace System.Threading.Tasks;
 
@@ -11,7 +12,24 @@ public class Task
     {
     }
 
-    public bool IsCompleted => _completed;
+    public bool IsCompleted
+    {
+        get
+        {
+            NativeParallel.Lock();
+            bool done = _completed;
+            NativeParallel.Unlock();
+            return done;
+        }
+    }
+
+    internal bool IsCompletedUnlocked => _completed;
+
+    internal void MarkCompletedUnlocked(Exception exception)
+    {
+        _exception = exception;
+        _completed = true;
+    }
 
     public static Task CompletedTask
     {
@@ -37,22 +55,9 @@ public class Task
             throw new ArgumentNullException("action");
         }
 
-        // M17.1: Publish static roots and the captured delegate graph before execution.
-        NativeParallel.PublishAllRoots();
-        NativeParallel.Publish(action);
         Task task = new Task();
-        NativeParallel.Publish(task);
-        try
-        {
-            action();
-            task.SetResult();
-        }
-        catch (Exception ex)
-        {
-            NativeParallel.Publish(ex);
-            task.SetException(ex);
-        }
-
+        TaskActionWork work = new TaskActionWork(task, action);
+        NativeParallel.EnqueueWork(work.Execute);
         return task;
     }
 
@@ -63,22 +68,39 @@ public class Task
             throw new ArgumentNullException("function");
         }
 
-        NativeParallel.PublishAllRoots();
-        NativeParallel.Publish(function);
         Task<T> task = new Task<T>();
-        NativeParallel.Publish(task);
-        try
+        TaskFuncWork<T> work = new TaskFuncWork<T>(task, function);
+        NativeParallel.EnqueueWork(work.Execute);
+        return task;
+    }
+
+    public static async Task WhenAll(Task[] tasks)
+    {
+        if (tasks == null)
         {
-            T result = function();
-            task.SetResult(result);
-        }
-        catch (Exception ex)
-        {
-            NativeParallel.Publish(ex);
-            task.SetException(ex);
+            throw new ArgumentNullException("tasks");
         }
 
-        return task;
+        for (int i = 0; i < tasks.Length; i++)
+        {
+            if (tasks[i] != null)
+            {
+                await tasks[i];
+            }
+        }
+    }
+
+    public static async Task WhenAll(Task task1, Task task2)
+    {
+        if (task1 != null)
+        {
+            await task1;
+        }
+
+        if (task2 != null)
+        {
+            await task2;
+        }
     }
 
     public static YieldAwaitable Yield() => new YieldAwaitable();
@@ -101,14 +123,12 @@ public class Task
 
     internal void SetException(Exception exception)
     {
-        _exception = exception;
-        SetResult();
+        AsyncScheduler.CompleteAndSchedule(this, exception);
     }
 
     internal void SetResult()
     {
-        _completed = true;
-        AsyncScheduler.ScheduleContinuations(this);
+        AsyncScheduler.CompleteAndSchedule(this, null);
     }
 }
 
@@ -158,4 +178,56 @@ public struct ValueTask
     }
 
     public ValueTaskAwaiter GetAwaiter() => new ValueTaskAwaiter(_task);
+}
+
+internal sealed class TaskActionWork
+{
+    private readonly Task _task;
+    private readonly Action _action;
+
+    internal TaskActionWork(Task task, Action action)
+    {
+        _task = task;
+        _action = action;
+    }
+
+    internal void Execute()
+    {
+        try
+        {
+            _action();
+            _task.SetResult();
+        }
+        catch (Exception ex)
+        {
+            NativeParallel.Publish(ex);
+            _task.SetException(ex);
+        }
+    }
+}
+
+internal sealed class TaskFuncWork<T>
+{
+    private readonly Task<T> _task;
+    private readonly Func<T> _function;
+
+    internal TaskFuncWork(Task<T> task, Func<T> function)
+    {
+        _task = task;
+        _function = function;
+    }
+
+    internal void Execute()
+    {
+        try
+        {
+            T result = _function();
+            _task.SetResult(result);
+        }
+        catch (Exception ex)
+        {
+            NativeParallel.Publish(ex);
+            _task.SetException(ex);
+        }
+    }
 }

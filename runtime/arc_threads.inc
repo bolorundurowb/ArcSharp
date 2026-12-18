@@ -1,0 +1,237 @@
+/* M17.3: Portable native worker pool and task-scheduler synchronisation.
+ *
+ * Workers are lazily started on the first arc_worker_enqueue call, so
+ * single-threaded programs spawn no OS threads and pay no synchronisation cost.
+ * Each worker has its own _Thread_local pending exception (arc_exception) and
+ * its own _Thread_local destruction worklist (g_pending).
+ */
+
+#ifdef _WIN32
+#include <windows.h>
+typedef HANDLE arc_thread_t;
+typedef SRWLOCK arc_mutex_t;
+typedef CONDITION_VARIABLE arc_cond_t;
+#define ARC_MUTEX_INIT SRWLOCK_INIT
+#define ARC_COND_INIT  CONDITION_VARIABLE_INIT
+static void arc_mutex_lock(arc_mutex_t* m)   { AcquireSRWLockExclusive(m); }
+static void arc_mutex_unlock(arc_mutex_t* m) { ReleaseSRWLockExclusive(m); }
+static void arc_cond_wait(arc_cond_t* c, arc_mutex_t* m) { SleepConditionVariableSRW(c, m, INFINITE, 0); }
+static void arc_cond_signal(arc_cond_t* c)    { WakeConditionVariable(c); }
+static void arc_cond_broadcast(arc_cond_t* c) { WakeAllConditionVariable(c); }
+#else
+#include <pthread.h>
+typedef pthread_t arc_thread_t;
+typedef pthread_mutex_t arc_mutex_t;
+typedef pthread_cond_t arc_cond_t;
+#define ARC_MUTEX_INIT PTHREAD_MUTEX_INITIALIZER
+#define ARC_COND_INIT  PTHREAD_COND_INITIALIZER
+static void arc_mutex_lock(arc_mutex_t* m)   { pthread_mutex_lock(m); }
+static void arc_mutex_unlock(arc_mutex_t* m) { pthread_mutex_unlock(m); }
+static void arc_cond_wait(arc_cond_t* c, arc_mutex_t* m) { pthread_cond_wait(c, m); }
+static void arc_cond_signal(arc_cond_t* c)    { pthread_cond_signal(c); }
+static void arc_cond_broadcast(arc_cond_t* c) { pthread_cond_broadcast(c); }
+#endif
+
+#define ARC_WORKER_COUNT 4
+
+typedef struct ArcWorkItem {
+    void* action;
+    struct ArcWorkItem* next;
+} ArcWorkItem;
+
+static arc_mutex_t g_pool_mutex = ARC_MUTEX_INIT;
+static arc_cond_t  g_pool_work_cv = ARC_COND_INIT;
+static arc_cond_t  g_pool_idle_cv = ARC_COND_INIT;
+static arc_thread_t g_workers[ARC_WORKER_COUNT];
+static int g_pool_started = 0;
+static int g_pool_shutdown = 0;
+static ArcWorkItem* g_work_head = 0;
+static ArcWorkItem* g_work_tail = 0;
+static int64_t g_work_pending = 0;
+
+static arc_mutex_t g_sched_mutex = ARC_MUTEX_INIT;
+static arc_cond_t  g_sched_cv = ARC_COND_INIT;
+
+void arc_sched_lock(void) {
+    arc_mutex_lock(&g_sched_mutex);
+}
+
+void arc_sched_unlock(void) {
+    arc_mutex_unlock(&g_sched_mutex);
+}
+
+void arc_sched_wait(void) {
+    arc_cond_wait(&g_sched_cv, &g_sched_mutex);
+}
+
+void arc_sched_notify_all(void) {
+    arc_cond_broadcast(&g_sched_cv);
+}
+
+int64_t arc_current_thread_id(void) {
+#ifdef _WIN32
+    return (int64_t)GetCurrentThreadId();
+#elif defined(__APPLE__)
+    uint64_t tid = 0;
+    pthread_threadid_np(NULL, &tid);
+    return (int64_t)tid;
+#else
+    return (int64_t)(uintptr_t)pthread_self();
+#endif
+}
+
+int64_t arc_worker_pending_count(void) {
+    int64_t count;
+    arc_mutex_lock(&g_pool_mutex);
+    count = g_work_pending;
+    arc_mutex_unlock(&g_pool_mutex);
+    return count;
+}
+
+static void arc_invoke_action(void* delegate_obj) {
+    DelegateNode* node = (DelegateNode*)delegate_obj;
+    while (node) {
+        void (*fn)(void*) = (void (*)(void*))(uintptr_t)node->function;
+        fn(node->target);
+        if (arc_exception) {
+            void* ex = arc_exception;
+            arc_exception = 0;
+            arc_release(ex);
+            break;
+        }
+        node = node->next;
+    }
+}
+
+static void arc_worker_loop(void) {
+    for (;;) {
+        ArcWorkItem* item;
+        arc_mutex_lock(&g_pool_mutex);
+        while (!g_work_head && !g_pool_shutdown) {
+            arc_cond_wait(&g_pool_work_cv, &g_pool_mutex);
+        }
+        if (!g_work_head && g_pool_shutdown) {
+            arc_mutex_unlock(&g_pool_mutex);
+            break;
+        }
+        item = g_work_head;
+        g_work_head = item->next;
+        if (!g_work_head) {
+            g_work_tail = 0;
+        }
+        arc_mutex_unlock(&g_pool_mutex);
+
+        arc_invoke_action(item->action);
+        arc_release(item->action);
+        free(item);
+
+        arc_mutex_lock(&g_pool_mutex);
+        g_work_pending--;
+        if (g_work_pending == 0) {
+            arc_cond_broadcast(&g_pool_idle_cv);
+        }
+        arc_mutex_unlock(&g_pool_mutex);
+
+        /* Wake any thread waiting in AsyncScheduler.RunUntil. */
+        arc_mutex_lock(&g_sched_mutex);
+        arc_cond_broadcast(&g_sched_cv);
+        arc_mutex_unlock(&g_sched_mutex);
+    }
+    arc_thread_cleanup();
+}
+
+#ifdef _WIN32
+static DWORD WINAPI arc_worker_entry(LPVOID param) {
+    (void)param;
+    arc_worker_loop();
+    return 0;
+}
+#else
+static void* arc_worker_entry(void* param) {
+    (void)param;
+    arc_worker_loop();
+    return 0;
+}
+#endif
+
+static void arc_worker_ensure_started(void) {
+    int i;
+    if (g_pool_started) return;
+    arc_publish_all_roots();
+    g_pool_shutdown = 0;
+    for (i = 0; i < ARC_WORKER_COUNT; i++) {
+#ifdef _WIN32
+        g_workers[i] = CreateThread(NULL, 0, arc_worker_entry, NULL, 0, NULL);
+        if (!g_workers[i]) {
+            fprintf(stderr, "RuntimeError: failed to create worker thread\n");
+            exit(70);
+        }
+#else
+        if (pthread_create(&g_workers[i], NULL, arc_worker_entry, NULL) != 0) {
+            fprintf(stderr, "RuntimeError: failed to create worker thread\n");
+            exit(70);
+        }
+#endif
+    }
+    g_pool_started = 1;
+}
+
+void arc_worker_enqueue(void* action) {
+    ArcWorkItem* item;
+    if (!action) return;
+    arc_publish(action);
+    arc_retain(action);
+    item = (ArcWorkItem*)malloc(sizeof(ArcWorkItem));
+    if (!item) {
+        arc_release(action);
+        fprintf(stderr, "OutOfMemoryException: cannot allocate worker queue item\n");
+        exit(70);
+    }
+    item->action = action;
+    item->next = 0;
+
+    arc_mutex_lock(&g_pool_mutex);
+    arc_worker_ensure_started();
+    if (g_work_tail) {
+        g_work_tail->next = item;
+    } else {
+        g_work_head = item;
+    }
+    g_work_tail = item;
+    g_work_pending++;
+    arc_cond_signal(&g_pool_work_cv);
+    arc_mutex_unlock(&g_pool_mutex);
+}
+
+void arc_worker_shutdown(void) {
+    int i;
+    arc_mutex_lock(&g_pool_mutex);
+    if (!g_pool_started) {
+        arc_mutex_unlock(&g_pool_mutex);
+        arc_thread_cleanup();
+        return;
+    }
+    /* Wait until all queued and active work items have completed. */
+    while (g_work_pending > 0) {
+        arc_cond_wait(&g_pool_idle_cv, &g_pool_mutex);
+    }
+    g_pool_shutdown = 1;
+    arc_cond_broadcast(&g_pool_work_cv);
+    arc_mutex_unlock(&g_pool_mutex);
+
+    for (i = 0; i < ARC_WORKER_COUNT; i++) {
+#ifdef _WIN32
+        WaitForSingleObject(g_workers[i], INFINITE);
+        CloseHandle(g_workers[i]);
+        g_workers[i] = NULL;
+#else
+        pthread_join(g_workers[i], NULL);
+#endif
+    }
+
+    arc_mutex_lock(&g_pool_mutex);
+    g_pool_started = 0;
+    g_pool_shutdown = 0;
+    arc_mutex_unlock(&g_pool_mutex);
+    arc_thread_cleanup();
+}
