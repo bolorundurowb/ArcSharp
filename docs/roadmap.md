@@ -81,7 +81,7 @@ and unrestricted threading APIs are outside the target. M17 adds parallel tasks.
 | `Span<T>` / `ref` struct | Full | A `ref` that would outlive the call is rejected. | [M10](#m10--spans-and-ref-structs) | Roslyn's escape rules stay. Stack storage does not, by itself, keep a heap object alive. |
 | `WeakReference<T>` | Full | Supported, including as a field, a local, and a generic argument. | [Shipped](#where-we-are) | The native weak reference. It does not keep the target alive. |
 | Parallel tasks | Thread-confined and shared ARC objects | Single-threaded runtime | [M17](#m17--parallel-tasks-and-selective-atomic-reference-counting) | Publish shared graphs before workers can access them. |
-| Extended base class library | Selected process, file, text, time and JSON APIs | Planned | [M16](#m16--extended-base-class-library) | Streaming I/O and deterministic disposal. |
+| Extended base class library | Selected process, file, text, time and JSON APIs | Complete | [M16](#m16--extended-base-class-library) | Streaming I/O and deterministic disposal. |
 | Reflection | Limited | [Implemented](features/reflection.md). | [M11](#m11--limited-surfaces) | Metadata for type names, bases, fields, and methods. |
 | `dynamic` | Limited | [Implemented](features/dynamic.md). | [M11](#m11--limited-surfaces) | Accepted only when the call binds to a member this compiler can already lower. The CLR runtime binder is not a target. |
 | `unsafe` / pointers | Limited | [Implemented](features/unsafe-pointers.md). | [M11](#m11--limited-surfaces) | A pointer into an ARC object must not outlive the lifetime the compiler has proved for that object. Pointer arithmetic does not bypass a retain, a release, or a finaliser. |
@@ -189,13 +189,15 @@ The latest local results are in [Verification](verification.md).
   [Exceptions](features/exceptions.md).
 - Diagnostics with stable codes and severities, `-Werror`, definite-assignment
   warnings (`ARC2100`), and `ARC3001` for unsupported constructs.
-- M16.1, M16.2 and M16.3 are implemented. Executables accept command-line arguments, use
-  redirected standard streams, read process environment variables, and support
-  [files and text](features/files-and-text.md) and [time and JSON](features/time-and-json.md)
-  (paths, directory enumeration, streams, readers, writers, UTF-8 encoding,
-  integer `TryParse`, ordinal string comparison, `Stopwatch`, `TimeSpan`,
-  `DateTimeOffset.UtcNow`, and streaming `Utf8JsonReader` / `Utf8JsonWriter`).
-  [Process arguments, console and environment](features/process-and-console.md)
+- M16 extended base class library is complete. Executables accept command-line
+  arguments, use redirected standard streams, read process environment variables,
+  and support [files and text](features/files-and-text.md) and
+  [time and JSON](features/time-and-json.md) (paths, directory enumeration,
+  streams, readers, writers, UTF-8 encoding, integer `TryParse`, ordinal string
+  comparison, `Stopwatch`, `TimeSpan`, `DateTimeOffset.UtcNow`, and streaming
+  `Utf8JsonReader` / `Utf8JsonWriter`). See the
+  [M16 closeout medians](features/gc-comparison.md#m16-closeout-medians-18-december-2026)
+  and [Process arguments, console and environment](features/process-and-console.md).
 - M15 native library exports are complete. [C and .NET hosts](features/native-shared-libraries.md#run-the-c-and-net-hosts)
   call the same scalar exports, recover from escaped exceptions and verify ARC
   accounting at shutdown.
@@ -865,7 +867,7 @@ and ARC accounting at shutdown.
 
 ## M16 — Extended base class library
 
-**Starts after M15.** Target a small native command-line tool that streams files, aggregates records with the existing collections and writes a machine-readable report. Deliver standard library members in workload order.
+**Status.** Complete. See the [M16 closeout medians](features/gc-comparison.md#m16-closeout-medians-18-december-2026). Target a small native command-line tool that streams files, aggregates records with the existing collections and writes a machine-readable report. Deliver standard library members in workload order.
 
 1. **Implemented.** [Process and console](features/process-and-console.md).
    Support `Main(string[] args)`, redirected standard input, output and error,

@@ -37,6 +37,19 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
+## M16 extended base class library (18 December 2026)
+
+The M16 closeout fixture `m16_cli_report` streams a UTF-8 JSON file larger
+than its 64-byte read buffer, aggregates records in `Dictionary<string, int>`,
+measures elapsed time with `Stopwatch`, formats a UTC timestamp with
+`DateTimeOffset.UtcNow`, and emits a JSON report to stdout with diagnostics on
+stderr. Both the success run (`exit=0`) and the malformed-input failure run
+(`exit=2`) reported `live=0` and closed their file handles before exit. The
+full Windows x64 suite reported **343 passed, 0 failed**. See the
+[M16 closeout medians](features/gc-comparison.md#m16-closeout-medians-18-december-2026),
+[Files and text](features/files-and-text.md), and
+[Time and JSON](features/time-and-json.md).
+
 ## M16.1 process and console
 
 The harness launches `process_console` as a redirected child process. The
