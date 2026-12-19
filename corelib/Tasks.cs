@@ -30,6 +30,57 @@ public class Task
         return task;
     }
 
+    public static Task Run(Action action)
+    {
+        if (action == null)
+        {
+            throw new ArgumentNullException("action");
+        }
+
+        // M17.1: Publish static roots and the captured delegate graph before execution.
+        NativeParallel.PublishAllRoots();
+        NativeParallel.Publish(action);
+        Task task = new Task();
+        NativeParallel.Publish(task);
+        try
+        {
+            action();
+            task.SetResult();
+        }
+        catch (Exception ex)
+        {
+            NativeParallel.Publish(ex);
+            task.SetException(ex);
+        }
+
+        return task;
+    }
+
+    public static Task<T> Run<T>(Func<T> function)
+    {
+        if (function == null)
+        {
+            throw new ArgumentNullException("function");
+        }
+
+        NativeParallel.PublishAllRoots();
+        NativeParallel.Publish(function);
+        Task<T> task = new Task<T>();
+        NativeParallel.Publish(task);
+        try
+        {
+            T result = function();
+            task.SetResult(result);
+        }
+        catch (Exception ex)
+        {
+            NativeParallel.Publish(ex);
+            task.SetException(ex);
+        }
+
+        return task;
+    }
+
     public static YieldAwaitable Yield() => new YieldAwaitable();
 
     public TaskAwaiter GetAwaiter() => new TaskAwaiter(this);

@@ -1288,6 +1288,23 @@ sealed partial class RoslynLowering
             };
         }
 
+        if (target.ContainingType.ToDisplayString() == "System.Threading.NativeParallel"
+            && call.Syntax.SyntaxTree.FilePath.StartsWith("corelib/", StringComparison.Ordinal))
+        {
+            var args = new List<BoundExpr>(call.Arguments.Length);
+            foreach (var arg in call.Arguments)
+            {
+                args.Add(LowerExpr(arg.Value));
+            }
+
+            return new BoundNativeIoCall
+            {
+                Name = "Parallel_" + target.Name,
+                Arguments = args,
+                Type = MapType(target.ReturnType)
+            };
+        }
+
         if (target.MethodKind == MethodKind.LocalFunction)
         {
             return LowerLocalFunctionCall(call);

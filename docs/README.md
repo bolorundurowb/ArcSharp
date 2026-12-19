@@ -105,6 +105,7 @@ for supported constructs and known issues.
 - [Process arguments, console and environment](features/process-and-console.md)
 - [Files and text](features/files-and-text.md)
 - [Time and JSON](features/time-and-json.md)
+- [Parallel tasks: publication protocol](features/parallel-tasks-publication.md)
 - [Incremental SDK builds](features/incremental-builds.md)
 - [Language server](features/language-server.md)
 - [SDK, analyser and compiler releases](features/releases.md)

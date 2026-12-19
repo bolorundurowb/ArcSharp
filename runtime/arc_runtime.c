@@ -25,9 +25,7 @@
 #ifdef _WIN32
 #include <wchar.h>
 #endif
-#ifdef ARC_LIBRARY
 #include <stdatomic.h>
-#endif
 
 typedef struct TypeInfo TypeInfo;
 typedef struct ArcReflection ArcReflection;
@@ -44,7 +42,9 @@ typedef struct ObjHeader {
 #define ARC_WEAK_COUNT_MASK   ((intptr_t)0xFFFFFFFF)
 #define ARC_FLAG_NO_FINALISE  ((intptr_t)1 << 32) /* GC.SuppressFinalize was called  */
 #define ARC_FLAG_FINALISING   ((intptr_t)1 << 33) /* the finaliser chain is running  */
+#define ARC_FLAG_SHARED       ((intptr_t)1 << 34) /* published across threads (M17)  */
 #define WEAK_COUNT(h)         ((h)->weak & ARC_WEAK_COUNT_MASK)
+#define IS_SHARED_RELAXED(h)  ((atomic_load_explicit((_Atomic intptr_t*)&(h)->weak, memory_order_relaxed) & ARC_FLAG_SHARED) != 0)
 
 /* Strong-edge metadata emitted next to each class and struct TypeInfo.
    kind 1 is a strong reference slot. kind 2 is an inline struct, and nested
@@ -80,6 +80,16 @@ int arc_is_instance(void* obj, TypeInfo* target);
 static TypeInfo arc_stack_array_ti = { "<stack[]>" };
 
 void arc_reflect_clear(void);
+
+static void*** g_roots = 0;
+static intptr_t g_root_count = 0;
+
+void arc_set_roots(void*** roots, intptr_t count) {
+    g_roots = roots;
+    g_root_count = count;
+}
+
+static void check_shared_invariants(ObjHeader* h);
 
 /* ---- accounting and verification (ARC_VERIFY builds only) ------------- */
 /* The counters, the [arc] line, checking mode and the leak report exist only
@@ -128,8 +138,6 @@ static ArcRec* g_quarantine = 0;
 static int g_leaks = -1; /* -1 unknown, 0 off, 1 on */
 static int g_checks = -1;
 static int g_stats = -1;
-static void*** g_roots = 0;
-static intptr_t g_root_count = 0;
 static void arc_report_leaks(void);
 
 static void check_fail(const char* operation, const char* reason) {
@@ -319,11 +327,6 @@ static void retire(ObjHeader* h) {
     free(h);
 }
 
-void arc_set_roots(void*** roots, intptr_t count) {
-    g_roots = roots;
-    g_root_count = count;
-}
-
 void arc_report(void) {
     fprintf(stderr, "[arc] alloc=%lld dead=%lld freed=%lld live=%lld\n",
             g_alloc, g_dead, g_free, g_alloc - g_dead);
@@ -344,7 +347,6 @@ static void track(ObjHeader* h, const char* site) { (void)h; (void)site; }
 static void retire(ObjHeader* h) { free(h); }
 void arc_alloc_frame_enter(ArcAllocFrame* frame, const char* method) { (void)frame; (void)method; }
 void arc_alloc_frame_leave(ArcAllocFrame* frame) { (void)frame; }
-void arc_set_roots(void*** roots, intptr_t count) { (void)roots; (void)count; }
 void arc_report(void) {}
 #endif
 
@@ -614,6 +616,7 @@ static void arc_destroy(ObjHeader* h) {
     pending_push(h);
     while (g_pending_len > base) {
         ObjHeader* o = g_pending[--g_pending_len];
+        check_shared_invariants(o);
         run_finalisers(o);
         mark = g_pending_len;
         g_in_teardown = 1;
@@ -1132,8 +1135,11 @@ int arc_has_interface(void* obj, intptr_t slot) {
     TypeInfo* type = ((ObjHeader*)obj)->type;
     return type && slot < type->itableLen && type->itable[slot] != NULL;
 }
+#include "arc_publish.inc"
+
 void arc_weakref_set(void* wr, void* target) {
     if (!wr) return;
+    arc_publish_if_shared(wr, target);
     void** slot = (void**)((char*)wr + 24);
     arc_store_weak(slot, target);
 }
