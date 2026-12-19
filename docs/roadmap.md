@@ -189,11 +189,12 @@ The latest local results are in [Verification](verification.md).
   [Exceptions](features/exceptions.md).
 - Diagnostics with stable codes and severities, `-Werror`, definite-assignment
   warnings (`ARC2100`), and `ARC3001` for unsupported constructs.
-- M16.1 and M16.2 are implemented. Executables accept command-line arguments, use
+- M16.1, M16.2 and M16.3 are implemented. Executables accept command-line arguments, use
   redirected standard streams, read process environment variables, and support
-  [files and text](features/files-and-text.md) (paths, directory enumeration,
-  streams, readers, writers, UTF-8 encoding, integer `TryParse`, and ordinal
-  string comparison).
+  [files and text](features/files-and-text.md) and [time and JSON](features/time-and-json.md)
+  (paths, directory enumeration, streams, readers, writers, UTF-8 encoding,
+  integer `TryParse`, ordinal string comparison, `Stopwatch`, `TimeSpan`,
+  `DateTimeOffset.UtcNow`, and streaming `Utf8JsonReader` / `Utf8JsonWriter`).
   [Process arguments, console and environment](features/process-and-console.md)
 - M15 native library exports are complete. [C and .NET hosts](features/native-shared-libraries.md#run-the-c-and-net-hosts)
   call the same scalar exports, recover from escaped exceptions and verify ARC
@@ -875,7 +876,11 @@ and ARC accounting at shutdown.
    streams, buffered readers and writers, UTF-8 encoding, integer `TryParse`
    and ordinal string comparison, with encoding and file exceptions and
    verified handle closure on normal exit and exception unwinding.
-3. **Time and JSON.** Provide elapsed time through `Stopwatch` and `TimeSpan`, UTC timestamps through `DateTimeOffset.UtcNow`, and streaming JSON reader and writer operations. Cover escaped text, malformed input and tokens split across buffers.
+3. **Implemented.** [Time and JSON](features/time-and-json.md).
+   Provides elapsed time through `Stopwatch` and `TimeSpan`, UTC timestamps
+   through `DateTimeOffset.UtcNow`, `MemoryStream`, and streaming JSON reader
+   and writer operations (`Utf8JsonReader`, `Utf8JsonWriter`) covering escaped
+   text, malformed input and tokens split across buffers.
 
 **Completion.** Document the supported overloads in the guides and on the website. Run a harness fixture on each native target that processes UTF-8 input larger than its read buffer, checks the report on stdout and diagnostics on stderr, and verifies handle cleanup and zero live ARC objects on success and handled failure.
 

@@ -776,6 +776,7 @@ try {
 
     Invoke-Sample process_async_args "alloc=7 dead=7 freed=7 live=0" "async arguments=0" @("process_async_args")
     Invoke-Sample files_and_text "alloc=642 dead=642 freed=642 live=0" "lines=12 sum=66 replaced=3 strict=True parse=True cmp=True ex=True" @("files_and_text")
+    Invoke-Sample time_and_json "alloc=666 dead=666 freed=666 live=0" "time_and_json PASS sum=1249975000" @("time_and_json")
     Invoke-Sample generics "alloc=72 dead=72 freed=72 live=0" "generics PASS" @("generics", "generics_lib")
     Invoke-Sample generic_structs "alloc=28 dead=28 freed=28 live=0" "layout=20,30,99,40" @("generic_structs")
     Invoke-Sample inherit       "alloc=5 dead=5 freed=5 live=0" "sum=42"                     @("inherit")

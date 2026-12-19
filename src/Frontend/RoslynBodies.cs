@@ -1277,6 +1277,17 @@ sealed partial class RoslynLowering
             };
         }
 
+        if (target.ContainingType.ToDisplayString() == "System.Diagnostics.NativeTime"
+            && call.Syntax.SyntaxTree.FilePath.StartsWith("corelib/", StringComparison.Ordinal))
+        {
+            return new BoundNativeIoCall
+            {
+                Name = "Time_" + target.Name,
+                Arguments = [],
+                Type = MapType(target.ReturnType)
+            };
+        }
+
         if (target.MethodKind == MethodKind.LocalFunction)
         {
             return LowerLocalFunctionCall(call);

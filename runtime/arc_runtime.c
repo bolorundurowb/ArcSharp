@@ -991,6 +991,7 @@ int arc_identity_hash(void* p) {
 #include "arc_decimal.inc"
 #include "arc_strings.inc"
 #include "arc_io.inc"
+#include "arc_time.inc"
 
 /* ---- WeakReference<T> ----------------------------------------------- */
 /* A small ARC object whose single 8-byte slot (offset 24) holds a weak ref. */
