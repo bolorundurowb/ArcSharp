@@ -61,7 +61,7 @@ public static class Compilation
         }
 
         var windows = o.Target == "windows";
-        string[] linkLibraries = o.Target is "linux-x64" or "linux-arm64" ? ["-lm"] : [];
+        string[] linkLibraries = o.Target is "linux-x64" or "linux-arm64" ? ["-lm", "-lpthread"] : [];
         var diags = new List<(string file, Diagnostic d)>();
         foreach (var input in o.Inputs)
         {

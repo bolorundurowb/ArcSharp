@@ -15,5 +15,29 @@ namespace System.Threading
         internal static long SharedRetainCount() => 0;
 
         internal static long SharedReleaseCount() => 0;
+
+        internal static void EnqueueWork(Action action)
+        {
+        }
+
+        internal static long PendingWorkCount() => 0;
+
+        internal static void Lock()
+        {
+        }
+
+        internal static void Unlock()
+        {
+        }
+
+        internal static void Wait()
+        {
+        }
+
+        internal static void NotifyAll()
+        {
+        }
+
+        internal static long CurrentThreadId() => 0;
     }
 }

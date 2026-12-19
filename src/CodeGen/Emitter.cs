@@ -220,6 +220,16 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         Declare("arc_store_weak_static", "void", "ptr", "ptr");
         Declare("arc_shared_retain_count", "i64");
         Declare("arc_shared_release_count", "i64");
+        Declare("arc_get_exception", "ptr");
+        Declare("arc_set_exception", "void", "ptr");
+        Declare("arc_worker_enqueue", "void", "ptr");
+        Declare("arc_worker_shutdown", "void");
+        Declare("arc_worker_pending_count", "i64");
+        Declare("arc_sched_lock", "void");
+        Declare("arc_sched_unlock", "void");
+        Declare("arc_sched_wait", "void");
+        Declare("arc_sched_notify_all", "void");
+        Declare("arc_current_thread_id", "i64");
         Declare("arc_console_write_int", "void", "i64", "i32");
         Declare("arc_console_write_uint", "void", "i64", "i32");
         Declare("arc_console_write_char", "void", "i32", "i32");
@@ -266,7 +276,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         Declare("arc_dec_to_str", "ptr", "ptr");
         Declare("llvm.trunc.f32", "float", "float");
         Declare("llvm.trunc.f64", "double", "double");
-        Global("@arc_exception", Type("ptr"));
+        // Exceptions use thread-local runtime helpers (arc_get_exception / arc_set_exception).
     }
 
     private static readonly string[] RuntimeExceptionTypes =
@@ -1282,7 +1292,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     // 'extra' lists owned values that are not yet in _stmtTemps.
     private void EmitPendingCheck(IEnumerable<string>? extra = null)
     {
-        var pending = Load("ptr", "@arc_exception");
+        var pending = Call("arc_get_exception", []);
         var has = Compare(LLVMIntPredicate.LLVMIntNE, "ptr", pending, "null");
         string unwindL = L("exc"), continueL = L("cont");
         Branch(has, unwindL, continueL);
@@ -1414,13 +1424,13 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         {
             Label(region.Label);
             var saved = NewHiddenSlot();
-            var pending = Load("ptr", "@arc_exception");
-            Store("ptr", "null", "@arc_exception");
+            var pending = Call("arc_get_exception", []);
+            Call("arc_set_exception", [new("ptr", "null")]);
             Call("arc_assign_take", [new("ptr", saved), new("ptr", pending)]);
             cleanup();
             var restored = Load("ptr", saved);
             Store("ptr", "null", saved);
-            Store("ptr", restored, "@arc_exception");
+            Call("arc_set_exception", [new("ptr", restored)]);
             Jump(UnwindTarget());
         }
 
@@ -1445,7 +1455,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             // The catch clauses are outside the region: an exception thrown in
             // one goes to the enclosing handler.
             Label(region.Label);
-            var pending = Load("ptr", "@arc_exception");
+            var pending = Call("arc_get_exception", []);
             var caughtAll = false;
             foreach (var clause in catches)
             {
@@ -1490,8 +1500,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     private void EmitCatchBody(BoundCatch clause, string endL)
     {
         var held = NewHiddenSlot();
-        var exception = Load("ptr", "@arc_exception");
-        Store("ptr", "null", "@arc_exception");
+        var exception = Call("arc_get_exception", []);
+        Call("arc_set_exception", [new("ptr", "null")]);
         Call("arc_assign_take", [new("ptr", held), new("ptr", exception)]);
         string? variableSlot = null;
         if (clause.Variable != null)
@@ -2017,7 +2027,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         Branch(hasFailure, "type.failed", "type.check");
         Label("type.failed");
         Call("arc_retain", [new("ptr", cached)]);
-        Store("ptr", cached, "@arc_exception");
+        Call("arc_set_exception", [new("ptr", cached)]);
         Jump("func.exit");
         Label("type.check");
     }
@@ -2026,8 +2036,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     {
         var type = _program.Types.Single(candidate => candidate.Name == "System.TypeInitializationException");
         var constructor = type.Methods.Single(candidate => candidate.IsConstructor && candidate.Parameters.Count == 2);
-        var cause = Load("ptr", "@arc_exception");
-        Store("ptr", "null", "@arc_exception");
+        var cause = Call("arc_get_exception", []);
+        Call("arc_set_exception", [new("ptr", "null")]);
         var site = SiteOperand(initialiser.Owner.Name);
         var wrapper = Call("arc_alloc", [new("ptr", $"@{type.Name}__ti"), new("ptr", site)]);
         var length = Encoding.UTF8.GetByteCount(initialiser.Owner.Name);
@@ -2036,7 +2046,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         Call("arc_release", [new("ptr", name)]);
         Call("arc_release", [new("ptr", cause)]);
         Call("arc_store_strong", [new("ptr", TypeFailureSlot(initialiser)), new("ptr", wrapper)]);
-        Store("ptr", wrapper, "@arc_exception");
+        Call("arc_set_exception", [new("ptr", wrapper)]);
     }
 
     private string EmitFieldRead(BoundFieldAccess fa)
@@ -2329,6 +2339,13 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             "Parallel_IsShared" => Call("arc_is_shared", [new("ptr", args[0])]),
             "Parallel_SharedRetainCount" => Call("arc_shared_retain_count", []),
             "Parallel_SharedReleaseCount" => Call("arc_shared_release_count", []),
+            "Parallel_EnqueueWork" => EmitVoidNativeCall("arc_worker_enqueue", [new("ptr", args[0])]),
+            "Parallel_PendingWorkCount" => Call("arc_worker_pending_count", []),
+            "Parallel_Lock" => EmitVoidNativeCall("arc_sched_lock", []),
+            "Parallel_Unlock" => EmitVoidNativeCall("arc_sched_unlock", []),
+            "Parallel_Wait" => EmitVoidNativeCall("arc_sched_wait", []),
+            "Parallel_NotifyAll" => EmitVoidNativeCall("arc_sched_notify_all", []),
+            "Parallel_CurrentThreadId" => Call("arc_current_thread_id", []),
             _ => throw new InvalidOperationException($"Unknown NativeIO call {ioCall.Name}")
         };
     }

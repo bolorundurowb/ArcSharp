@@ -467,7 +467,17 @@ void arc_weak_release(void* p) {
    System.Exception keeps its message in the first field, at offset 24, and
    the classes the runtime raises are registered by the compiled program in the
    order of the ARC_EXC_* values below. */
-void* arc_exception = 0;
+static _Thread_local void* arc_exception = 0;
+
+void* arc_get_exception(void) {
+    return arc_exception;
+}
+
+void arc_set_exception(void* ex) {
+    arc_exception = ex;
+}
+
+void arc_worker_shutdown(void);
 
 enum {
     ARC_EXC_NULL_REFERENCE,
@@ -546,6 +556,7 @@ static void arc_print_exception(void* ex) {
 void arc_unhandled(void) {
     void* ex = arc_exception;
     arc_exception = 0;
+    arc_worker_shutdown();
     fputs("Unhandled exception. ", stderr);
     arc_print_exception(ex);
     arc_release(ex);
@@ -606,10 +617,19 @@ void arc_div_check(long long a, long long b, int bits) {
    destroyed by a loop and not by one stack frame per link. The queue is
    ordered so the children are destroyed in the order a recursive release
    would have used: the first field's whole subtree, then the second field's. */
-static ObjHeader** g_pending = 0;
-static size_t g_pending_len = 0;
-static size_t g_pending_cap = 0;
-static int g_in_teardown = 0;
+static _Thread_local ObjHeader** g_pending = 0;
+static _Thread_local size_t g_pending_len = 0;
+static _Thread_local size_t g_pending_cap = 0;
+static _Thread_local int g_in_teardown = 0;
+
+static void arc_thread_cleanup(void) {
+    if (g_pending) {
+        free(g_pending);
+        g_pending = 0;
+        g_pending_len = 0;
+        g_pending_cap = 0;
+    }
+}
 
 static void pending_push(ObjHeader* h) {
     if (g_pending_len == g_pending_cap) {
@@ -1259,6 +1279,7 @@ int arc_has_interface(void* obj, intptr_t slot) {
     return type && slot < type->itableLen && type->itable[slot] != NULL;
 }
 #include "arc_publish.inc"
+#include "arc_threads.inc"
 
 void arc_weakref_set(void* wr, void* target) {
     if (!wr) return;

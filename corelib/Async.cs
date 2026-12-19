@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace System.Runtime.CompilerServices;
@@ -109,8 +110,10 @@ internal static class AsyncScheduler
 
     internal static void Enqueue(Action continuation)
     {
+        NativeParallel.Lock();
         if (_closed)
         {
+            NativeParallel.Unlock();
             return;
         }
 
@@ -120,31 +123,72 @@ internal static class AsyncScheduler
         }
 
         _ready.Enqueue(continuation);
+        NativeParallel.NotifyAll();
+        NativeParallel.Unlock();
     }
 
     internal static void RunUntil(Task task)
     {
-        while (!task.IsCompleted)
+        while (true)
         {
-            if (_closed || _ready == null)
+            Action next = null;
+            NativeParallel.Lock();
+            if (task.IsCompletedUnlocked)
             {
+                NativeParallel.Unlock();
+                return;
+            }
+
+            if (_ready != null && _ready.Count > 0)
+            {
+                next = _ready.Dequeue();
+                if (_ready.Count == 0)
+                {
+                    _ready = null;
+                }
+
+                NativeParallel.Unlock();
+                next();
+                continue;
+            }
+
+            if (_closed)
+            {
+                NativeParallel.Unlock();
                 throw new InvalidOperationException("No continuation can complete the task.");
             }
 
-            RunNext();
+            if (NativeParallel.PendingWorkCount() > 0)
+            {
+                NativeParallel.Wait();
+                NativeParallel.Unlock();
+                continue;
+            }
+
+            NativeParallel.Unlock();
+            throw new InvalidOperationException("No continuation can complete the task.");
         }
     }
 
     internal static void Register(Task task, Action continuation)
     {
+        NativeParallel.Lock();
         if (_closed)
         {
+            NativeParallel.Unlock();
             return;
         }
 
-        if (task.IsCompleted)
+        if (task.IsCompletedUnlocked)
         {
-            Enqueue(continuation);
+            if (_ready == null)
+            {
+                _ready = new Queue<Action>();
+            }
+
+            _ready.Enqueue(continuation);
+            NativeParallel.NotifyAll();
+            NativeParallel.Unlock();
             return;
         }
 
@@ -154,54 +198,53 @@ internal static class AsyncScheduler
         }
 
         _waiting.Enqueue(new AsyncContinuation(task, continuation));
+        NativeParallel.Unlock();
     }
 
-    internal static void ScheduleContinuations(Task task)
+    internal static void CompleteAndSchedule(Task task, Exception exception)
     {
-        if (_closed || _waiting == null)
+        NativeParallel.Lock();
+        task.MarkCompletedUnlocked(exception);
+        if (!_closed && _waiting != null)
         {
-            return;
+            int count = _waiting.Count;
+            for (int i = 0; i < count; i++)
+            {
+                AsyncContinuation registration = _waiting.Dequeue();
+                if (registration.Task == task)
+                {
+                    if (_ready == null)
+                    {
+                        _ready = new Queue<Action>();
+                    }
+
+                    _ready.Enqueue(registration.Callback);
+                }
+                else
+                {
+                    _waiting.Enqueue(registration);
+                }
+            }
+
+            if (_waiting.Count == 0)
+            {
+                _waiting = null;
+            }
         }
 
-        int count = _waiting.Count;
-        for (int i = 0; i < count; i++)
-        {
-            AsyncContinuation registration = _waiting.Dequeue();
-            if (registration.Task == task)
-            {
-                Enqueue(registration.Callback);
-            }
-            else
-            {
-                _waiting.Enqueue(registration);
-            }
-        }
-
-        if (_waiting.Count == 0)
-        {
-            _waiting = null;
-        }
+        NativeParallel.NotifyAll();
+        NativeParallel.Unlock();
     }
 
     internal static void Clear()
     {
         // Releasing saved locals can run a finaliser that calls an async method.
+        NativeParallel.Lock();
         _closed = true;
         _waiting = null;
         _ready = null;
-    }
-
-    private static void RunNext()
-    {
-        Action continuation = _ready.Dequeue();
-        // The queue roots only waiting callbacks. Release it before invoking
-        // the callback, which may synchronously run another task.
-        if (_ready.Count == 0)
-        {
-            _ready = null;
-        }
-
-        continuation();
+        NativeParallel.NotifyAll();
+        NativeParallel.Unlock();
     }
 }
 
