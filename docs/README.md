@@ -106,6 +106,8 @@ for supported constructs and known issues.
 - [Files and text](features/files-and-text.md)
 - [Time and JSON](features/time-and-json.md)
 - [Parallel tasks: publication protocol](features/parallel-tasks-publication.md)
+- [Parallel tasks: safe reference acquisition](features/parallel-tasks-safe-acquisition.md)
+- [Parallel tasks: safe reference acquisition](features/parallel-tasks-safe-acquisition.md)
 - [Incremental SDK builds](features/incremental-builds.md)
 - [Language server](features/language-server.md)
 - [SDK, analyser and compiler releases](features/releases.md)

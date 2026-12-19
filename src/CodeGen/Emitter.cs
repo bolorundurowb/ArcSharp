@@ -212,6 +212,14 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         Declare("arc_publish_static", "void", "ptr");
         Declare("arc_publish_static_struct", "void", "ptr", "ptr");
         Declare("arc_publish_all_roots", "void");
+        Declare("arc_load_strong_container", "ptr", "ptr", "ptr");
+        Declare("arc_load_strong_static", "ptr", "ptr");
+        Declare("arc_assign_take_container", "void", "ptr", "ptr", "ptr");
+        Declare("arc_assign_take_static", "void", "ptr", "ptr");
+        Declare("arc_store_weak_container", "void", "ptr", "ptr", "ptr");
+        Declare("arc_store_weak_static", "void", "ptr", "ptr");
+        Declare("arc_shared_retain_count", "i64");
+        Declare("arc_shared_release_count", "i64");
         Declare("arc_console_write_int", "void", "i64", "i32");
         Declare("arc_console_write_uint", "void", "i64", "i32");
         Declare("arc_console_write_char", "void", "i32", "i32");
@@ -2041,13 +2049,12 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 return Call("arc_load_weak", [new("ptr", g)]);
             }
 
-            var v = Load(fa.Field.Type.LlvmType, g);
             if (fa.Field.Type.IsReferenceType)
             {
-                Call("arc_retain", [new("ptr", v)]);
+                return Call("arc_load_strong_static", [new("ptr", g)]);
             }
 
-            return v;
+            return Load(fa.Field.Type.LlvmType, g);
         }
 
         var receiver = fa.Receiver!;
@@ -2062,13 +2069,19 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             return Call("arc_load_weak", [new("ptr", pp)]);
         }
 
-        var val = Load(fa.Field.Type.LlvmType, addr);
         if (fa.Field.Type.IsReferenceType)
         {
+            if (receiver.Type.IsReferenceType)
+            {
+                return Call("arc_load_strong_container", [new("ptr", recv), new("ptr", addr)]);
+            }
+
+            var val = Load(fa.Field.Type.LlvmType, addr);
             Call("arc_retain", [new("ptr", val)]);
+            return val;
         }
 
-        return val;
+        return Load(fa.Field.Type.LlvmType, addr);
     }
 
     private string EmitLength(BoundLength len)
@@ -2314,6 +2327,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             "Parallel_Publish" => EmitVoidNativeCall("arc_publish", [new("ptr", args[0])]),
             "Parallel_PublishAllRoots" => EmitVoidNativeCall("arc_publish_all_roots", []),
             "Parallel_IsShared" => Call("arc_is_shared", [new("ptr", args[0])]),
+            "Parallel_SharedRetainCount" => Call("arc_shared_retain_count", []),
+            "Parallel_SharedReleaseCount" => Call("arc_shared_release_count", []),
             _ => throw new InvalidOperationException($"Unknown NativeIO call {ioCall.Name}")
         };
     }
@@ -2838,13 +2853,12 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             return addr;
         }
 
-        var v = Load(ix.Type.LlvmType, addr);
         if (ix.Type.IsReferenceType)
         {
-            Call("arc_retain", [new("ptr", v)]);
+            return Call("arc_load_strong_container", [new("ptr", arr), new("ptr", addr)]);
         }
 
-        return v;
+        return Load(ix.Type.LlvmType, addr);
     }
 
     private string EmitBinary(BoundBinary b)
@@ -3351,8 +3365,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 if (alias.Type.IsReferenceType)
                 {
                     var aliasOwner = Load("ptr", _localSlot[alias.Symbol.ManagedOwner.Id]);
-                    Call("arc_publish_if_shared", [new("ptr", aliasOwner), new("ptr", value)]);
-                    Call("arc_assign_take", [new("ptr", address), new("ptr", value)]);
+                    Call("arc_assign_take_container", [new("ptr", aliasOwner), new("ptr", address), new("ptr", value)]);
                     Call("arc_retain", [new("ptr", value)]);
                 }
                 else
@@ -3411,8 +3424,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                     var addr = ElemAddr(arr, idx, ix.Type, checkBounds: false);
                     var pp = addr;
                     UntrackInFlight(inFlight);
-                    Call("arc_publish_if_shared", [new("ptr", arr), new("ptr", value)]);
-                    Call("arc_assign_take", [new("ptr", pp), new("ptr", value)]);
+                    Call("arc_assign_take_container", [new("ptr", arr), new("ptr", pp), new("ptr", value)]);
                     Call("arc_retain", [new("ptr", value)]);
                 }
                 else
@@ -3543,33 +3555,39 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var ty = fa.Field.Type.LlvmType;
         if (fa.Field.IsWeak)
         {
+            var pp = addr;
             if (fa.Field.IsStatic)
             {
-                Call("arc_publish_static", [new("ptr", value)]);
+                Call("arc_store_weak_static", [new("ptr", pp), new("ptr", value)]);
             }
             else if (container != null)
             {
-                Call("arc_publish_if_shared", [new("ptr", container), new("ptr", value)]);
+                Call("arc_store_weak_container", [new("ptr", container), new("ptr", pp), new("ptr", value)]);
+            }
+            else
+            {
+                Call("arc_store_weak", [new("ptr", pp), new("ptr", value)]);
             }
 
-            var pp = addr;
-            Call("arc_store_weak", [new("ptr", pp), new("ptr", value)]);
             return value;
         }
 
         if (fa.Field.Type.IsReferenceType)
         {
+            var pp = addr;
             if (fa.Field.IsStatic)
             {
-                Call("arc_publish_static", [new("ptr", value)]);
+                Call("arc_assign_take_static", [new("ptr", pp), new("ptr", value)]);
             }
             else if (container != null)
             {
-                Call("arc_publish_if_shared", [new("ptr", container), new("ptr", value)]);
+                Call("arc_assign_take_container", [new("ptr", container), new("ptr", pp), new("ptr", value)]);
+            }
+            else
+            {
+                Call("arc_assign_take", [new("ptr", pp), new("ptr", value)]);
             }
 
-            var pp = addr;
-            Call("arc_assign_take", [new("ptr", pp), new("ptr", value)]);
             Call("arc_retain", [new("ptr", value)]);
             return value;
         }
