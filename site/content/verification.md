@@ -24,6 +24,7 @@ GitHub Actions runs `tools/verify.ps1` on every pull request targeting `master` 
 
 ### Latest recorded runs
 
+- **M17 closeout (18 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **348 passed, 0 failed**, including `m17_publication`, `m17_safe_acquisition`, `m17_worker_pool`, `m17_parallel_verify` (overlapping OS-worker rendezvous, concurrent slot replacement and weak promotion, isolated exceptions, finaliser thread identity, `live=0`), and `m17_confined_nonatomic` (`[arc-shared] retain=0 release=0`).
 - **M16 closeout (18 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **343 passed, 0 failed**, including `files_and_text`, `time_and_json`, and the `m16_cli_report` success and handled-failure fixtures (UTF-8 input larger than the 64-byte read buffer, report on stdout, diagnostics on stderr, handle cleanup, and `live=0`).
 - **Incremental SDK build verification (9 December 2026, Windows x64, .NET SDK 11.0.101):** **275 passed, 0 failed**, including 119 sample programs, 5 leak-report checks (`ARC_LEAKS=1`), 111 must-fail diagnostics, runtime abort and CLI checks, cycle and `ARC3200` diagnostics, analyser unit tests, reference surface checks, `ArcSharp.Sdk` incremental build checks, and 5 release-mode (non-`--verify`) checks.
 - **Four-platform CI matrix (M12 closeout):** all four native targets passed in the `-O2` verification harness, and LLDB source-level stepping was verified against emitted PDBs on Windows x64 and DWARF line tables on Linux x64.

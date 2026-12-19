@@ -80,6 +80,35 @@ int64_t arc_current_thread_id(void) {
 #endif
 }
 
+int32_t arc_current_thread_id_i32(void) {
+    uint64_t id = (uint64_t)arc_current_thread_id();
+    int32_t folded = (int32_t)((id ^ (id >> 32)) & 0x7FFFFFFFU);
+    return folded == 0 ? 1 : folded;
+}
+
+int32_t arc_atomic_add_i32(int32_t* loc, int32_t val) {
+    return atomic_fetch_add_explicit((_Atomic int32_t*)loc, val, memory_order_acq_rel) + val;
+}
+
+int32_t arc_atomic_xchg_i32(int32_t* loc, int32_t val) {
+    return atomic_exchange_explicit((_Atomic int32_t*)loc, val, memory_order_acq_rel);
+}
+
+int32_t arc_atomic_cas_i32(int32_t* loc, int32_t val, int32_t comparand) {
+    int32_t expected = comparand;
+    atomic_compare_exchange_strong_explicit(
+        (_Atomic int32_t*)loc, &expected, val, memory_order_acq_rel, memory_order_acquire);
+    return expected;
+}
+
+int64_t arc_atomic_add_i64(int64_t* loc, int64_t val) {
+    return atomic_fetch_add_explicit((_Atomic int64_t*)loc, val, memory_order_acq_rel) + val;
+}
+
+int64_t arc_atomic_load_i64(int64_t* loc) {
+    return atomic_load_explicit((_Atomic int64_t*)loc, memory_order_acquire);
+}
+
 int64_t arc_worker_pending_count(void) {
     int64_t count;
     arc_mutex_lock(&g_pool_mutex);

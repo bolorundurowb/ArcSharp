@@ -357,6 +357,12 @@ void arc_report(void) {
                 atomic_load_explicit(&g_retain, memory_order_relaxed),
                 atomic_load_explicit(&g_release, memory_order_relaxed));
     }
+    const char* shared_stats = getenv("ARC_SHARED_STATS");
+    if (shared_stats && strcmp(shared_stats, "1") == 0) {
+        fprintf(stderr, "[arc-shared] retain=%lld release=%lld\n",
+                atomic_load_explicit(&g_shared_retain, memory_order_relaxed),
+                atomic_load_explicit(&g_shared_release, memory_order_relaxed));
+    }
     if (leaks_on()) arc_report_leaks();
 }
 

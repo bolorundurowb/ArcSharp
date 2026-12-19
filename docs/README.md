@@ -30,7 +30,7 @@ for supported constructs and known issues.
 | Document | What it covers |
 |---|---|
 | [Architecture](architecture.md) | The pipeline as it is today, the object layout, the ARC rules, and the decisions that bound the direction |
-| [Roadmap](roadmap.md) | Sixteen of seventeen milestones are complete. Parallel tasks and selective atomic reference counting (M17) is next. |
+| [Roadmap](roadmap.md) | All seventeen planned milestones (M1–M17) are complete. |
 | [Verification](verification.md) | The test harness and the results of the latest recorded run |
 | [`analyzers/`](../analyzers/) | The Roslyn analyser, the shared `ARC3xxx` catalogue, and their xUnit tests |
 | [`AGENTS.md`](../AGENTS.md) | Contributor guide: the invariants you must preserve and the change checklist |
@@ -108,6 +108,7 @@ for supported constructs and known issues.
 - [Parallel tasks: publication protocol](features/parallel-tasks-publication.md)
 - [Parallel tasks: safe reference acquisition](features/parallel-tasks-safe-acquisition.md)
 - [Parallel tasks: native worker pool and unwinding](features/parallel-tasks-worker-pool.md)
+- [Parallel tasks and selective atomic reference counting (M17)](features/parallel-tasks.md)
 - [Incremental SDK builds](features/incremental-builds.md)
 - [Language server](features/language-server.md)
 - [SDK, analyser and compiler releases](features/releases.md)
