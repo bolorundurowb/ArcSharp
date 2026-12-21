@@ -81,7 +81,10 @@ and unrestricted threading APIs are outside the target. M17 adds parallel tasks.
 | `Span<T>` / `ref` struct | Full | A `ref` that would outlive the call is rejected. | [M10](#m10--spans-and-ref-structs) | Roslyn's escape rules stay. Stack storage does not, by itself, keep a heap object alive. |
 | `WeakReference<T>` | Full | Supported, including as a field, a local, and a generic argument. | [Shipped](#where-we-are) | The native weak reference. It does not keep the target alive. |
 | Parallel tasks | Thread-confined and shared ARC objects | Complete | [M17](#m17--parallel-tasks-and-selective-atomic-reference-counting) | Publish shared graphs before workers can access them. |
+| Overlapping asynchronous I/O | Timers, cancellation and selected async file and stream APIs | Planned | [M18](#m18--overlapping-asynchronous-io) | Overlap regular-file operations independently of the CPU worker pool. |
 | Extended base class library | Selected process, file, text, time and JSON APIs | Complete | [M16](#m16--extended-base-class-library) | Streaming I/O and deterministic disposal. |
+| Core library completeness | Numerics, strings, utilities, collections, arrays and memory, files, typed JSON and synchronisation | Planned | [M19](#m19--core-library-completeness-for-native-applications) | Close the practical non-networking gaps. |
+| Networking | DNS, sockets, TCP/UDP, URI, TLS, HTTP clients and servers | Planned | [M20](#m20--networking) | Build on external completions, cancellation and ARC-safe ownership. |
 | Reflection | Limited | [Implemented](features/reflection.md). | [M11](#m11--limited-surfaces) | Metadata for type names, bases, fields, and methods. |
 | `dynamic` | Limited | [Implemented](features/dynamic.md). | [M11](#m11--limited-surfaces) | Accepted only when the call binds to a member this compiler can already lower. The CLR runtime binder is not a target. |
 | `unsafe` / pointers | Limited | [Implemented](features/unsafe-pointers.md). | [M11](#m11--limited-surfaces) | A pointer into an ARC object must not outlive the lifetime the compiler has proved for that object. Pointer arithmetic does not bypass a retain, a release, or a finaliser. |
@@ -907,15 +910,381 @@ and ARC accounting at shutdown.
 
 ---
 
+## M18 — Overlapping asynchronous I/O
+
+**Status.** Planned. Starts after M17.
+
+**Goal.** Let a native command-line application keep several independent file
+operations pending while its async methods continue processing results, timers
+and cancellation on the existing scheduler. Reuse M16 streams and M17 task
+completion and ARC rules. A program must be able to make progress while file
+I/O is blocked, including when the CPU worker pool is busy.
+
+**Initial API surface.** Use standard C# and .NET signatures so programs can
+also run under the CLR.
+
+| Area | Planned API |
+|---|---|
+| Timers | `Task.Delay(int)`, `Task.Delay(int, CancellationToken)`, `Task.Delay(TimeSpan)` and `Task.Delay(TimeSpan, CancellationToken)` |
+| Cancellation | `CancellationToken.None`, `IsCancellationRequested`, `CanBeCanceled`, `ThrowIfCancellationRequested()`, `CancellationTokenSource.Token`, `Cancel()`, `CancelAfter(int)`, `Dispose()`, `OperationCanceledException`, `TaskCanceledException` and `Task.IsCanceled` |
+| Task composition | `Task.WhenAny(Task[])` and the existing `Task.WhenAll` overloads, with defined success, fault and cancellation behaviour |
+| Byte streams | `Stream.ReadAsync(byte[], int, int[, CancellationToken])`, `WriteAsync(byte[], int, int[, CancellationToken])`, `FlushAsync([CancellationToken])`, `CopyToAsync(Stream, int[, CancellationToken])` and `DisposeAsync()`; implement for `FileStream` and `MemoryStream` |
+| File convenience | `File.ReadAllBytesAsync`, `WriteAllBytesAsync`, `ReadAllTextAsync` and `WriteAllTextAsync` with cancellation-token overloads |
+
+**Design.** Regular-file operations use a separate lazy, bounded native I/O
+executor and an external completion queue. Initially the executor can perform
+blocking native file calls on a small fixed number of dedicated threads. This
+gives real overlap with application work, keeps the CPU `Task.Run` pool
+available, and provides one portable implementation across all four targets.
+Use a monotonic timer queue and timed scheduler waits for delays without
+occupying an I/O worker. Kernel-specific completion backends can be evaluated
+later against this interface. `MemoryStream` operations may complete
+synchronously.
+
+The native executor receives native request records and native staging buffers.
+The managed pending-operation table owns the task, stream and managed buffer
+until completion. Worker threads return request identity, results and error
+codes through the completion queue. The scheduler applies completion and
+resumes managed continuations through the existing task machinery. If managed
+references cross threads, use the M17 publication and safe-acquisition rules.
+Preserve deterministic last-release finalisation and avoid running user code or
+last releases while holding an I/O queue or cancellation lock.
+
+**Steps.**
+
+1. **External completion and timers.** Define request registration, completion
+   and removal, scheduler wake-up and shutdown ordering. Extend
+   `AsyncScheduler.RunUntil` to recognise external pending work and wait until
+   the earliest monotonic deadline or a completion notification. Add `Task.Delay`
+   with zero, invalid and infinite-duration handling. Prove the check-to-wait
+   transition cannot lose a notification and idle waiting does not busy-spin.
+2. **Cancellation and task composition.** Add the token, source and exception
+   surface above. Give each operation exactly one terminal outcome: success,
+   fault or cancellation. Serialize registration, cancellation, timer expiry and
+   completion races; cancellation must release registrations without forming ARC
+   cycles. Awaiting a cancelled delay or task raises a catchable cancellation
+   exception. `WhenAny` returns the winning task and removes its other internal
+   registrations. Ensure `WhenAll` waits for every supplied task, including when
+   an earlier task faults or is cancelled; document the resulting fault policy.
+3. **Overlapped file operations.** Add the bounded I/O request queue, byte
+   streams and the completion dispatcher. Use per-request native error codes
+   and fix the current process-wide `arc_io_last_error_code` so concurrent
+   synchronous file failures also report the correct error. Keep one pending
+   operation per `FileStream` to make position and handle ownership explicit;
+   independently opened streams can overlap. Reject conflicting operations on
+   a busy stream with a documented exception. Retain the buffer until a read
+   result is copied back, snapshot writes into native storage before submission,
+   and document the caller's buffer-access obligations until completion.
+   Cancellation prevents queued work from starting. Once an OS call starts, the
+   initial backend lets it finish and reports its result or failure, including
+   partial progress; cancellation cannot undo bytes already written. Never
+   signal completion while a worker can still use a handle or buffer.
+4. **Disposal, convenience and shutdown.** Implement asynchronous disposal and
+   stream copying, then the file convenience methods using them. Define disposal
+   during pending work: close for new submissions, cancel queued work, and keep
+   the native handle alive until active requests finish. `Dispose()` waits for
+   native handle safety without holding a scheduler or I/O lock; `DisposeAsync()`
+   awaits that condition. Both close exactly once and preserve normal `using`,
+   `await using` and exception cleanup. On process exit or unhandled exception,
+   stop accepting new work, cancel queued requests and timers, join I/O workers,
+   drain completion records and release their managed roots before clearing the
+   scheduler and reporting ARC accounting. Keep the M15 host entry contract and
+   verify the same resource drain on native library shutdown.
+5. **End-to-end verification and documentation.** Add a CLI fixture which starts
+   reads on two independent files before awaiting either, processes chunks,
+   writes an output file and handles cancellation or failure. Exercise the
+   existing M16 synchronous and M17 parallel workloads with no behavioural
+   change. Document supported overloads, partial progress, per-stream limits,
+   cancellation, shutdown, and the native/managed ownership boundary in the
+   language reference, memory model, architecture, feature guide and website.
+
+**Verification.** Extend `tools/verify.ps1` on Windows x64, Linux x64, Linux
+ARM64 and macOS ARM64. Use controlled rendezvous or verification-only hooks to
+force interleavings instead of relying on elapsed-time thresholds for correctness.
+
+- Two file requests are simultaneously outstanding, including while all CPU
+  workers are occupied. A timer and ready continuation make progress while an
+  I/O worker is blocked.
+- Completed, failed and cancelled tasks resume once. Exercise completion versus
+  cancellation, cancellation before submission and while queued, cancellation
+  after the native call starts, and `WhenAny`/`WhenAll` with mixed outcomes.
+- Check buffer slices, partial reads, EOF, empty operations, concurrent errors,
+  invalid arguments, overlapping access to one stream, and stream disposal
+  during queued and active requests. Check the exact bytes, file position and
+  handle closure on normal and exceptional paths.
+- Drop application references while requests are pending. Verify roots keep
+  tasks, streams and buffers alive until safe completion, and weak references
+  and finalisers observe their release. Check exact `[arc]` counts with
+  `ARC_CHECK=1`, no leaked native request records or handles, and `live=0`.
+- Check shutdown with abandoned work, cancellation and unhandled exceptions,
+  including release builds and the native library lifecycle. A purely
+  synchronous program must start no I/O workers.
+- Measure sequential versus overlapping file workloads and scheduler wait CPU
+  usage. Record platform, workload and cache conditions. Repeat the five-run
+  `tools/compare-gc.ps1 -Runs 5` benchmark and add the actual medians to
+  [GC comparison](features/gc-comparison.md).
+
+**Done when.** The same supported C# fixture runs using ArcSharp and .NET, the
+native harness proves overlap and safe cancellation/disposal on all four
+platforms, all existing samples still pass, and the measured results and API
+limits are recorded. A single application thread can service several pending
+operations, and neither a blocked CPU task nor a blocked file call prevents an
+unrelated timer or ready continuation from progressing when the scheduler runs.
+
+**Outside M18.** Sockets, HTTP, pipes and console async streams, async iterators,
+`ValueTask<T>`, general cancellation callback registration, arbitrary OS thread
+management, full .NET synchronisation primitives, and platform-specific kernel
+I/O backends. `Memory<byte>` and `ReadOnlyMemory<byte>` overloads can follow the
+byte-array surface after their asynchronous ownership contract is verified.
+
+---
+
+## M19 — Core library completeness for native applications
+
+**Status.** Planned. Starts after M18.
+
+**Goal.** Close the remaining practical non-networking library gaps identified
+in the current core library. An application should be able to transform text
+and numerical data, manipulate collections, work with files, serialise typed
+JSON, and coordinate parallel work using standard .NET APIs. The scope is the
+surface below. Each step records the exact supported overloads in its feature
+guide and keeps the reference assembly, compiler and core library aligned.
+
+**Steps.**
+
+1. **Numerics and primitive conversions.** Add `Math` and `MathF` (constants,
+   absolute value, min/max, clamp, powers, roots, logarithms, trigonometry and
+   rounding), `Random` (seeded construction, `Next`, `NextInt64`, `NextDouble`,
+   `NextSingle`, `NextBytes`, `Shared`), `Parse` for supported integers and
+   `Parse`/`TryParse` for `bool`, `float`, `double` and `decimal`. Add the basic
+   primitive and string conversions in `Convert`, including Base64 encoding
+   and decoding, and decimal rounding operations. Use documented invariant
+   parsing and formatting. Verify range failures, overflow, rounding ties,
+   NaN, infinities, signed zero and malformed input. Use deterministic seeded
+   tests within ArcSharp and document that random sequences can differ from
+   the CLR.
+2. **Strings and text utilities.** Add `string.Split`, `Join`, `TrimStart`,
+   `TrimEnd`, `ToUpperInvariant`, `ToLowerInvariant`, `PadLeft`, `PadRight`,
+   `Insert`, `Remove`, `LastIndexOf`, `ToCharArray`, `StringSplitOptions`,
+   `char` classification and invariant case conversion. Define the Unicode
+   casing and classification behaviour, preserving UTF-16 code-unit indexing.
+   Add `Guid` with `Empty`, constructors, `Parse`/`TryParse`, equality,
+   formatting and `NewGuid()` backed by an appropriate OS entropy source.
+   Add a bounded `System.Text.RegularExpressions.Regex` surface (`IsMatch`,
+   `Match`, `Matches`, `Replace`, `Split`, match/group values and captures,
+   common options and timeout handling). Record the supported pattern syntax
+   and execution limits before choosing the regex implementation. Reject
+   unsupported patterns predictably and verify malformed patterns, zero-length
+   matches, Unicode input and pathological matching.
+3. **Arrays, memory and collection contracts.** Add ownership-aware
+   `Array.Copy`, `Array.Clear`, `Array.Resize`, `Array.Sort`, `Array.Reverse`,
+   `Array.IndexOf` and `Array.Empty<T>`. Extend `Span<T>` and `ReadOnlySpan<T>`
+   with `CopyTo`/`TryCopyTo`, `SequenceEqual` and search operations; add
+   `ReadOnlyMemory<T>` and `Memory<T>` conversions and copying. Introduce
+   `ICollection<T>`, `IList<T>`, `IReadOnlyCollection<T>`, `IReadOnlyList<T>`,
+   `IDictionary<TKey,TValue>`, `IReadOnlyDictionary<TKey,TValue>`,
+   `IEqualityComparer<T>`, `EqualityComparer<T>` and `Comparer<T>` for
+   supported element types. Extend the existing five collections with bulk
+   operations, `List<T>.Sort`, `AddRange`, `RemoveAll`, `Capacity`,
+   dictionary `Keys`, `Values`, `TryAdd`, set operations and queue/stack
+   `Try` operations. Complete LINQ comparer overloads, `Cast` and `OfType`
+   within the supported boxing and type-conversion surface. Check overlapping
+   array copies, covariance, self-assignment, inline structs containing strong
+   references, custom comparers and enumeration during mutation. All reference
+   writes must preserve ARC consumption, publication and safe slot acquisition.
+4. **File and stream utilities.** Add `File.Copy`, `File.Move`, append methods,
+   `Directory.Move`, `Path.GetFullPath`, `GetTempPath`, `GetTempFileName`,
+   `GetRandomFileName`, `ChangeExtension` and `GetRelativePath`, plus current
+   directory access. Extend streams with `SetLength`, synchronous `CopyTo`,
+   and M18 `Memory<byte>`/`ReadOnlyMemory<byte>` asynchronous read/write
+   overloads. Provide `ValueTask<T>` where required by those signatures and
+   prove that the backing owner stays alive through completion and cancellation.
+   Exercise existing-destination behaviour, relative and rooted paths, temporary
+   file cleanup, EOF, truncation and failures during copy or move on each native
+   target. Document differences in filesystem permissions and path conventions.
+5. **JSON documents and typed serialisation.** Build `JsonDocument`,
+   `JsonElement`, property and array enumeration, `JsonValueKind` and disposal
+   on the M16 streaming reader/writer. Define document ownership and the
+   lifetime of borrowed elements, with an explicit `Clone()` for independent
+   values. Add `JsonSerializer.Serialize<T>` and `Deserialize<T>` for supported
+   primitive, string, array, collection and ordinary class/struct member shapes,
+   with options for naming, indentation and ignoring null values. Resolve typed
+   member plans at compilations where the concrete shape is known and use
+   supported metadata as needed. Define supported constructors, properties,
+   null handling and required members. Report unsupported shapes and cyclic
+   graphs clearly, and bound recursion and input depth. Verify round trips,
+   escaped names, missing/unknown properties, malformed input, disposal and
+   exceptional cleanup. Keep general runtime code generation and unrestricted
+   polymorphic serialisation outside this surface.
+6. **Synchronisation and concurrent collections.** Extend `Interlocked` for
+   the remaining supported 64-bit operations, add `Volatile` for supported
+   scalar locations, `Monitor.Enter`/`Exit`/`TryEnter` and lower ordinary
+   `lock` through protected cleanup. Define re-entrancy, ownership, exception
+   behaviour, acquisition order and reference lifetime. Add `SemaphoreSlim`
+   (`Wait`, `WaitAsync`, `Release`, cancellation and disposal),
+   `TaskCompletionSource<T>` and cancellation callback registration with
+   disposable `CancellationTokenRegistration`. Provide `ConcurrentQueue<T>`,
+   `ConcurrentStack<T>` and `ConcurrentDictionary<TKey,TValue>` with basic
+   concurrent operations, using simple lock-based implementations first.
+   Specify atomicity and callback execution for dictionary factory methods.
+   Never run a user callback, managed continuation or last release under a
+   non-reentrant internal lock. Exercise contended operations, exceptions,
+   re-entrancy, cancellation/disposal races and reference acquisition on the
+   M17 worker pool. Direct OS thread creation remains a separate decision.
+7. **Integration and closeout.** Extend the M16/M18 CLI fixture into a data
+   transformation tool that parses and sorts records, uses a custom comparer,
+   processes files asynchronously, and emits typed JSON. Include a parallel
+   phase using the concurrent collections and synchronisation primitives.
+   Document all supported APIs and intentional limits in the language reference,
+   feature guides, memory model, architecture and website.
+
+**Verification.** Add positive and must-fail samples as each API family lands.
+Test standard .NET behaviour on shared source for the supported cases, and use
+separate fixtures for documented differences. Check exact output, exceptions,
+ARC accounting, safe shared access and native handle cleanup with `ARC_CHECK=1`
+on Windows x64, Linux x64, Linux ARM64 and macOS ARM64. Include release builds,
+invalid inputs, custom comparison callbacks and repeated concurrent operations.
+Record any new native dependencies, their licences and distribution requirements
+before adopting them. Run the full harness and record the five-run
+`tools/compare-gc.ps1 -Runs 5` medians in [GC comparison](features/gc-comparison.md).
+
+**Done when.** Every API family listed above has a documented supported surface
+and passes its native fixtures; the data transformation tool works under both
+ArcSharp and .NET; existing M1–M18 samples still pass. ARC ownership remains
+balanced on normal, exceptional and cancelled paths.
+
+**Outside M19.** Networking belongs to M20. The full .NET BCL, direct OS thread
+management, culture-sensitive text and numerical formatting, runtime code
+creation, database drivers and unrestricted native interop remain outside the
+milestone. The compatibility target expands only by the above API families.
+
+---
+
+## M20 — Networking
+
+**Status.** Planned. Starts after M19 and builds on M18's external completion
+and cancellation machinery, with M19's memory, text, JSON and synchronisation
+APIs available.
+
+**Goal.** Build native network clients and small servers using standard .NET
+networking interfaces. Deliver DNS resolution, TCP and UDP, HTTP and HTTPS
+clients, and an HTTP server surface with deterministic closure of connections
+and outstanding requests. Support multiple independent connections without
+blocking the application scheduler or consuming the CPU `Task.Run` pool.
+
+**Steps.**
+
+1. **Network foundations and asynchronous transport.** Define `IPAddress`
+   (IPv4 and IPv6, parsing, formatting and loopback/any constants), `IPEndPoint`,
+   `Dns.GetHostAddresses`/`GetHostAddressesAsync`, and the supported
+   `SocketException`/`SocketError` mapping. Introduce cross-platform socket
+   handle ownership and network startup/shutdown using the Windows and POSIX
+   APIs. Extend M18's completion interface for socket readiness, cancellation
+   and deadlines. Use a portable readiness loop where possible and select any
+   platform-specific backend only with a documented reason. Isolate potentially
+   blocking DNS resolution from socket dispatch and CPU work. Use per-request
+   error records, bounded queues and byte-buffer lifetimes consistent with M18.
+   Verify IPv4/IPv6, invalid addresses, refused connections, resolution failures
+   and clean startup/shutdown.
+2. **Socket, TCP and UDP APIs.** Support the necessary `Socket` address family,
+   type, protocol and shutdown enums; `Bind`, `Listen`, `Accept`, `Connect`,
+   `Send`, `Receive`, `SendTo`, `ReceiveFrom`, shutdown and disposal, including
+   asynchronous byte-buffer overloads for the supported operations. Provide
+   `TcpClient`, `TcpListener`, `NetworkStream`, `UdpClient` and
+   `UdpReceiveResult`. Define half-close, remote EOF, partial sends and reads,
+   UDP datagram boundaries, connection and operation timeouts, cancellation,
+   buffer ownership, and safe concurrent read/write on one connection. Different
+   connections must progress independently. Keep native handles alive until the
+   backend acknowledges cancellation or completion. Verify loopback exchanges
+   and connection teardown during queued and active operations.
+3. **URI and TLS.** Add `Uri`/`UriBuilder` and the supported escaping, scheme,
+   authority, path, query and relative URI resolution needed by HTTP. Introduce
+   a TLS client transport with the `SslStream` API subset required for HTTPS.
+   Record a TLS backend design before implementation: use a maintained TLS
+   implementation or platform security APIs, with licence and release packaging
+   review across the four native targets. Require certificate-chain and hostname
+   validation by default, support the platform trust store and SNI, and expose
+   handshake failure as a documented exception. Support secure protocol versions
+   offered by the backend and verify shutdown, validation, cancellation and
+   failed handshake cleanup. Keep certificate validation bypass and custom TLS
+   cryptography outside this surface.
+4. **HTTP client.** Build the supported `HttpClient`, `HttpRequestMessage`,
+   `HttpResponseMessage`, `HttpMethod`, `HttpStatusCode`, `HttpContent`,
+   `StringContent`, `ByteArrayContent`, `StreamContent` and headers against
+   the transport layer. Support HTTP/1.1 over HTTP and HTTPS, GET/POST/PUT/DELETE,
+   `SendAsync`, convenience read methods, request and response streaming,
+   content length and chunked transfer framing, cancellation, timeout and
+   configurable bounded redirects. Reuse connections only when the response
+   framing and consumption state make it safe. Define deterministic disposal,
+   header/body size limits, malformed-message handling, and credential forwarding
+   on redirects. Verify arbitrary chunk splits, errors, early disconnects and
+   connection reuse with local fixtures. Support HTTP status codes and response
+   bodies consistently with the documented .NET API subset.
+5. **HTTP server.** Implement an `HttpListener` subset with `Start`, `Stop`,
+   `GetContextAsync`, context/request/response objects, HTTP method, URI,
+   headers, input/output streams, status codes and response closure. Start with
+   explicitly configured HTTP/1.1 listeners, multiple concurrent clients and
+   bounded connection/request queues. Handle content length and chunked bodies,
+   malformed request framing, limits, idle timeouts and graceful shutdown.
+   Reject ambiguous framing and prevent one slow or disconnected client from
+   blocking others. Support local HTTP servers first; HTTPS server listeners
+   require a separate certificate and key lifecycle design. Document the
+   supported prefix/binding behaviour and platform-specific restrictions.
+6. **End-to-end integration and verification.** Build an HTTP JSON service and
+   client from ordinary C# using M19 serialisation and M20 networking. Exercise
+   simultaneous requests, cancellation, timeouts and clean shutdown. Run client
+   and server independently on loopback and verify interoperation with a .NET
+   client and server. Document networking API coverage, TLS configuration,
+   runtime dependencies, asynchronous ownership and resource limits in feature
+   guides, architecture, language reference, memory model and website.
+
+**Verification.** Use self-contained local fixtures, ephemeral bound ports and
+controlled rendezvous to make tests deterministic and independent of the
+public internet. Run on Windows x64, Linux x64, Linux ARM64 and macOS ARM64.
+
+- Check concurrent TCP connections, IPv4 and supported IPv6, UDP boundaries,
+  partial transfers, EOF, disconnect, refused connection and DNS errors.
+- Force completion versus timeout, cancellation and disposal races. Verify
+  only one terminal task completion and no socket or buffer use after close.
+- Use local TLS fixtures and scoped test trust roots for valid chains, invalid
+  certificates, hostname mismatch and failed handshakes. Keep normal validation
+  enabled and verify that failures reach the caller without leaking handles.
+- Test HTTP framing, headers, streaming, redirects, response status, malformed
+  input, excessive sizes and graceful server shutdown with active clients.
+  Include a client that disconnects during a request/response and several
+  clients whose pending operations overlap.
+- Check `[arc]` accounting, `ARC_CHECK=1`, exactly-once handle disposal and
+  native request/connection cleanup across success, failure, cancellation and
+  shutdown. Re-run the full harness, including M15 native library shutdown and
+  all M18 I/O fixtures. Verify release packages contain any required backend
+  dependencies on each platform.
+- Measure loopback sequential and concurrent request throughput, latency,
+  peak memory and scheduler idle CPU usage with recorded workload parameters.
+  Run `tools/compare-gc.ps1 -Runs 5` and record actual medians in
+  [GC comparison](features/gc-comparison.md).
+
+**Done when.** ArcSharp and .NET can exchange TCP/UDP and HTTP messages using
+shared supported C# interfaces; the HTTPS client validates peer identity;
+several concurrent HTTP requests progress and shut down safely; all earlier
+samples and M20 fixtures pass on all four native targets, with zero live ARC
+objects and no leaked native handles for acyclic fixtures. Supported APIs,
+release dependencies and measured results are documented.
+
+**Outside M20.** HTTP/2 and HTTP/3, WebSockets, QUIC, HTTPS server certificate
+hosting, full ASP.NET Core, arbitrary protocols beyond the selected TCP/UDP
+and HTTP surface, distributed service discovery and broad cryptographic APIs.
+These can be evaluated against demonstrated workload requirements after M20.
+
+---
+
 ## Not scheduled
 
 ### Priorities for future evaluation
 
 These options are ranked by feasibility and value to small native applications. Each would require a separate scope decision.
 
-1. **Overlapping asynchronous I/O.** Timers, cancellation and an external completion queue would allow a single application thread to serve several pending operations. This directly extends M16 for tools that spend time waiting.
-2. **Explicit OS threads.** Direct thread creation, joining and thread-affine APIs would extend the worker-pool surface implemented in M17.
-3. **Compiled NuGet dependencies.** Even packages using only supported BCL calls need dependency resolution, CIL and metadata translation, and ARC rules for stores, returns and unwinding. M14 addresses libraries available as source. Reconsider CIL input only if identified binary-only packages justify that investment.
+1. **Explicit OS threads.** Direct thread creation, joining and thread-affine APIs would extend the worker-pool surface implemented in M17.
+2. **Compiled NuGet dependencies.** Even packages using only supported BCL calls need dependency resolution, CIL and metadata translation, and ARC rules for stores, returns and unwinding. M14 addresses libraries available as source. Reconsider CIL input only if identified binary-only packages justify that investment.
 
 
 These are outside the compatibility target, or closed. They are recorded so
@@ -929,7 +1298,7 @@ they are not reopened by accident.
 | A headerless object layout | Closed. See [Decisions](#decisions). |
 | Stack allocation of a non-escaping object | Possible after M12, as an optimisation on the same object identity. Not planned. |
 | A global weak table and a non-zeroing `unowned` reference | Not decided. `WeakReference<T>` meets the target as it is. |
-| The rest of the .NET base class library | Outside the target. |
+| Other .NET base class library APIs | Outside the target beyond the M16, M18, M19 and M20 surfaces. |
 | Compiled .NET assemblies as libraries, side-by-side library versions, and a Git-based package fetcher | Outside the target. A library is source compiled with the program. See [M14](#m14--shared-source-libraries). |
 | 32-bit and big-endian targets | Outside the target. They need the 8-byte slot assumption removed. |
 

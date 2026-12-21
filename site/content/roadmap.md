@@ -1,11 +1,11 @@
 ---
 title: Roadmap
-description: Settled architectural decisions, the compatibility target, completed milestones M1 through M17 and future priorities.
+description: Settled architectural decisions, the compatibility target, completed milestones M1 through M17, planned milestones M18 through M20 and future priorities.
 ---
 
 # Roadmap
 
-ArcSharp develops towards a defined **compatibility target**. Milestones **M1 through M17 are complete**. Further work is evaluated under future priorities.
+ArcSharp develops towards a defined **compatibility target**. Milestones **M1 through M17 are complete**. The next milestone is **M18 — Overlapping asynchronous I/O**, followed by M19 core library completeness and M20 networking.
 
 ## Settled architectural decisions
 
@@ -40,6 +40,9 @@ ArcSharp develops towards a defined **compatibility target**. Milestones **M1 th
 | **M15 — Native library exports** | [Native shared libraries](/projects-and-tooling#native-shared-libraries) with an explicit C ABI, lifecycle and error statuses. C and .NET host checks cover all four [native targets](/verification#m15-native-library-exports). | Complete |
 | **M16 — Extended base class library** | [Command-line arguments, standard streams and environment lookup](/core-library#process-and-console), [files, directories, UTF-8 text and integer parsing](/core-library#files-and-text), [clocks and streaming JSON](/core-library#time-and-json) | Complete |
 | **M17 — Parallel tasks and selective atomic reference counting** | Worker-pool `Task.Run`/`await`, `Interlocked`, non-atomic ARC for confined objects and synchronised ARC for shared graphs | Complete |
+| **[M18 — Overlapping asynchronous I/O](#m18-overlapping-asynchronous-io)** | Timers, cancellation, task composition, async file and stream operations, completion queue | Planned |
+| **[M19 — Core library completeness](#m19-core-library-completeness)** | Numerics, strings, utilities, collections, arrays, memory, files, typed JSON and synchronisation | Planned |
+| **[M20 — Networking](#m20-networking)** | DNS, TCP/UDP sockets, URI, TLS, HTTP client and HTTP server | Planned |
 
 M16 targets a command-line tool that processes files larger than its read buffer and writes a machine-readable report. Verification covers output, diagnostics, deterministic handle cleanup and ARC accounting on success and failure.
 
@@ -53,19 +56,60 @@ M16 targets a command-line tool that processes files larger than its read buffer
 | Core library, iterators, LINQ | Full | Strings, `decimal`, 5 collections, iterators, LINQ method & query syntax, anonymous types |
 | `async` / `await` | Full | Cooperative `Task`/`Task<T>`/`ValueTask`, `await using`, and parallel `Task.Run` |
 | Exceptions & `using` | Full | Full unwind cleanup, runtime exceptions, `IDisposable` |
+| Overlapping async I/O | Timers, cancellation and selected file/stream APIs | Planned in M18 |
+| Core library completeness | Remaining practical non-networking API families | Planned in M19 |
+| Networking | DNS, sockets, URI, TLS and HTTP/1.1 | Planned in M20 |
 | `Span<T>`, `Memory<T>`, `ref` | Full | Stack and array spans, ref locals/returns/fields, Roslyn ref-safety |
 | `WeakReference<T>` | Full | Fields, locals, and generic arguments |
 | Reflection, `dynamic`, `unsafe` | Limited | Metadata inspection, compile-time class `dynamic`, scoped `fixed` pointers |
 
 M17 adopts the [Lean 4 reference-counting model](https://lean-lang.org/doc/reference/latest/Run-Time-Code/Reference-Counting/) as a starting point. Before another worker sees an object, the runtime must make its reachable graph safe to share. Verification covers shared reference loads and replacement, weak promotion, exception delivery and exactly-once finalisation on the last-releasing thread. M17 is implemented and verified. See [Parallel tasks](/delegates-and-async#parallel-tasks).
 
+## M18 — Overlapping asynchronous I/O {#m18-overlapping-asynchronous-io}
+
+M18 will allow a single application thread to continue processing while independent file operations are pending, using the existing async scheduler. This is a planned capability.
+
+1. Extend the scheduler with external completions, monotonic timers and `Task.Delay`, without busy waiting.
+2. Add cancellation tokens and sources, cancellation exceptions, `Task.IsCanceled`, `Task.WhenAny` and completion of `Task.WhenAll` across faults and cancellation.
+3. Add byte-array `ReadAsync`, `WriteAsync`, `FlushAsync` and `CopyToAsync` on streams. Regular files use a separate bounded native I/O executor, allowing the CPU worker pool to remain available. Start with one pending operation per file stream and concurrent operations on independent streams. Queued work can be cancelled; an active native call completes and reports its outcome.
+4. Add `DisposeAsync` and the async byte and text file convenience methods. Keep handles, tasks and buffers alive until the native operation has safely ended. Drain work and release all request roots at shutdown.
+5. Verify overlap with controlled interleavings, cancellation races, file errors, partial reads, disposal, exception delivery and resource cleanup on all four native targets. Record exact ARC accounting and benchmark results.
+
+The initial scope is regular files and memory streams. Networking, pipes, async console streams, async iterators and kernel-specific completion backends are deferred. See the [detailed M18 implementation plan](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/roadmap.md#m18--overlapping-asynchronous-io).
+
+## M19 — Core library completeness {#m19-core-library-completeness}
+
+M19 will close the practical non-networking gaps in the existing core library, after M18's async I/O is complete.
+
+1. Add `Math`, `MathF`, `Random`, primitive parsing and `Convert`.
+2. Expand strings and text utilities, with `Guid` and a bounded `Regex` surface.
+3. Add array and span operations, `ReadOnlyMemory<T>`, collection interfaces, comparers, bulk operations and remaining LINQ comparer/type operators.
+4. Expand file and path operations, stream copying, resizing and asynchronous memory-buffer overloads.
+5. Add `JsonDocument`, `JsonElement` and typed `JsonSerializer` on the existing streaming JSON foundation.
+6. Add `Monitor`/`lock`, `SemaphoreSlim`, scalar `Volatile` and `Interlocked` operations, task completion sources, cancellation registration and basic concurrent collections.
+7. Verify standard C# data transformation software on all four native targets, including reference-containing collections, exceptional cleanup, parallel access and ARC accounting. Record supported signatures and measured benchmark results.
+
+See the [detailed M19 implementation plan](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/roadmap.md#m19--core-library-completeness-for-native-applications).
+
+## M20 — Networking {#m20-networking}
+
+M20 will bring native network clients and small servers to ArcSharp using M18's asynchronous completion machinery and M19's core library APIs.
+
+1. Add IP addresses, endpoints, DNS and cross-platform asynchronous socket infrastructure.
+2. Deliver TCP, UDP, sockets and `NetworkStream`, with partial transfer handling, deadlines, cancellation and explicit connection ownership.
+3. Add `Uri` and TLS client transport with certificate-chain and hostname validation. Select and document the TLS backend and release dependencies.
+4. Implement an HTTP/1.1 `HttpClient` subset for HTTP and HTTPS, including streaming content, redirects, framing and safe connection reuse.
+5. Implement an HTTP/1.1 `HttpListener` subset with independent connections, request and response streams, resource limits and graceful shutdown.
+6. Verify a local HTTP JSON service and client on all four native targets, including .NET interoperability, TLS validation, simultaneous requests, cancellation and ARC-safe resource disposal.
+
+HTTP/2, HTTP/3, HTTPS server hosting and the full ASP.NET Core framework remain outside this milestone. See the [detailed M20 implementation plan](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/roadmap.md#m20--networking).
+
 ## Future priorities
 
 The following options are unscheduled, in order of feasibility and value for small applications.
 
-1. Overlap I/O on the existing scheduler with timers, cancellation and external completions.
-2. Evaluate explicit OS thread creation and joining beyond the M17 worker pool.
-3. Reconsider compiled NuGet dependencies if binary-only libraries justify a CIL importer and ownership analysis.
+1. Evaluate explicit OS thread creation and joining beyond the M17 worker pool.
+2. Reconsider compiled NuGet dependencies if binary-only libraries justify a CIL importer and ownership analysis.
 
 ## Not scheduled
 
@@ -74,5 +118,5 @@ These items are explicitly outside the compatibility target:
 - Direct OS thread management beyond the M17 task API.
 - **Tracing or backup cycle collector:** closed decision.
 - **Compiled `.NET` assembly dependencies or side-by-side library versions.**
-- **Full .NET BCL** (beyond the M16 subset, including networking and reflection emit).
+- **Full .NET BCL** (beyond the M16 and M18–M20 surfaces, including unrestricted reflection emit).
 - **32-bit and big-endian targets** (the runtime assumes 8-byte slots).
