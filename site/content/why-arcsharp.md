@@ -28,7 +28,7 @@ The usual escape hatch is to stop allocating heap objects altogether. That works
 | **Pauses** | No stop-the-world phase. Reclamation work is spread inline at each release. |
 | **Finalisers** | `~T()` runs synchronously at the last strong release, on that thread, derived class before base. No resurrection. |
 | **Cycles** | Not collected. The compiler warns (`ARC3100`) and an ignored warning leaks. `WeakReference<T>` breaks them. |
-| **Language surface** | Classes, interfaces, inheritance, generics, collections, LINQ, and single-threaded `async`/`await` remain available. |
+| **Language surface** | Classes, interfaces, inheritance, generics, collections, LINQ, and `async`/`await` and parallel tasks remain available. |
 
 The cost is explicit: a 24-byte header per heap object, retain and release traffic (reduced where the lifetime pass proves borrows, moves, or confined allocations), no heap compaction, and a cycle responsibility that the programmer owns. See the [Memory model](/memory-model) for the full contract.
 
@@ -77,7 +77,7 @@ Projects such as [bflat](https://github.com/bflattened/bflat) can compile C# to 
 | **How memory stays predictable** | By removing heap reference types | By counting references to them |
 | **What you write** | A value-type dialect, often beside normal C# | Classes, interfaces, collections, and structs as usual |
 | **Who owns lifetimes** | You, through buffers and layout | The runtime, through reference counts |
-| **Where it fits** | Kernels, hot paths, bare-metal targets | Whole single-threaded programs with an object model |
+| **Where it fits** | Kernels, hot paths, bare-metal targets | Whole native programs with an object model |
 
 ## When ArcSharp fits
 
@@ -92,7 +92,7 @@ Projects such as [bflat](https://github.com/bflattened/bflat) can compile C# to 
 
 ## When ArcSharp is the wrong choice
 
-- You depend on the full .NET base class library, compiled NuGet packages, or multi-threading. ArcSharp is single-threaded and compiles a defined C# 12 subset with its own small core library.
+- You depend on the full .NET base class library, compiled NuGet packages, or unrestricted threading APIs. ArcSharp supports parallel worker-pool tasks and compiles a defined C# 12 subset with its own small core library.
 - Your object graphs rely heavily on reference cycles that cannot be broken with `WeakReference<T>`.
 - You need peak single-threaded throughput on allocation-churn workloads and can tolerate GC pauses. In the [M12 closeout benchmarks](/verification#comparing-with-the-net-garbage-collector), ArcSharp uses less peak working set and has zero pauses, while .NET finishes the churn workload faster in wall time.
 - Native AOT or the full .NET runtime already meets your needs.

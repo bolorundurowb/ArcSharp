@@ -25,6 +25,12 @@ finalisation.
    `CompareExchange`, `Read`), `Environment.CurrentManagedThreadId`, and
    `ARC_SHARED_STATS=1` (`[arc-shared] retain=... release=...`).
 
+## Supported synchronisation API
+
+`Task.Run(Action)`, `Task.Run<T>(Func<T>)`, `Task.WhenAll(Task[])` and `Task.WhenAll(Task, Task)` support parallel jobs. `Environment.CurrentManagedThreadId` identifies the executing thread. `System.Threading.Interlocked` supports `int` overloads of `Increment`, `Decrement`, `Add`, `Exchange` and `CompareExchange`, and `long` overloads of `Increment`, `Add` and `Read`.
+
+`Interlocked` operations protect the indicated integer location. Compound changes to collections and mutable application state need application-level coordination. Direct OS thread creation, joining, cancellation tokens, and timer-based asynchronous I/O are outside this subset.
+
 ## Verification
 
 - `samples/m17_parallel_verify.cs` demonstrates:

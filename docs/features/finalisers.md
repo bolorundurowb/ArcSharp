@@ -84,13 +84,13 @@ already waiting. The `finaliser_release_point` sample checks this.
 that a finaliser is running. Adding a header slot would move every field
 offset in the emitter, the symbols and the runtime. Instead the weak word at
 offset 8 is packed. Its low 32 bits are the weak count. Bit 32 means
-"finalisation suppressed" and bit 33 means "finaliser running". The emitter
+"finalisation suppressed", bit 33 means "finaliser running", and bit 34 records shared publication (M17). The emitter
 never reads or writes that word, so no offset changed and the header is still
 three slots.
 
 ### The guard count
 
-While the chain runs, the runtime sets the strong count to one. Without this,
+While the chain runs, the runtime sets the strong count to `ARC_FINALISE_BIAS` (1 << 48). The bias also prevents weak promotion during finalisation. Without this,
 a finaliser that stores `this` in a local, passes it to a method, and lets it
 go would drop the count back to zero and start the destruction again, in the
 middle of the finaliser. With the guard, those retains and releases balance.

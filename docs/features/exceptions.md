@@ -190,7 +190,8 @@ normal path does is possible, and is not part of this change.
 
 - Exception filters, throw expressions, and `StackTrace`,
   `ToString()`, `AggregateException`, and the rest of the .NET exception types.
-- Exceptions across threads. The runtime is single-threaded.
+
+Exceptions from parallel jobs are carried by their tasks and rethrown at `await`. See [Parallel tasks](parallel-tasks-worker-pool.md).
 
 ## How it is verified
 

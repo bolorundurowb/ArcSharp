@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0
+
+### Added
+
+- Support source libraries through local project references and transitive NuGet source packages, including `--check`, origin-labelled diagnostics, `--nowarn` and reserved library namespaces (M14).
+- Emit native shared libraries with explicit C ABI exports, generated C headers, thread-affine lifecycle and exception status codes (M15).
+- Support process arguments, redirected console streams, environment lookup, files, directories, UTF-8 text, integer parsing, clocks, in-memory streams and streaming JSON (M16).
+- Execute parallel `Task.Run` jobs on a native worker pool with `Task.WhenAll`, selective atomic reference counting, safe shared-slot acquisition, integer `Interlocked` operations and thread-local unwinding (M17).
+
+### Changed
+
+- Extend the verification harness to exercise source libraries, native exports, streaming I/O and shared-object lifetimes across native targets.
+
 ## 0.3.1
 
 ### Added

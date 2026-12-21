@@ -587,12 +587,17 @@ operators and every limit.
 
 Class methods can return `Task`, `Task<T>` or `ValueTask` with `async`. Awaiting
 one of these types resumes with its result or raises its exception. Use
-`await Task.Yield()` to yield to the single-threaded scheduler. A parameterless
-`Main` returning `Task` or `Task<int>` can await work before the program exits.
+`await Task.Yield()` to yield to the cooperative scheduler. `Main()` or `Main(string[] args)` returning `Task` or `Task<int>` can await work before the program exits.
 
 `await using` accepts a reference type implementing `IAsyncDisposable` and
 awaits `DisposeAsync()` on every exit from the resource scope. See [Async
 methods and tasks](features/async.md) for the supported library and limits.
+
+### Parallel tasks
+
+`Task.Run(Action)`, `Task.Run<T>(Func<T>)`, `Task.WhenAll(Task[])` and `Task.WhenAll(Task, Task)` support parallel jobs. `Environment.CurrentManagedThreadId` identifies the executing thread. `System.Threading.Interlocked` supports `int` overloads of `Increment`, `Decrement`, `Add`, `Exchange` and `CompareExchange`, and `long` overloads of `Increment`, `Add` and `Read`.
+
+ArcSharp supports parallel tasks on a lazy four-worker native pool. Thread-confined objects use non-atomic counts. Before a worker can observe an object, the runtime publishes its reachable graph and switches its counts to synchronised operations for the rest of its lifetime. Shared reference slots coordinate reads, retains and replacement; weak promotion coordinates with finalisation. Applications must still synchronise compound mutations of shared data. See [Parallel tasks](features/parallel-tasks.md).
 
 ### Conversions
 
@@ -636,7 +641,7 @@ Comments use `//` and `/* ... */`.
 ## Built-in library
 
 ArcSharp provides a small library for console output, strings, weak references,
-collections, LINQ, tasks, reflection and exceptions.
+collections, LINQ, tasks, reflection, exceptions, files, UTF-8, time and streaming JSON.
 
 | Member | Notes |
 |---|---|
@@ -658,11 +663,13 @@ collections, LINQ, tasks, reflection and exceptions.
 | `Task.CompletedTask`, `Task.FromResult(value)`, `Task.Yield()` | Completed tasks and cooperative suspension |
 | `Task`, `Task<T>`, `ValueTask`, `IAsyncDisposable` | See [Async methods and tasks](features/async.md) |
 | `typeof(T)`, `object.GetType()`, `Type.Name`, `Type.BaseType`, `Type.GetFields()`, `Type.GetMethods()` | Inspect metadata for supported types and their emitted public members. See [Limited reflection](features/reflection.md). |
+| Files, directories, streams, UTF-8, integer `TryParse`, ordinal comparisons | [Files and text](features/files-and-text.md) |
+| `TimeSpan`, `Stopwatch`, `DateTimeOffset`, `MemoryStream`, streaming JSON | [Time and JSON](features/time-and-json.md) |
+| `Task.Run`, `Task.WhenAll`, `Interlocked`, `Environment.CurrentManagedThreadId` | [Parallel tasks](features/parallel-tasks.md) |
 | `dynamic` | Calls, field and property reads and writes, and conversions that bind at compile time to a class the program declares. A member that no class can satisfy is `ARC2017`, and a receiver of another class raises `RuntimeBinderException`. See [Limited `dynamic`](features/dynamic.md). |
 
 The reference assembly provides these types under their standard `System`
-names. General-purpose file and network APIs are outside the currently
-implemented library.
+names. Network APIs remain outside the implemented library.
 
 ## Not supported
 
@@ -678,8 +685,7 @@ items that target marks as full and items it marks as limited.
 - Custom, virtual, abstract, override, extern, interface and struct events, and delegates bound to library methods or to struct instance methods. Record structs, generic records, and records with a struct or array member are also rejected.
 - Async lambdas, async local functions, async iterators, async methods in structs and `async void`. Lambdas with `ref` parameters or results, anonymous methods and iterators in structs or local functions are also rejected.
 - `Cast`, `OfType`, the LINQ overloads that take an `IEqualityComparer<T>`, `IQueryable` and PLINQ. See [LINQ and anonymous types](features/linq.md#limits).
-- Threads and anything else that shares objects between threads. Reference
-  counts are not atomic.
+- Direct OS thread creation and joining, and threading APIs outside the documented [parallel task subset](features/parallel-tasks.md).
 - Reflection APIs outside [the supported metadata surface](features/reflection.md), attributes, and unsafe operations outside [scoped pointer access](features/unsafe-pointers.md).
 - `dynamic` outside [the bound surface](features/dynamic.md#what-is-supported): operators, compound assignment, `await`, indexers, constructors, delegate invocation, named or `ref` arguments, explicit type arguments, `foreach`, and conversions to primitives, strings or interfaces.
 - The struct restrictions listed under [Structs](#structs).

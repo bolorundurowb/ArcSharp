@@ -26,7 +26,7 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 | `--emit-llvm` | Off | Print the assembled module to `.ll` using the native LLVM library, then stop. |
 | `--dump-ownership` | Off | Print reference ownership classifications and moves to stderr. |
 | `--no-bounds` | Off | Leave out array bounds checks. An out-of-range index then reads or writes arbitrary memory. |
-| `--verify` | Off | Build the runtime with its accounting, checks and leak report (`-DARC_VERIFY`). The `[arc]` line, the `ARC_CHECK`, `ARC_LEAKS` and `ARC_STATS` options, and the leak report exist only in such a build. The verification harness uses it. See [Verify build mode](features/verify-build-mode.md). |
+| `--verify` | Off | Build the runtime with its accounting, checks and leak report (`-DARC_VERIFY`). The `[arc]` line, the `ARC_CHECK`, `ARC_LEAKS`, `ARC_STATS` and `ARC_SHARED_STATS` options, and the leak report exist only in such a build. The verification harness uses it. See [Verify build mode](features/verify-build-mode.md). |
 | `-O0`, `-O1`, `-O2`, `-O3` | `-O0` | The LLVM optimisation level for the object file. `-O1` and above run the LLVM optimisation pipeline in-process before the object is written. The `.ll` file contains the original IR. See [LLVM optimisation pipeline](features/optimisation-pipeline.md). |
 | `--nowarn <code>` | None | Suppress a warning across all inputs before `-Werror` applies. Repeat for multiple codes. |
 | `-Werror` | Off | Treat warnings as errors. |
@@ -109,6 +109,8 @@ line, which keeps its format. See
 If you call the compiler from a script, do not treat output on standard error
 as a failure. Check the exit code instead. `tools/verify.ps1` shows one way to
 capture both streams from PowerShell.
+
+Set `ARC_SHARED_STATS=1` in a verification build to print `[arc-shared] retain=R release=S`, counting shared-object reference count operations. See [Parallel tasks](features/parallel-tasks.md).
 
 ## Exit codes
 

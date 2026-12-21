@@ -73,12 +73,13 @@ objects. Native Windows builds include a PDB for source-level stepping.
 |---|---|
 | Types and members | Classes, interfaces, structs, generics, record classes, properties and indexers |
 | Data and libraries | Arrays, nullable values, `decimal`, strings and formatting, generic collections and LINQ to objects |
-| Control flow | Exceptions, pattern matching, iterators, `using` and single-threaded `async` and `await` |
+| I/O and time | File and directory operations, UTF-8, streams, elapsed time, UTC timestamps and streaming JSON |
+| Control flow | Exceptions, pattern matching, iterators, `using` and `async` and `await`, parallel `Task.Run` |
 | Callbacks | Delegates, lambdas, local functions and non-virtual field-like events |
 | Memory access | Spans, managed references, stack allocation and scoped pointers |
 
 ArcSharp targets a defined C# 12 subset and a small core library. Reflection,
-`dynamic` and unsafe code have limited support. Threads, compiled .NET
+`dynamic` and unsafe code have limited support. Direct OS thread management, compiled .NET
 library dependencies, custom event accessors and exception filters are outside
 the current implementation. Check the supported constructs and known issues
 before moving an existing project. [Language reference](docs/language-reference.md) · [Compatibility target](docs/roadmap.md#compatibility-target)
@@ -116,7 +117,8 @@ The SDK also supports [NuGet source packages](docs/features/source-packages.md) 
 [Library diagnostics](docs/features/library-diagnostics.md) identify the source project or package and support selective warning suppression.
 [Source library boundaries](docs/features/library-boundaries.md) reserve `System` and its child namespaces for the core library in labelled inputs.
 [M15, native library exports](docs/roadmap.md#m15--native-library-exports), is complete. The [C and .NET host samples](docs/features/native-shared-libraries.md#run-the-c-and-net-hosts) use the same native C ABI with explicit initialisation, shutdown and error statuses.
-M16.1 adds [command-line arguments, redirected console streams and environment lookup](docs/features/process-and-console.md).
+[M16](docs/roadmap.md#m16--extended-base-class-library) adds [process and console APIs](docs/features/process-and-console.md), [files and text](docs/features/files-and-text.md), and [time and JSON](docs/features/time-and-json.md).
+[M17](docs/roadmap.md#m17--parallel-tasks-and-selective-atomic-reference-counting) adds [parallel tasks and selective atomic reference counting](docs/features/parallel-tasks.md). All seventeen milestones are complete.
 Native CI checks sample output, ARC accounting, diagnostics and
 runtime failures across all four target platforms. [Roadmap](docs/roadmap.md) · [Verification results](docs/verification.md)
 

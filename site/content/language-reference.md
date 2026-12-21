@@ -169,6 +169,10 @@ Most differences are deliberate consequences of deterministic ARC:
 | **Null `Dictionary` keys** | Throws `ArgumentNullException` | Accepted (`null` equals only `null`, hashes to `0`) |
 | **Formatting `float`/`double`** | Shortest round-trip representation | Six significant digits by default (or standard `F`/`E`/`G` format specifiers) |
 
+## Library and parallel task surface
+
+See [Core library](/core-library) for the supported process, console, file, text, time and JSON APIs, and [Parallel tasks](/delegates-and-async#parallel-tasks) for worker-pool jobs and integer synchronisation.
+
 ## Known issues
 
 No compiler defects are currently recorded in the repository's known-issues list. If you encounter unexpected behaviour, compare it against `dotnet run` and see [Troubleshooting](/troubleshooting#reporting-a-problem).

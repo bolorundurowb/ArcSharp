@@ -143,8 +143,7 @@ The collections store their elements in ordinary arrays:
 - **Floating-point, `decimal`, delegate, and `object` elements are rejected**
   with `ARC3001`.
 - **Struct elements need their own `Equals(T)` and `GetHashCode()`.**
-- **Threads are not supported**, so the collections are not safe to share
-  between them.
+- **Collections do not provide internal synchronisation**, so applications must coordinate access when workers share a mutable collection.
 
 ## Verification
 

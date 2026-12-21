@@ -237,10 +237,11 @@ metadata.
 
 ## 4. The ARC model (ownership rules)
 
-ArcSharp uses a deliberately simple, locally-checkable discipline that is
-**correct for single-threaded programs**. The counts are non-atomic.
+ArcSharp uses a locally checkable ownership discipline and supports parallel tasks on a lazy four-worker native pool. Thread-confined objects use non-atomic counts. Before a worker can observe an object, the runtime publishes its reachable graph and switches its counts to synchronised operations for the rest of its lifetime. Shared reference slots coordinate reads, retains and replacement; weak promotion coordinates with finalisation. Applications must still synchronise compound mutations of shared data. See [Parallel tasks](features/parallel-tasks.md).
 
 ### Runtime primitives (in `arc_runtime.c`)
+
+The following pseudocode shows logical ownership effects. Shared counts and slots use the synchronised operations described in [Safe reference acquisition](features/parallel-tasks-safe-acquisition.md).
 
 ```
 arc_alloc(type)            → strong=1, weak=1, zeroed fields
@@ -408,7 +409,7 @@ This section records only how the subset is lowered.
 - **Array stores** into a reference-element array call
   `arc_array_store_check`, which raises `ArrayTypeMismatchException` on a
   mismatch. Value-type arrays stay invariant.
-- **Exceptions** use a pending-exception flag, the global `arc_exception`. A
+- **Exceptions** use a pending-exception flag, the thread-local `arc_exception`. A
   `throw` stores the exception there and branches to the nearest handler. After
   every call and every runtime check that can fail, the emitter loads the flag
   and, when it is set, releases the statement's temporaries and pins and
@@ -488,11 +489,7 @@ Two lists. The first is inherent in the memory model. The second is inside the
   library leaves in place is never collected. `WeakReference<T>` breaks it.
   There is no backup collector.
 - **Multithreaded sharing.** Correct ARC across threads requires *atomic*
-  retain/release (or ownership transfer rules). ArcSharp's counts are
-  non-atomic, so shared mutable references across threads are unsound. Atomics
-  have workload-dependent costs. Safe shared-reference acquisition, weak
-  promotion, synchronisation, and reclamation are also required; atomic counts
-  alone cannot protect the interval between loading a pointer and retaining it.
+  retain/release (or ownership transfer rules). M17 implements selective atomic reference counting, safe shared-slot acquisition and weak promotion. Applications still coordinate compound mutations.
 - **CLR finalisation.** The CLR runs finalisers later, on another thread, and
   allows resurrection. ArcSharp's contract is the opposite, and it is
   documented in the [memory model](memory-model.md#finalisation): synchronous
@@ -503,7 +500,7 @@ Two lists. The first is inherent in the memory model. The second is inside the
 - **Field-like events.** Roslyn event symbols lower to strong backing fields and synthesised subscription and removal methods. The methods use the same delegate combine and remove operations as delegate fields. Access to an event as a value inside its declaring class uses the backing field directly. See [Events](features/events.md).
 - **Closure captures.** Shared capture cells and closure environments are ordinary ARC objects. An environment owns its capture cells and any captured receiver. A delegate holds the environment as its target, and the cycle graph follows that edge. See [Lambdas and captures](features/lambdas.md) and [Delegates](features/delegates.md).
 - **LINQ and anonymous types.** LINQ to objects is C# source in `corelib/Linq`, compiled with every program, and each operator is an iterator. A query expression is lowered from Roslyn's own translation into method calls. An anonymous type becomes a generated class whose `Equals`, `GetHashCode` and `ToString` are written as bound trees, as for records. Every iterator is an ordinary ARC object, so a source is released when its enumeration ends. See [LINQ and anonymous types](features/linq.md).
-- **`async`/`await`.** As with iterator lowering, a generated ARC object records a resume state and saves locals in fields. The scheduler owns waiting and runnable continuations on one thread. A task holds a result or a pending exception. An async cleanup shares one resumption path across normal exit, return, loop branches and exception unwinding. See [Async methods and tasks](features/async.md).
+- **`async`/`await`.** As with iterator lowering, a generated ARC object records a resume state and saves locals in fields. The scheduler synchronises waiting and runnable continuations across workers. A task holds a result or a pending exception. An async cleanup shares one resumption path across normal exit, return, loop branches and exception unwinding. See [Async methods and tasks](features/async.md).
 
 - **Interior references.** A managed address carries its optional heap owner.
   A call borrows the address and owner from its caller. A ref return hands
@@ -552,7 +549,7 @@ The [compatibility target](roadmap.md#compatibility-target) is the bound. These 
 | Control flow (`if`/`while`/`do`/`for`/`break`/`continue`/`return`, `foreach` over arrays and supported reference enumerators, constant-label `switch`)             | Implemented                           |
 | Iterator methods and getters (`yield return`, `yield break`)  | Implemented                           |
 | LINQ to objects (method and query syntax) and anonymous types | Implemented. See [LINQ and anonymous types](features/linq.md) |
-| `async` / `await` and `await using` | Single-threaded task and resource cleanup support. See [Async methods and tasks](features/async.md) |
+| `async` / `await` and `await using` | Cooperative task and resource cleanup support, with parallel `Task.Run`. See [Async methods and tasks](features/async.md) |
 | Reflection | Emitted type, field and method metadata. See [Limited reflection](features/reflection.md). |
 | `dynamic` | Bound at compile time to the program's classes as a chain of type tests, with `RuntimeBinderException` as the last arm. See [Limited `dynamic`](features/dynamic.md). |
 | Scoped pointers | Stack and fixed addresses reuse managed aliases. Fixed array pointers use a retained array local with mandatory bounds checks. Existing protected regions release heap owners on scope exit. |
@@ -589,7 +586,9 @@ The [compatibility target](roadmap.md#compatibility-target) is the bound. These 
 | Exceptions (`try`/`catch`/`finally`/`throw`, runtime checks that raise, `using` while unwinding, a throwing finaliser) | Implemented. Exception filters and throw expressions are `ARC3001`. See [Exceptions](features/exceptions.md) |
 | Native backend | LLVMSharp object emission and optimisation, with Clang linking on all four [native targets](features/native-targets.md) |
 | Shared source libraries | The CLI supports response files, library checks, labelled diagnostics and [namespace boundaries](features/library-boundaries.md). The SDK follows direct and transitive project and NuGet source references. The [sample applications](features/shared-library-sample.md) verify both routes. |
-| Native library exports | Complete in M15. Generated [C ABI wrappers](features/native-shared-libraries.md#runtime-boundary) guard entry with an atomic flag and identify the initialising thread with thread-local storage. The runtime retains its single-threaded ARC model. Generated root tables let shutdown release references in static slots, including nested structs. The harness runs C and .NET hosts on each native target. |
+| Native library exports | Complete in M15. Generated [C ABI wrappers](features/native-shared-libraries.md#runtime-boundary) guard entry with an atomic flag and identify the initialising thread with thread-local storage. The host entry contract remains thread-affine. Generated root tables let shutdown release references in static slots, including nested structs. The harness runs C and .NET hosts on each native target. |
+| Extended core library | [Files and text](features/files-and-text.md), [time and JSON](features/time-and-json.md), and process APIs. |
+| Parallel tasks | [Publication, safe acquisition, worker pool and synchronisation](features/parallel-tasks.md). |
 | Roslyn frontend | Landed. Roslyn parses and binds, and the lowering builds the bound tree. |
 | Lifetime pass | Classification, stable borrows, restricted last-use moves and confined allocation lifetimes implemented. See the [Roadmap](roadmap.md). |
 
@@ -628,17 +627,10 @@ count reaches zero, before children are released, and it is not tied to
 lexical scope. `Dispose()` stays separate. Resurrection is rejected. All of
 this is implemented in [M4](roadmap.md#m4--deterministic-finalisers).
 
-Still open, and not required to start the Roslyn transition:
+Implemented decisions and remaining questions:
 
-1. **Threading.** The runtime stays single-threaded. Threads are outside the
-   compatibility target. They would need a verified concurrent ownership
-   protocol, including atomic counts and safe shared-reference acquisition,
-   and the roadmap does not schedule that work.
-2. **Library surface.** The libraries to build are the ones named in the
-   compatibility target: collections, LINQ, and the small set of types that
-   table already lists. The rest of the .NET BCL is not a target. Each API
-   still needs a lifetime test, and that work waits until the lifetime pass
-   exists.
+1. **Threading.** M17 implements parallel worker-pool tasks with selective atomic counts and safe shared-reference acquisition. Direct OS thread management remains unscheduled.
+2. **Library surface.** M8 and M16 implement the documented collections, LINQ, file, text, time and JSON APIs. The full .NET BCL remains outside the compatibility target.
 3. **`unowned`.** `WeakReference<T>` is the weak surface. A non-zeroing
    `unowned` reference is not decided.
 4. **Exceptions.** Landed in [M5](roadmap.md#m5--exceptions). The unwind path

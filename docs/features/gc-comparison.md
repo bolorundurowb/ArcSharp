@@ -596,9 +596,7 @@ These follow from the memory model. This run does not add evidence for them.
   resident size after its live set has shrunk. A short run will not show that.
   The .NET collector can compact, which is an advantage in the other direction
   over a long run.
-- **The runtime is single-threaded.** The pauses here are workstation pauses
-  on one heap. Server GC, and a program with many threads, are outside this
-  comparison and outside the current compatibility target.
+- **The comparison workloads are single-threaded.** The pauses here are workstation pauses on one heap. Server GC and parallel programs are outside this comparison. M17 separately verifies parallel execution and measures worker throughput.
 - **Finalisers and `using`.** `Dispose()` runs when a `using` block completes
   normally. That is already deterministic. It is a different mechanism from a
   finaliser, and this run does not exercise it.

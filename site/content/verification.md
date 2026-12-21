@@ -7,7 +7,7 @@ description: The end-to-end verification harness, four-platform native CI matrix
 
 ArcSharp's single test gate is `tools/verify.ps1`, which builds the compiler, compiles and executes every sample natively, checks exact stdout, exit codes, and `[arc]` accounting, verifies must-fail diagnostics, runs the Roslyn analyser and language server xUnit suites, checks `ref/ArcSharp.References.Check`, and tests `ArcSharp.Sdk` (including incremental builds and release builds).
 
-Library checks cover [diagnostic origins](./diagnostics), duplicate types, cross-library cycles and warning suppression under `-Werror`. The harness checks `ARC2018` on labelled declarations and runs a multi-file program that calls an `internal` library method.
+Library checks cover [diagnostic origins](/diagnostics), duplicate types, cross-library cycles and warning suppression under `-Werror`. The harness checks `ARC2018` on labelled declarations and runs a multi-file program that calls an `internal` library method.
 
 The [local source reference](/projects-and-tooling#local-source-references) checks build a library with the .NET SDK, run the native application, compare LLVM IR and exercise incremental builds across a shared dependency.
 
@@ -115,6 +115,10 @@ exported call raises an exception, and the verification build reports
 `[arc] alloc=4 dead=4 freed=4 live=0` at shutdown. The harness passed on
 Windows x64, Linux x64, Linux ARM64 and macOS ARM64 for the merged
 [runtime boundary change](https://github.com/bolorundurowb/ArcSharp/actions/runs/49851178557).
+
+## M17 parallel tasks
+
+The M17 fixtures cover graph publication, atomic reference acquisition, worker scheduling, concurrent faults and finalisation, and zero shared-count operations for confined objects. The recorded Windows x64 closeout is 348 passed, 0 failed. See the [parallel tasks guide](/delegates-and-async#parallel-tasks).
 
 ## M16.1 process and console
 

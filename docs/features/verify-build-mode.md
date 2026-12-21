@@ -48,7 +48,7 @@ correctly:
 The exit codes and the program output are therefore the same in both builds.
 Only the accounting is missing: the `[arc] alloc=` line, the `[arc] survivor`
 and `[arc] cycle` leak-report lines, the `[arc-check]` diagnostics and the
-`[arc-stats]` line.
+`[arc-stats]` and `[arc-shared]` lines.
 
 ## Decisions
 

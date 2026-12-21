@@ -20,14 +20,15 @@ The source you write is ordinary C#. It also builds with `dotnet build`, so you 
 |---|---|
 | **Types and members** | Classes, interfaces, structs, generics (with variance, constraints, and `static abstract` members), record classes, enums, properties, indexers, and operator overloads |
 | **Data and libraries** | Arrays, nullable values, `decimal`, UTF-16 strings and formatting, `StringBuilder`, generic collections (`List<T>`, `Dictionary<TKey, TValue>`, `HashSet<T>`, `Queue<T>`, `Stack<T>`), iterators, and LINQ to objects |
-| **Control flow** | `try`/`catch`/`finally`, pattern matching, `using`/`IDisposable`, deterministic `~T()` finalisers, and single-threaded `async`/`await` with `IAsyncDisposable` |
+| **I/O and time** | Files, directories, UTF-8 streams, clocks and streaming JSON |
+| **Control flow** | `try`/`catch`/`finally`, pattern matching, `using`/`IDisposable`, deterministic `~T()` finalisers, and `async`/`await` and parallel `Task.Run` with `IAsyncDisposable` |
 | **Callbacks** | Single and multicast delegates, lambdas, nested closures, local functions, and non-virtual field-like events |
 | **Low-level and interop** | `Span<T>`, `ReadOnlySpan<T>`, `Memory<T>`, managed references, `stackalloc`, scoped `unsafe` pointers and `fixed`, limited reflection, and limited `dynamic` |
 | **Tooling** | `ArcSharp.Sdk` (`dotnet build` / `dotnet run` with incremental builds), `ArcSharp.Analyzers` for ordinary .NET builds, `--verify` accounting, leak reports, and Windows PDB debug info |
 
 ## Quick try-it
 
-If you want to use ArcSharp in a project right away, install a release archive and set `<Project Sdk="ArcSharp.Sdk/0.3.1">` as described in [Getting started](/getting-started) and [Projects and tooling](/projects-and-tooling).
+If you want to use ArcSharp in a project right away, install a release archive and set `<Project Sdk="ArcSharp.Sdk/0.4.0">` as described in [Getting started](/getting-started) and [Projects and tooling](/projects-and-tooling).
 
 To try a sample directly from a clone of the repository on Windows x64:
 
@@ -63,11 +64,11 @@ The guides are ordered from simple, everyday usage to advanced features and comp
 | [Language reference](/language-reference) | The supported C# 12 subset, unsupported constructs, and differences from .NET |
 | [Memory model](/memory-model) | Strong and weak references, deterministic finalisation, breaking cycles, and finding leaks |
 | [Core library and LINQ](/core-library) | Strings, formatting, `decimal`, generic collections, iterators, LINQ, and anonymous types |
-| [Delegates, events and async](/delegates-and-async) | Delegates, closures, local functions, field-like events, and single-threaded `async`/`await` |
+| [Delegates, events and async](/delegates-and-async) | Delegates, closures, local functions, field-like events, and `async`/`await` and parallel `Task.Run` |
 | [Spans, pointers and dynamic](/low-level-and-interop) | Managed references, `Span<T>`, `Memory<T>`, scoped `unsafe` pointers, limited reflection, and `dynamic` |
 | [Command-line reference](/cli-reference) | Every compiler option, verify vs release builds, environment variables, and exit codes |
 | [Diagnostics](/diagnostics) | Roslyn `CS` errors, ArcSharp `ARC2xxx` and `ARC3xxx` codes, and Clang errors |
 | [Troubleshooting](/troubleshooting) | Fixing build failures, exit code 70, leaks, and native debugging with PDBs |
 | [Architecture](/architecture) | Compiler pipeline, object header and `TypeInfo` layout, ARC rules, and the lifetime pass |
 | [Verification & benchmarks](/verification) | The test harness, 4-platform native CI matrix, and .NET GC comparison medians |
-| [Roadmap](/roadmap) | Settled decisions, compatibility target, completed milestones (M1–M15), and the extended base class library plan |
+| [Roadmap](/roadmap) | Settled decisions, compatibility target, completed milestones (M1–M17), and unscheduled future priorities |

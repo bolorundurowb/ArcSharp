@@ -1,11 +1,11 @@
 ---
 title: Roadmap
-description: Settled architectural decisions, the compatibility target, completed milestones M1 through M15, and milestones M16 and M17.
+description: Settled architectural decisions, the compatibility target, completed milestones M1 through M17 and future priorities.
 ---
 
 # Roadmap
 
-ArcSharp develops towards a defined **compatibility target**. Milestones **M1 through M15 are complete**. The remaining milestones cover an extended base class library and parallel tasks.
+ArcSharp develops towards a defined **compatibility target**. Milestones **M1 through M17 are complete**. Further work is evaluated under future priorities.
 
 ## Settled architectural decisions
 
@@ -51,13 +51,13 @@ M16 targets a command-line tool that processes files larger than its read buffer
 | Interfaces, inheritance, generics | Full | Monomorphisation, variance, constraints, virtual/interface generic methods, `static abstract` |
 | Delegates, lambdas, events | Full | Method groups, nested closures, local functions, field-like events |
 | Core library, iterators, LINQ | Full | Strings, `decimal`, 5 collections, iterators, LINQ method & query syntax, anonymous types |
-| `async` / `await` | Full | Single-threaded `Task`/`Task<T>`/`ValueTask` and `await using` |
+| `async` / `await` | Full | Cooperative `Task`/`Task<T>`/`ValueTask`, `await using`, and parallel `Task.Run` |
 | Exceptions & `using` | Full | Full unwind cleanup, runtime exceptions, `IDisposable` |
 | `Span<T>`, `Memory<T>`, `ref` | Full | Stack and array spans, ref locals/returns/fields, Roslyn ref-safety |
 | `WeakReference<T>` | Full | Fields, locals, and generic arguments |
 | Reflection, `dynamic`, `unsafe` | Limited | Metadata inspection, compile-time class `dynamic`, scoped `fixed` pointers |
 
-M17 adopts the [Lean 4 reference-counting model](https://lean-lang.org/doc/reference/latest/Run-Time-Code/Reference-Counting/) as a starting point. Before another worker sees an object, the runtime must make its reachable graph safe to share. Verification covers shared reference loads and replacement, weak promotion, exception delivery and exactly-once finalisation on the last-releasing thread. Existing releases use a single application thread.
+M17 adopts the [Lean 4 reference-counting model](https://lean-lang.org/doc/reference/latest/Run-Time-Code/Reference-Counting/) as a starting point. Before another worker sees an object, the runtime must make its reachable graph safe to share. Verification covers shared reference loads and replacement, weak promotion, exception delivery and exactly-once finalisation on the last-releasing thread. M17 is implemented and verified. See [Parallel tasks](/delegates-and-async#parallel-tasks).
 
 ## Future priorities
 

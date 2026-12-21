@@ -52,13 +52,13 @@ reference requires an intentional lock file update. A build with
 even if the application never uses a type from the package.
 
 ```xml
-<Project Sdk="ArcSharp.Sdk/0.3.1">
+<Project Sdk="ArcSharp.Sdk/0.4.0">
   <PropertyGroup>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Sample.TextTools" Version="1.0.0" />
-    <PackageReference Include="ArcSharp.Analyzers" Version="0.3.1" PrivateAssets="all" />
+    <PackageReference Include="ArcSharp.Analyzers" Version="0.4.0" PrivateAssets="all" />
   </ItemGroup>
 </Project>
 ```

@@ -486,11 +486,9 @@ builds two unreachable cycles.
 
 ## Threads
 
-Reference counts are updated without atomic instructions, so ArcSharp is safe
-only for single-threaded programs. Threads are not supported, and sharing
-objects between threads would corrupt the counts. Threads are outside the
-compatibility target and are listed under
-[Not scheduled](roadmap.md#not-scheduled) in the Roadmap.
+ArcSharp supports parallel tasks on a lazy four-worker native pool. Thread-confined objects use non-atomic counts. Before a worker can observe an object, the runtime publishes its reachable graph and switches its counts to synchronised operations for the rest of its lifetime. Shared reference slots coordinate reads, retains and replacement; weak promotion coordinates with finalisation. Applications must still synchronise compound mutations of shared data.
+
+`Task.Run(Action)`, `Task.Run<T>(Func<T>)`, `Task.WhenAll(Task[])` and `Task.WhenAll(Task, Task)` support parallel jobs. `Environment.CurrentManagedThreadId` identifies the executing thread. `System.Threading.Interlocked` supports `int` overloads of `Increment`, `Decrement`, `Add`, `Exchange` and `CompareExchange`, and `long` overloads of `Increment`, `Add` and `Read`. See [Parallel tasks](features/parallel-tasks.md). Direct thread management is outside the supported subset.
 
 ## Managed references
 
@@ -534,7 +532,7 @@ including inside a library. `WeakReference<T>` can break a back-edge.
 Atomic counts alone will not make threading safe. Loading a shared pointer
 and then retaining it can race with its final release. Threading also requires
 safe shared-reference acquisition, weak promotion, synchronisation, and
-reclamation. The runtime remains single-threaded until that protocol is verified.
+reclamation. M17 implements and verifies that protocol. See [Safe reference acquisition](features/parallel-tasks-safe-acquisition.md).
 
 ## Performance
 

@@ -23,7 +23,7 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 | `--clang <path>` | `clang` on `PATH` | Clang driver used to compile the C runtime and link the native executable |
 | `--runtime <path>` | `runtime/arc_runtime.c` | Path to `arc_runtime.c` (keep `arc_decimal.inc` and `arc_strings.inc` beside it) |
 | `--run` | Off | Execute the native binary immediately after linking |
-| `--verify` | Off | Compile the runtime with `-DARC_VERIFY`: enables the `[arc]` line, `ARC_CHECK`, `ARC_LEAKS`, and `ARC_STATS` |
+| `--verify` | Off | Compile the runtime with `-DARC_VERIFY`: enables the `[arc]` line, `ARC_CHECK`, `ARC_LEAKS`, `ARC_STATS`, and `ARC_SHARED_STATS` |
 | `-O0`, `-O1`, `-O2`, `-O3` | `-O0` | LLVM optimisation level run in-process before writing the object file |
 | `--no-bounds` | Off | Omit ordinary array bounds checks (pinned array pointer offsets still check bounds) |
 | `--library` | Off | Compile a native shared library (`.dll`, `.so`, or `.dylib`) without requiring `Main` |
@@ -86,6 +86,7 @@ In a program built with `--verify`, these environment variables control diagnost
 |---|---|
 | `ARC_LEAKS=1` | Prints every surviving object (`root=static` or `root=unreachable`), its source site, allocation call stack, and any unreachable cycles |
 | `ARC_CHECK=1` | Enables runtime ARC checking mode; traps retain/release of a dead object, negative counts, or weak loads of freed memory with `[arc-check]` and exit code `70` |
+| `ARC_SHARED_STATS=1` | Prints `[arc-shared] retain=R release=S` for shared-object reference count operations in a verification build |
 | `ARC_STATS=1` | Prints `[arc-stats] retain=R release=S` on stderr after the `[arc]` line |
 
 For the compiler itself on macOS ARM64:

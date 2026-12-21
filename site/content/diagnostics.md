@@ -126,7 +126,7 @@ The program remains legal, but an intact cycle leaks at run time. Break real cyc
 
 ### `ARC3300` *(reserved)*
 
-**Warning — Reserved for future cross-thread sharing checks.** Threads are currently outside the compatibility target.
+**Warning — Reserved for future cross-thread sharing checks.** M17 supports parallel worker-pool tasks. Direct OS thread management is outside the compatibility target. The diagnostic is reserved and is not reported.
 
 ## Errors from Clang and the linker
 

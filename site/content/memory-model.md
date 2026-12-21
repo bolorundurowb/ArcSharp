@@ -216,6 +216,8 @@ $env:ARC_LEAKS = "1"
 
 You can also set `ARC_CHECK=1` (verifies retain/release invariants at run time) or `ARC_STATS=1` (prints `[arc-stats] retain=R release=S`) on any `--verify` build.
 
-## Single-threaded contract
+## Parallel task contract
 
-Reference counts are updated with non-atomic operations. ArcSharp is designed for single-threaded programs; threads are not supported and are outside the compatibility target. Asynchronous code (`async`/`await`) runs cooperatively on the single thread.
+ArcSharp supports parallel tasks on a lazy four-worker native pool. Thread-confined objects use non-atomic counts. Before a worker can observe an object, the runtime publishes its reachable graph and switches its counts to synchronised operations for the rest of its lifetime. Shared reference slots coordinate reads, retains and replacement; weak promotion coordinates with finalisation. Applications must still synchronise compound mutations of shared data.
+
+See [Parallel tasks](/delegates-and-async#parallel-tasks).

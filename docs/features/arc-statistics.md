@@ -10,6 +10,10 @@ After the accounting line, the runtime prints one extra line to stderr:
 The `[arc] alloc=... live=...` line is unchanged. The harness matches that line
 and does not read `[arc-stats]`.
 
+## Shared-object statistics
+
+Set `ARC_SHARED_STATS=1` in a verification build to print `[arc-shared] retain=R release=S`. A confined workload should report zero shared operations. See [Parallel tasks](parallel-tasks.md).
+
 ## Implementation decisions
 
 - The line is opt-in. The counters advance on every verify-mode run, and only the print

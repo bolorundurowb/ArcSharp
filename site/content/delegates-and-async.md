@@ -1,6 +1,6 @@
 ---
 title: Delegates, events and async
-description: Single and multicast delegates, lambdas, nested closures, local functions, field-like events, and single-threaded async/await in ArcSharp.
+description: Single and multicast delegates, lambdas, nested closures, local functions, field-like events, and async/await and parallel tasks in ArcSharp.
 ---
 
 # Delegates, events and async
@@ -89,9 +89,9 @@ class Button
 
 Custom `add`/`remove` accessors, `virtual`/`abstract`/`override`/`extern` events, and events on interfaces or structs report `ARC3001`.
 
-## Single-threaded `async` and `await`
+## `async` and `await`
 
-ArcSharp supports `async` class methods returning `Task`, `Task<T>`, or `ValueTask`, running cooperatively on the single thread.
+ArcSharp supports `async` class methods returning `Task`, `Task<T>`, or `ValueTask`, with cooperative suspension and optional parallel worker jobs.
 
 ```csharp Cooperative async method and Task<int> Main
 using System;
@@ -113,13 +113,13 @@ class Program
 }
 ```
 
-Both `Main()` and `Main(string[] args)` can return `Task` or `Task<int>`. The runtime drives the single-threaded scheduler until the entry task completes. A `Task<int>` supplies the process exit code.
+Both `Main()` and `Main(string[] args)` can return `Task` or `Task<int>`. The runtime drives the scheduler until the entry task completes. A `Task<int>` supplies the process exit code.
 
 ### Supported async library surface
 
 | Type | Supported members |
 |---|---|
-| `Task` | `IsCompleted`, `GetAwaiter()`, `Task.CompletedTask`, `Task.FromResult<T>(T)`, `Task.Yield()` |
+| `Task` | `IsCompleted`, `GetAwaiter()`, `Task.CompletedTask`, `Task.FromResult<T>(T)`, `Task.Yield()`, `Task.Run(Action)`, `Task.Run<T>(Func<T>)`, `Task.WhenAll(Task[])`, `Task.WhenAll(Task, Task)` |
 | `Task<T>` | `IsCompleted`, `GetAwaiter()` |
 | `ValueTask` | `ValueTask(Task)`, `ValueTask.CompletedTask`, `AsTask()`, `GetAwaiter()` |
 | `IAsyncDisposable` | `ValueTask DisposeAsync()` |
@@ -131,6 +131,12 @@ Both `Main()` and `Main(string[] args)` can return `Task` or `Task<int>`. The ru
 - Exceptions thrown across an `await` are captured on the task and rethrown at the await site, where `try`/`catch`/`finally` handles them normally (including awaited `catch` and `finally` blocks).
 - `await using` works on reference types implementing `IAsyncDisposable` and awaits `DisposeAsync()` on normal exit, `return`, loop exit, and exception unwinding.
 - At program exit, any remaining queued continuations are released so their saved locals are reclaimed (`live=0`).
+
+## Parallel tasks
+
+`Task.Run(Action)`, `Task.Run<T>(Func<T>)`, `Task.WhenAll(Task[])` and `Task.WhenAll(Task, Task)` support parallel jobs. `Environment.CurrentManagedThreadId` identifies the executing thread. `System.Threading.Interlocked` supports `int` overloads of `Increment`, `Decrement`, `Add`, `Exchange` and `CompareExchange`, and `long` overloads of `Increment`, `Add` and `Read`.
+
+ArcSharp supports parallel tasks on a lazy four-worker native pool. Thread-confined objects use non-atomic counts. Before a worker can observe an object, the runtime publishes its reachable graph and switches its counts to synchronised operations for the rest of its lifetime. Shared reference slots coordinate reads, retains and replacement; weak promotion coordinates with finalisation. Applications must still synchronise compound mutations of shared data. Direct OS thread management is outside the supported subset. See [Memory model](/memory-model#parallel-task-contract) and [Verification](/verification#m17-parallel-tasks).
 
 ### Async limits
 

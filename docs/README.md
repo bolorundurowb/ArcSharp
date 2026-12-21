@@ -116,8 +116,6 @@ for supported constructs and known issues.
 - [Installer](features/installer.md)
 - [Comparing ArcSharp with the .NET garbage collector](features/gc-comparison.md)
 
-## Planned features
-
 - [Shared source libraries design](features/source-libraries.md)
 
 ## Logo

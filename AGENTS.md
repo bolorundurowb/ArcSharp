@@ -143,7 +143,7 @@ honoured, and a namespace is part of a type's identity. A global
 
 The verification baseline, the lifetime pass, deterministic finalisers, and
 exceptions have landed, and so has M6, the ordinary C# surface. The roadmap
-records M7 through M15 as complete. M16, the extended base class library, is next in
+records M1 through M17 as complete. Future priorities are unscheduled in
 the [Roadmap](docs/roadmap.md). A defect in the emitter or the runtime may still
 be fixed. A defect in binding is fixed in the Roslyn lowering.
 
@@ -205,7 +205,7 @@ These rules are what keep every sample at `live=0`. They are described in
   reference temporary must add it to `_stmtTemps` unless ownership was
   transferred or the lifetime pass proved a borrow.
 - **Exceptions unwind through a pending flag.** `throw` stores the exception in
-  the global `arc_exception`. After every call and every runtime check that can
+  the thread-local `arc_exception` through `arc_set_exception`. After every call and every runtime check that can
   fail, the emitter calls `EmitPendingCheck`, which releases `_stmtTemps`, the
   open pin lists and the struct temporaries, then branches to the nearest
   handler or to `func.unwind`. An owned value that is in flight and not yet in
@@ -231,14 +231,10 @@ These rules are what keep every sample at `live=0`. They are described in
   reaches zero during `__deinit` is queued on a worklist, not recursed, so do
   not add a recursive release path. A release made by user code drains the
   worklist at once, so a finaliser's own releases finalise at that statement.
-  While the chain runs the runtime holds `strong` at one, and a count above
-  zero afterwards aborts the process (`ResurrectionException`, exit code 70).
+  While the chain runs the runtime holds `strong` at `ARC_FINALISE_BIAS`, and a positive count after removing that bias aborts the process (`ResurrectionException`, exit code 70).
   `~T()` is accepted on classes only. `GC.SuppressFinalize` sets a flag bit in
   the weak word, and `GC.ReRegisterForFinalize` stays rejected.
-- **The current runtime is single-threaded with non-atomic counts.** Preserve
-  this invariant until the publication and shared-reference protocols in M17
-  are implemented. M17 plans worker-pool tasks with non-atomic counts for
-  confined objects and synchronised counts for shared graphs.
+- **Confined objects use non-atomic counts; published objects use synchronised counts.** Preserve the [publication](docs/features/parallel-tasks-publication.md) and [safe acquisition](docs/features/parallel-tasks-safe-acquisition.md) protocols. Publish reachable graphs before workers observe them, keep shared mode permanent, coordinate shared slot acquisition and replacement, and keep pending exceptions and destruction worklists thread-local.
 
 Over-retaining is acceptable. Eliding ARC operations requires a lifetime
 proof that preserves destruction timing. Every heap object keeps the same
@@ -252,7 +248,7 @@ the symbols, and the runtime.
 
 | Object | Layout (byte offsets) |
 |---|---|
-| Header (all heap objects) | `strong` at 0, `weak` at 8, `TypeInfo*` at 16. The weak word holds the weak count in its low 32 bits, the "finalisation suppressed" flag at bit 32, and the "finaliser running" flag at bit 33. Only the runtime touches those bits |
+| Header (all heap objects) | `strong` at 0, `weak` at 8, `TypeInfo*` at 16. The weak word holds the weak count in its low 32 bits, the "finalisation suppressed" flag at bit 32, the "finaliser running" flag at bit 33, and the shared flag at bit 34. Only the runtime touches those bits |
 | Class instance | Field `i` at `24 + 8 * i` (`FieldSymbol.ByteOffset`) |
 | Struct value | Field at `ByteOffset` (`8 * i` when no earlier field is a struct; a nested struct spans several slots); size is `HeapSize` bytes (whole 8-byte slots) |
 | Array | Length at 24, element `TypeInfo*` at 32, exact element-type identity at 40, elements at 48 |
@@ -507,9 +503,9 @@ The [compatibility target](docs/roadmap.md#compatibility-target) is the language
   the tasks and asynchronous disposal APIs in `corelib/Tasks.cs` and
   `corelib/AsyncDisposable.cs`, `decimal` arithmetic and conversions (no parsing, rounding methods or format
   strings), [limited reflection](docs/features/reflection.md), the exception
-  types in `corelib`, and the `GC` calls
+  types in `corelib`, the [file, text](docs/features/files-and-text.md) and [time and JSON](docs/features/time-and-json.md) APIs, the [parallel task and Interlocked APIs](docs/features/parallel-tasks.md), and the `GC` calls
   `SuppressFinalize`, `Collect` and `WaitForPendingFinalizers`
-- Threads, which the non-atomic refcounts do not support
+- Direct OS thread management and threading APIs outside the documented worker-pool subset
 
 The Roslyn analyser in `analyzers/ArcSharp.Analyzers` flags the unsupported
 constructs and possible strong cycles from an ordinary `dotnet build`. It does

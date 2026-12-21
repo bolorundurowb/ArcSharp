@@ -75,7 +75,7 @@ and unrestricted threading APIs are outside the target. M17 adds parallel tasks.
 | Generics | Full | Monomorphisation, inference, virtual and interface generic methods, static abstract members, variance, and constraints. | [Shipped](#where-we-are) | Each closed type is specialised ahead of time. A single shared representation for all type arguments is not the plan. |
 | Delegates, events | Full | Single and multicast delegates over method groups, local functions and nested lambdas, with captures, and `Action`, `Func` and `Predicate<T>`. Non-virtual field-like events on classes support subscription and removal. | [M7](#m7--delegates-lambdas-and-events) | The capture is an ARC object. Strong captures stay strong, and `ARC3100` still applies. |
 | LINQ | Full | LINQ to objects in method syntax and query syntax, with anonymous types. `Cast`, `OfType` and the equality-comparer overloads are not provided. | [M8](#m8--core-library-iterators-and-linq) | A library written against delegates, generics, iterators, and the core collections. Query syntax lowers to those methods. See [LINQ](features/linq.md). |
-| `async` / `await` | Full | Class methods returning `Task`, `Task<T>` or `ValueTask`, with one-thread continuations and `await using`. See [async limits](features/async.md#limits). | [M9](#m9--async-and-await) | A state machine whose suspended locals follow the ARC rules. Continuations run on one thread. |
+| `async` / `await` | Full | Class methods returning `Task`, `Task<T>` or `ValueTask`, with cooperative continuations, worker-pool jobs and `await using`. See [async limits](features/async.md#limits). | [M9](#m9--async-and-await) | A state machine whose suspended locals follow the ARC rules. M17 adds synchronised task completion and parallel worker jobs. |
 | Exceptions | Full | `try`, `catch`, `finally`, `throw`, and a small `System` exception library. Exception filters and throw expressions are rejected. | [Shipped](#where-we-are) | Every unwind path releases live references. Finalisation and `using` both run on that path. |
 | `IDisposable` / `using` | Full | `using` runs `Dispose()` on normal completion, on `return`, and while an exception unwinds, then releases the resource. | [Shipped](#where-we-are) | Disposal stays an explicit call. A finaliser does not call `Dispose()`. |
 | `Span<T>` / `ref` struct | Full | A `ref` that would outlive the call is rejected. | [M10](#m10--spans-and-ref-structs) | Roslyn's escape rules stay. Stack storage does not, by itself, keep a heap object alive. |
@@ -914,7 +914,7 @@ and ARC accounting at shutdown.
 These options are ranked by feasibility and value to small native applications. Each would require a separate scope decision.
 
 1. **Overlapping asynchronous I/O.** Timers, cancellation and an external completion queue would allow a single application thread to serve several pending operations. This directly extends M16 for tools that spend time waiting.
-2. **Explicit OS threads.** Direct thread creation, joining and thread-affine APIs would extend the worker-pool surface planned in M17.
+2. **Explicit OS threads.** Direct thread creation, joining and thread-affine APIs would extend the worker-pool surface implemented in M17.
 3. **Compiled NuGet dependencies.** Even packages using only supported BCL calls need dependency resolution, CIL and metadata translation, and ARC rules for stores, returns and unwinding. M14 addresses libraries available as source. Reconsider CIL input only if identified binary-only packages justify that investment.
 
 
@@ -948,7 +948,7 @@ than the compiler.
 | Unsupported construct (`ARC3001`) | Error | Implemented | A construct this compiler cannot lower. Each milestone removes the entries it makes supported. |
 | Possible strong cycle (`ARC3100`) | Warning | Implemented | Classes whose strong fields can reach each other. The program stays legal, and an ignored warning leaks. `WeakReference<T>` is not an edge. |
 | ARC and CLR disagree (`ARC3200`) | Info | Implemented | `GC.Collect()` and `GC.WaitForPendingFinalizers()` are no-ops. Only these two calls report it today. `GC.KeepAlive` is not in the library, and a `TryGetTarget` check that waits for a collection is not detected. |
-| Threads (`ARC3300`) | Warning | Reserved | Reserved for cross-thread sharing diagnostics. M17 must define the supported sharing rules before assigning this warning. |
+| Threads (`ARC3300`) | Warning | Reserved | Reserved for cross-thread sharing diagnostics. M17 defines supported worker-pool sharing; the warning remains reserved. |
 
 `ARC3xxx` is reserved for this catalogue. Ordinary compiler errors use the code
 range of the stage that reports them.

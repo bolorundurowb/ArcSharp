@@ -242,9 +242,7 @@ finalisation contract is in the [memory model](memory-model.md#finalisation).
 
 ### ARC3300 (reserved)
 
-**Warning, planned.** Threads and other cross-thread sharing. Reference counts
-are non-atomic, so such code is unsound rather than merely unimplemented. The
-id is reserved in the shared catalogue but is not reported yet.
+**Warning, reserved.** The id remains in the shared catalogue and is not reported. M17 supports parallel tasks with synchronised shared ARC; direct OS thread management remains outside the target. See [Parallel tasks](features/parallel-tasks.md).
 
 ## Errors from clang
 

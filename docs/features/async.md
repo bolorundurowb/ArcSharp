@@ -1,6 +1,6 @@
 # Async methods and tasks
 
-ArcSharp runs async methods and their continuations on a single thread. An
+ArcSharp uses cooperative async state machines and supports parallel jobs through `Task.Run`. An
 async method starts running when called and returns its task when it finishes
 or reaches an incomplete awaitable. An await of an already completed task
 continues immediately. `Task.Yield()` forces a suspension and queues the
@@ -54,7 +54,7 @@ exceptions in those same locals, so `DisposeAsync()` and `finally` can suspend.
 
 | Type | Members |
 |---|---|
-| `Task` | `IsCompleted`, `GetAwaiter()`, `CompletedTask`, `FromResult<T>(T)`, `Yield()` |
+| `Task` | `IsCompleted`, `GetAwaiter()`, `CompletedTask`, `FromResult<T>(T)`, `Yield()`, `Run(Action)`, `Run<T>(Func<T>)`, `WhenAll(Task[])`, `WhenAll(Task, Task)` |
 | `Task<T>` | `IsCompleted`, `GetAwaiter()` |
 | `ValueTask` | `ValueTask(Task)`, `CompletedTask`, `AsTask()`, `GetAwaiter()` |
 | `IAsyncDisposable` | `ValueTask DisposeAsync()` |
@@ -67,10 +67,16 @@ The [verification suite](../verification.md) checks both the observable output
 and ARC accounting for suspension, resumption, fault propagation and
 asynchronous disposal.
 
+## Parallel execution
+
+`Task.Run(Action)`, `Task.Run<T>(Func<T>)`, `Task.WhenAll(Task[])` and `Task.WhenAll(Task, Task)` support parallel jobs. `Environment.CurrentManagedThreadId` identifies the executing thread. `System.Threading.Interlocked` supports `int` overloads of `Increment`, `Decrement`, `Add`, `Exchange` and `CompareExchange`, and `long` overloads of `Increment`, `Add` and `Read`.
+
+ArcSharp supports parallel tasks on a lazy four-worker native pool. Thread-confined objects use non-atomic counts. Before a worker can observe an object, the runtime publishes its reachable graph and switches its counts to synchronised operations for the rest of its lifetime. Shared reference slots coordinate reads, retains and replacement; weak promotion coordinates with finalisation. Applications must still synchronise compound mutations of shared data. See [Parallel tasks](parallel-tasks.md).
+
 ## Limits
 
 The supported awaitables are `Task`, `Task<T>`, `ValueTask` and the value
-returned by `Task.Yield()`. The task library is cooperative and single-threaded.
+returned by `Task.Yield()`. Parallel jobs use the [native worker pool](parallel-tasks-worker-pool.md).
 Custom awaitables, `ValueTask<T>`, async lambdas, async local functions,
 async iterators, `async void` and async struct methods are outside this subset.
 `await using` requires a reference type implementing `IAsyncDisposable`.

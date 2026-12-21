@@ -53,7 +53,7 @@ Every heap object uses uniform 8-byte slots and starts with the same 24-byte hea
 ```c ObjHeader in runtime/arc_runtime.c
 typedef struct ObjHeader {
     intptr_t   strong;   // strong reference count
-    intptr_t   weak;     // low 32 bits: weak count (+1 while live); bits 32-33: finaliser flags
+    intptr_t   weak;     // low 32 bits: weak count (+1 while live); bits 32-33: finaliser flags; bit 34: shared
     TypeInfo*  type;     // pointer to static type descriptor
 } ObjHeader;
 ```
@@ -82,7 +82,7 @@ The emitter enforces these invariants to guarantee balanced counts (`live=0` for
 1. **Owned (+1) by default:** `new` and reference-returning calls yield +1. Shared reads retain to +1. The lifetime pass skips retains and releases when it proves a borrow, a last-use move, or a confined allocation.
 2. **Consume +1 exactly once:** storing an owned value into a local, field, or array element transfers ownership with `arc_assign_take` (releases old slot, does not retain new). Storing a borrowed value uses `arc_store_strong` (retains then stores).
 3. **Statement temporaries:** unstored reference temporaries are tracked in `_stmtTemps` and released at the end of the full statement.
-4. **Exception unwinding:** exceptions use a pending flag (`arc_exception`) checked after calls and runtime checks. On throw, the emitter releases `_stmtTemps`, open owner pins, and struct temporaries before branching to the nearest handler or `func.unwind`. `try` and `using` run protected cleanup on every path.
+4. **Exception unwinding:** exceptions use a thread-local pending flag (`arc_exception`) checked after calls and runtime checks. On throw, the emitter releases `_stmtTemps`, open owner pins, and struct temporaries before branching to the nearest handler or `func.unwind`. `try` and `using` run protected cleanup on every path.
 5. **Single exit:** reference-typed locals start as `null` and are released at `func.exit`.
 6. **Iterative destruction:** `arc_release` invokes `arc_destroy` when `strong` hits zero. `arc_destroy` runs the user finaliser chain (derived before base) and then `<Type>__deinit`. Nested zero-count releases during teardown are queued on an explicit worklist so deep graphs never overflow the stack.
 
@@ -97,13 +97,17 @@ The lifetime pass (`src/Binding/LifetimeAnalysis.cs`) classifies reference value
 
 During `-O1` to `-O3`, LLVM optimises the generated module in-process via LLVMSharp. `arc_retain`, `arc_release`, and related runtime functions remain opaque external declarations so LLVM cannot reorder or elide releases that trigger finalisers.
 
+## Parallel execution
+
+ArcSharp supports parallel tasks on a lazy four-worker native pool. Thread-confined objects use non-atomic counts. Before a worker can observe an object, the runtime publishes its reachable graph and switches its counts to synchronised operations for the rest of its lifetime. Shared reference slots coordinate reads, retains and replacement; weak promotion coordinates with finalisation. Applications must still synchronise compound mutations of shared data. The worker pool isolates pending exceptions and destruction worklists per thread and synchronises task completion. See [Parallel tasks](/delegates-and-async#parallel-tasks).
+
 ## Runtime boundary
 
 `runtime/arc_runtime.c` (with `arc_strings.inc` and `arc_decimal.inc`) is portable C11 using only the standard library. Verification accounting, `ARC_CHECK`, `ARC_LEAKS`, and `ARC_STATS` are guarded by `#ifdef ARC_VERIFY` (enabled only with `--verify`), with minimal stubs in the `#else` branch so release builds link cleanly with zero accounting overhead.
 
 [Native library exports](/projects-and-tooling#native-shared-libraries) use
 an atomic entry flag and thread-local ownership to keep calls on a single
-native thread. ARC counts within the runtime remain non-atomic. At shutdown,
+native thread. ARC counts are non-atomic for confined objects and synchronised for published graphs. At shutdown,
 the runtime uses compiler-generated tables of static reference slots,
 including references inside static structs.
 
