@@ -74,7 +74,7 @@ objects. Native Windows builds include a PDB for source-level stepping.
 | Types and members | Classes, interfaces, structs, generics, record classes, properties and indexers |
 | Data and libraries | Arrays, nullable values, `decimal`, strings and formatting, generic collections and LINQ to objects |
 | I/O and time | File and directory operations, UTF-8, streams, elapsed time, UTC timestamps and streaming JSON |
-| Control flow | Exceptions, pattern matching, iterators, `using` and `async` and `await`, parallel `Task.Run` |
+| Control flow | Exceptions, pattern matching, iterators, `using`, `async` and `await`, parallel `Task.Run` and `Task.Delay` |
 | Callbacks | Delegates, lambdas, local functions and non-virtual field-like events |
 | Memory access | Spans, managed references, stack allocation and scoped pointers |
 

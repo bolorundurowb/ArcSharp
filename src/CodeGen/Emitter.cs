@@ -228,6 +228,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         Declare("arc_sched_lock", "void");
         Declare("arc_sched_unlock", "void");
         Declare("arc_sched_wait", "void");
+        Declare("arc_sched_now_ms", "i64");
+        Declare("arc_sched_wait_ms", "void", "i64");
         Declare("arc_sched_notify_all", "void");
         Declare("arc_current_thread_id", "i64");
         Declare("arc_current_thread_id_i32", "i32");
@@ -2367,6 +2369,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             "Parallel_Lock" => EmitVoidNativeCall("arc_sched_lock", []),
             "Parallel_Unlock" => EmitVoidNativeCall("arc_sched_unlock", []),
             "Parallel_Wait" => EmitVoidNativeCall("arc_sched_wait", []),
+            "Parallel_NowMilliseconds" => Call("arc_sched_now_ms", []),
+            "Parallel_WaitMilliseconds" => EmitVoidNativeCall("arc_sched_wait_ms", [new("i64", args[0])]),
             "Parallel_NotifyAll" => EmitVoidNativeCall("arc_sched_notify_all", []),
             "Parallel_CurrentThreadId" => Call("arc_current_thread_id", []),
             "Parallel_CurrentThreadIdI32" => Call("arc_current_thread_id_i32", []),

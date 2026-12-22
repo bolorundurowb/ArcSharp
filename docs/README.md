@@ -82,6 +82,7 @@ for supported constructs and known issues.
 - [Iterators](features/iterators.md)
 - [LINQ and anonymous types](features/linq.md)
 - [Async methods and tasks](features/async.md)
+- [Async timers and external completion](features/async-timers.md)
 - [Array-backed Memory<T>](features/memory.md)
 - [Managed references](features/array-ref-locals.md)
 - [Spans and stack allocation](features/array-spans.md)

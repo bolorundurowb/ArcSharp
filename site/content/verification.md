@@ -116,6 +116,10 @@ exported call raises an exception, and the verification build reports
 Windows x64, Linux x64, Linux ARM64 and macOS ARM64 for the merged
 [runtime boundary change](https://github.com/bolorundurowb/ArcSharp/actions/runs/49851178557).
 
+## M18.1 timers
+
+The macOS ARM64 harness recorded 349 passed, 0 failed. The timer fixtures checked finite, zero and infinite delays, invalid arguments, and timer progress while all CPU workers were occupied, with balanced ARC accounting.
+
 ## M17 parallel tasks
 
 The M17 fixtures cover graph publication, atomic reference acquisition, worker scheduling, concurrent faults and finalisation, and zero shared-count operations for confined objects. The recorded Windows x64 closeout is 348 passed, 0 failed. See the [parallel tasks guide](/delegates-and-async#parallel-tasks).

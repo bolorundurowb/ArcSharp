@@ -34,6 +34,12 @@ namespace System.Threading
         {
         }
 
+        internal static long NowMilliseconds() => 0;
+
+        internal static void WaitMilliseconds(long milliseconds)
+        {
+        }
+
         internal static void NotifyAll()
         {
         }

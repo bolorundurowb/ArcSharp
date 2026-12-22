@@ -40,7 +40,7 @@ ArcSharp develops towards a defined **compatibility target**. Milestones **M1 th
 | **M15 — Native library exports** | [Native shared libraries](/projects-and-tooling#native-shared-libraries) with an explicit C ABI, lifecycle and error statuses. C and .NET host checks cover all four [native targets](/verification#m15-native-library-exports). | Complete |
 | **M16 — Extended base class library** | [Command-line arguments, standard streams and environment lookup](/core-library#process-and-console), [files, directories, UTF-8 text and integer parsing](/core-library#files-and-text), [clocks and streaming JSON](/core-library#time-and-json) | Complete |
 | **M17 — Parallel tasks and selective atomic reference counting** | Worker-pool `Task.Run`/`await`, `Interlocked`, non-atomic ARC for confined objects and synchronised ARC for shared graphs | Complete |
-| **[M18 — Overlapping asynchronous I/O](#m18-overlapping-asynchronous-io)** | Timers, cancellation, task composition, async file and stream operations, completion queue | Planned |
+| **[M18 — Overlapping asynchronous I/O](#m18-overlapping-asynchronous-io)** | Timers, cancellation, task composition, async file and stream operations, completion queue | In progress |
 | **[M19 — Core library completeness](#m19-core-library-completeness)** | Numerics, strings, utilities, collections, arrays, memory, files, typed JSON and synchronisation | Planned |
 | **[M20 — Networking](#m20-networking)** | DNS, TCP/UDP sockets, URI, TLS, HTTP client and HTTP server | Planned |
 
@@ -69,7 +69,7 @@ M17 adopts the [Lean 4 reference-counting model](https://lean-lang.org/doc/refer
 
 M18 will allow a single application thread to continue processing while independent file operations are pending, using the existing async scheduler. This is a planned capability.
 
-1. Extend the scheduler with external completions, monotonic timers and `Task.Delay`, without busy waiting.
+1. **Implemented.** Extend the scheduler with external completions, monotonic timers and [`Task.Delay`](/delegates-and-async#timers), without busy waiting.
 2. Add cancellation tokens and sources, cancellation exceptions, `Task.IsCanceled`, `Task.WhenAny` and completion of `Task.WhenAll` across faults and cancellation.
 3. Add byte-array `ReadAsync`, `WriteAsync`, `FlushAsync` and `CopyToAsync` on streams. Regular files use a separate bounded native I/O executor, allowing the CPU worker pool to remain available. Start with one pending operation per file stream and concurrent operations on independent streams. Queued work can be cancelled; an active native call completes and reports its outcome.
 4. Add `DisposeAsync` and the async byte and text file convenience methods. Keep handles, tasks and buffers alive until the native operation has safely ended. Drain work and release all request roots at shutdown.

@@ -660,7 +660,7 @@ collections, LINQ, tasks, reflection, exceptions, files, UTF-8, time and streami
 | `weak.TryGetTarget(out T target)` | Returns `true` and a strong reference if the target is alive |
 | `weak.SetTarget(target)` | |
 | `List<T>`, `Dictionary<TKey, TValue>`, `HashSet<T>`, `Queue<T>`, `Stack<T>` | Count, indexers, generic enumeration and the other members listed in [Collections](features/collections.md) |
-| `Task.CompletedTask`, `Task.FromResult(value)`, `Task.Yield()` | Completed tasks and cooperative suspension |
+| `Task.CompletedTask`, `Task.FromResult(value)`, `Task.Yield()`, `Task.Delay(int)`, `Task.Delay(TimeSpan)` | Completed tasks, cooperative suspension and [monotonic delays](features/async-timers.md) |
 | `Task`, `Task<T>`, `ValueTask`, `IAsyncDisposable` | See [Async methods and tasks](features/async.md) |
 | `typeof(T)`, `object.GetType()`, `Type.Name`, `Type.BaseType`, `Type.GetFields()`, `Type.GetMethods()` | Inspect metadata for supported types and their emitted public members. See [Limited reflection](features/reflection.md). |
 | Files, directories, streams, UTF-8, integer `TryParse`, ordinal comparisons | [Files and text](features/files-and-text.md) |

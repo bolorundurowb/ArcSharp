@@ -119,7 +119,7 @@ Both `Main()` and `Main(string[] args)` can return `Task` or `Task<int>`. The ru
 
 | Type | Supported members |
 |---|---|
-| `Task` | `IsCompleted`, `GetAwaiter()`, `Task.CompletedTask`, `Task.FromResult<T>(T)`, `Task.Yield()`, `Task.Run(Action)`, `Task.Run<T>(Func<T>)`, `Task.WhenAll(Task[])`, `Task.WhenAll(Task, Task)` |
+| `Task` | `IsCompleted`, `GetAwaiter()`, `Task.CompletedTask`, `Task.FromResult<T>(T)`, `Task.Yield()`, `Task.Run(Action)`, `Task.Run<T>(Func<T>)`, `Task.WhenAll(Task[])`, `Task.WhenAll(Task, Task)`, `Task.Delay(int)`, `Task.Delay(TimeSpan)` |
 | `Task<T>` | `IsCompleted`, `GetAwaiter()` |
 | `ValueTask` | `ValueTask(Task)`, `ValueTask.CompletedTask`, `AsTask()`, `GetAwaiter()` |
 | `IAsyncDisposable` | `ValueTask DisposeAsync()` |
@@ -137,6 +137,10 @@ Both `Main()` and `Main(string[] args)` can return `Task` or `Task<int>`. The ru
 `Task.Run(Action)`, `Task.Run<T>(Func<T>)`, `Task.WhenAll(Task[])` and `Task.WhenAll(Task, Task)` support parallel jobs. `Environment.CurrentManagedThreadId` identifies the executing thread. `System.Threading.Interlocked` supports `int` overloads of `Increment`, `Decrement`, `Add`, `Exchange` and `CompareExchange`, and `long` overloads of `Increment`, `Add` and `Read`.
 
 ArcSharp supports parallel tasks on a lazy four-worker native pool. Thread-confined objects use non-atomic counts. Before a worker can observe an object, the runtime publishes its reachable graph and switches its counts to synchronised operations for the rest of its lifetime. Shared reference slots coordinate reads, retains and replacement; weak promotion coordinates with finalisation. Applications must still synchronise compound mutations of shared data. Direct OS thread management is outside the supported subset. See [Memory model](/memory-model#parallel-task-contract) and [Verification](/verification#m17-parallel-tasks).
+
+## Timers
+
+`Task.Delay(int)` and `Task.Delay(TimeSpan)` use a monotonic scheduler deadline without occupying a CPU worker. Zero milliseconds completes immediately, minus one remains pending indefinitely and other negative integral durations or durations above 4,294,967,294 milliseconds are rejected. Expired deadlines are processed by the scheduler or when `Task.IsCompleted` is queried. Pending tasks are released when the scheduler shuts down.
 
 ### Async limits
 

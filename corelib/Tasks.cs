@@ -17,6 +17,7 @@ public class Task
         get
         {
             NativeParallel.Lock();
+            AsyncScheduler.PollExternalUnlocked();
             bool done = _completed;
             NativeParallel.Unlock();
             return done;
@@ -101,6 +102,32 @@ public class Task
         {
             await task2;
         }
+    }
+
+    public static Task Delay(int millisecondsDelay)
+    {
+        return DelayMilliseconds(millisecondsDelay);
+    }
+
+    public static Task Delay(TimeSpan delay)
+    {
+        return DelayMilliseconds((long)delay.TotalMilliseconds);
+    }
+
+    private static Task DelayMilliseconds(long millisecondsDelay)
+    {
+        if (millisecondsDelay < -1 || millisecondsDelay > 4294967294L)
+        {
+            throw new ArgumentOutOfRangeException("delay");
+        }
+        if (millisecondsDelay == 0)
+        {
+            return CompletedTask;
+        }
+
+        Task task = new Task();
+        AsyncScheduler.RegisterExternal(task, millisecondsDelay);
+        return task;
     }
 
     public static YieldAwaitable Yield() => new YieldAwaitable();

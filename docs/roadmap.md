@@ -912,7 +912,7 @@ and ARC accounting at shutdown.
 
 ## M18 — Overlapping asynchronous I/O
 
-**Status.** Planned. Starts after M17.
+**Status.** In progress. Step 1 is implemented.
 
 **Goal.** Let a native command-line application keep several independent file
 operations pending while its async methods continue processing results, timers
@@ -952,7 +952,7 @@ last releases while holding an I/O queue or cancellation lock.
 
 **Steps.**
 
-1. **External completion and timers.** Define request registration, completion
+1. **Implemented.** [External completion and timers](features/async-timers.md). Define request registration, completion
    and removal, scheduler wake-up and shutdown ordering. Extend
    `AsyncScheduler.RunUntil` to recognise external pending work and wait until
    the earliest monotonic deadline or a completion notification. Add `Task.Delay`

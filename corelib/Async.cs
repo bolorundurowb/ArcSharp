@@ -106,7 +106,103 @@ internal static class AsyncScheduler
 {
     private static Queue<Action> _ready;
     private static Queue<AsyncContinuation> _waiting;
+    private static List<AsyncExternalOperation> _external;
+    private static Queue<AsyncExternalOperation> _externalCompleted;
     private static bool _closed;
+
+    // A deadline of -1 represents an external operation with no timer.
+    internal static void RegisterExternal(Task task, long milliseconds)
+    {
+        NativeParallel.Lock();
+        if (!_closed)
+        {
+            if (_external == null)
+            {
+                _external = new List<AsyncExternalOperation>();
+            }
+            long deadline = milliseconds < 0 ? -1 : NativeParallel.NowMilliseconds() + milliseconds;
+            _external.Add(new AsyncExternalOperation(task, deadline));
+            NativeParallel.NotifyAll();
+        }
+        NativeParallel.Unlock();
+    }
+
+    // An external producer posts an outcome under the same lock used by waiters.
+    internal static void PostExternal(Task task, Exception error)
+    {
+        NativeParallel.Lock();
+        if (_external != null)
+        {
+            for (int i = 0; i < _external.Count; i++)
+            {
+                AsyncExternalOperation operation = _external[i];
+                if (operation.Task == task)
+                {
+                    QueueExternalUnlocked(operation, i, error);
+                    break;
+                }
+            }
+        }
+        NativeParallel.Unlock();
+    }
+
+    private static void QueueExternalUnlocked(AsyncExternalOperation operation, int index, Exception error)
+    {
+        operation.Error = error;
+        if (_externalCompleted == null)
+        {
+            _externalCompleted = new Queue<AsyncExternalOperation>();
+        }
+        _externalCompleted.Enqueue(operation);
+        _external.RemoveAt(index);
+        NativeParallel.NotifyAll();
+    }
+
+    internal static void PollExternalUnlocked()
+    {
+        if (_external != null && _external.Count != 0)
+        {
+            long now = NativeParallel.NowMilliseconds();
+            int i = 0;
+            while (i < _external.Count)
+            {
+                AsyncExternalOperation operation = _external[i];
+                if (operation.Deadline >= 0 && operation.Deadline <= now)
+                {
+                    QueueExternalUnlocked(operation, i, null);
+                }
+                else
+                {
+                    i++;
+                }
+            }
+        }
+        if (_externalCompleted != null)
+        {
+            while (_externalCompleted.Count != 0)
+            {
+                AsyncExternalOperation operation = _externalCompleted.Dequeue();
+                CompleteAndScheduleUnlocked(operation.Task, operation.Error);
+            }
+        }
+    }
+
+    private static long NextDeadlineUnlocked()
+    {
+        long deadline = -1;
+        if (_external != null)
+        {
+            for (int i = 0; i < _external.Count; i++)
+            {
+                long candidate = _external[i].Deadline;
+                if (candidate >= 0 && (deadline < 0 || candidate < deadline))
+                {
+                    deadline = candidate;
+                }
+            }
+        }
+        return deadline;
+    }
 
     internal static void Enqueue(Action continuation)
     {
@@ -133,6 +229,7 @@ internal static class AsyncScheduler
         {
             Action next = null;
             NativeParallel.Lock();
+            PollExternalUnlocked();
             if (task.IsCompletedUnlocked)
             {
                 NativeParallel.Unlock();
@@ -158,7 +255,15 @@ internal static class AsyncScheduler
                 throw new InvalidOperationException("No continuation can complete the task.");
             }
 
-            if (NativeParallel.PendingWorkCount() > 0)
+            long deadline = NextDeadlineUnlocked();
+            if (deadline >= 0)
+            {
+                NativeParallel.WaitMilliseconds(deadline - NativeParallel.NowMilliseconds());
+                NativeParallel.Unlock();
+                continue;
+            }
+
+            if ((_external != null && _external.Count != 0) || NativeParallel.PendingWorkCount() > 0)
             {
                 NativeParallel.Wait();
                 NativeParallel.Unlock();
@@ -204,6 +309,16 @@ internal static class AsyncScheduler
     internal static void CompleteAndSchedule(Task task, Exception exception)
     {
         NativeParallel.Lock();
+        CompleteAndScheduleUnlocked(task, exception);
+        NativeParallel.Unlock();
+    }
+
+    private static void CompleteAndScheduleUnlocked(Task task, Exception exception)
+    {
+        if (task.IsCompletedUnlocked)
+        {
+            return;
+        }
         task.MarkCompletedUnlocked(exception);
         if (!_closed && _waiting != null)
         {
@@ -233,7 +348,6 @@ internal static class AsyncScheduler
         }
 
         NativeParallel.NotifyAll();
-        NativeParallel.Unlock();
     }
 
     internal static void Clear()
@@ -241,10 +355,33 @@ internal static class AsyncScheduler
         // Releasing saved locals can run a finaliser that calls an async method.
         NativeParallel.Lock();
         _closed = true;
+        Queue<AsyncContinuation> waiting = _waiting;
+        Queue<Action> ready = _ready;
+        List<AsyncExternalOperation> external = _external;
+        Queue<AsyncExternalOperation> completed = _externalCompleted;
         _waiting = null;
         _ready = null;
+        _external = null;
+        _externalCompleted = null;
         NativeParallel.NotifyAll();
         NativeParallel.Unlock();
+        waiting = null;
+        ready = null;
+        external = null;
+        completed = null;
+    }
+}
+
+internal sealed class AsyncExternalOperation
+{
+    internal readonly Task Task;
+    internal readonly long Deadline;
+    internal Exception Error;
+
+    internal AsyncExternalOperation(Task task, long deadline)
+    {
+        Task = task;
+        Deadline = deadline;
     }
 }
 
