@@ -20,6 +20,8 @@ on:
             - 'analyzers/**'
             - 'lsp/**'
             - 'sdk/**'
+            - 'skills/**'
+            - 'docs/features/analyser-package.md'
             - 'tools/env.ps1'
             - 'tools/verify.ps1'
             - 'tools/test-release-archive.ps1'

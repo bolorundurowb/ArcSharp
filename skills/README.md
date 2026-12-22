@@ -29,15 +29,15 @@ context alongside the matching ArcSharp documentation.
 Compiler and runtime contributors should also read the repository's
 [AGENTS.md](../AGENTS.md).
 
-## NuGet distribution assessment
+## NuGet distribution
 
 The SDK and analyser packages ship with the compiler release. Including the
-consumer skills in both packages would provide an inexpensive way to obtain
+consumer skills in both packages provides an inexpensive way to obtain
 version-matched guidance, including for people who use the analyser in an
 ordinary .NET project.
 
 NuGet/MSBuild permits packaging Markdown as ordinary files with a custom
-package path. For both existing package projects, the proposed item is:
+package path. Both package projects use this item:
 
 ```xml
 <None Include="../../skills/**/SKILL.md" Pack="true" PackagePath="skills/" />
@@ -54,9 +54,8 @@ skills/arcsharp-memory/SKILL.md, then restored it into an isolated NuGet
 package cache. Both files were extracted under the package version directory;
 neither was copied into the consuming project.
 
-**Recommendation:** bundle passive, version-matched skill files in
-ArcSharp.Sdk and ArcSharp.Analyzers and advertise the installation path in
-their package readmes. Agent discovery differs between clients and NuGet
+Both packages bundle passive, version-matched skill files and describe the
+installation path in their readmes. Agent discovery differs between clients and NuGet
 normally extracts packages into its cache. Users can explicitly copy the
 versioned skill folders from that cache or install from the repository.
 Avoid automatic build targets that write to project or personal agent
@@ -64,11 +63,8 @@ configuration directories, as restore and build should remain independent
 of the developer's assistant. A dedicated skills package would add another
 versioned artefact without improving discovery.
 
-The existing package definitions remain unchanged pending the distribution
-decision. The probe established the package-file mechanism; the production
-SDK and analyser packages have not been rebuilt with the proposed item.
-A future packaging change should check archive contents and the existing
-local-feed verification suites for both packages.
+The verification harness checks that the restored skill files match the
+repository copies.
 
 References:
 

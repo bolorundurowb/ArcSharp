@@ -30,6 +30,7 @@
         <None Include="README.md" Pack="true" PackagePath="/"/>
         <None Include="Sdk/**" Pack="true" PackagePath="Sdk/"/>
         <None Include="../../runtime/*" Pack="true" PackagePath="runtime/"/>
+        <None Include="../../skills/**/SKILL.md" Pack="true" PackagePath="skills/"/>
         <None Include="../../LICENSE" Pack="true" PackagePath="/"/>
         <None Include="../../docs/assets/logo-mark.png" Pack="true" PackagePath="/"/>
     </ItemGroup>

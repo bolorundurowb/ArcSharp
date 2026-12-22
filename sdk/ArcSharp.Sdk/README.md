@@ -31,3 +31,30 @@ The SDK follows transitive references, labels each project's evaluated
 do not run. Use a namespace you control and keep `Main` in the application.
 
 See [Projects and tooling](https://bolorundurowb.github.io/ArcSharp/projects-and-tooling/) for MSBuild properties and incremental builds.
+
+## Install agent skills
+
+This package includes two [Agent Skills](https://agentskills.io/) for AI
+coding assistants. `arcsharp-build` covers application development, porting,
+and build diagnostics. `arcsharp-memory` covers ownership, cycles, and ARC
+verification.
+
+After restoring your project, locate the package cache with
+`dotnet nuget locals global-packages --list` (or use the package directory in
+your project's restore configuration). Open the package's version directory
+under `arcsharp.sdk` and copy the two directories from its `skills/` folder
+into your assistant's supported skills location. For example, for a project
+using `.agents/skills/`, from its root in PowerShell:
+
+```powershell
+$package = '<global-packages>/arcsharp.sdk/<version>'
+New-Item -ItemType Directory -Force .agents/skills | Out-Null
+Copy-Item -Recurse -Force "$package/skills/arcsharp-build" .agents/skills/
+Copy-Item -Recurse -Force "$package/skills/arcsharp-memory" .agents/skills/
+```
+
+Replace the placeholders with the actual cache path and restored package
+version. The skills are also available from the matching
+[repository release](https://github.com/bolorundurowb/ArcSharp/releases).
+For assistants without skill discovery, provide the relevant `SKILL.md` as
+context. Repeat the copy when upgrading to refresh the guidance.

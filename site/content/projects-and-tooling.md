@@ -279,4 +279,4 @@ The harness builds a local feed, packs TextTools with
 
 ## AI coding assistants
 
-ArcSharp provides [Agent Skills](https://github.com/bolorundurowb/ArcSharp/tree/master/skills) for building and porting applications, understanding reference lifetimes, and investigating ARC diagnostics. Install the skills from the checkout or tag corresponding to your compiler version using your assistant’s supported skill directory.
+ArcSharp provides [Agent Skills](https://github.com/bolorundurowb/ArcSharp/tree/master/skills) for building and porting applications, understanding reference lifetimes, and investigating ARC diagnostics. Both ArcSharp.Sdk and ArcSharp.Analyzers include the skills in their `skills/` package directory from version 0.4.1. After restore, use `dotnet nuget locals global-packages --list` to locate the package cache, then copy the individual skill directories from the matching package version into your assistant’s supported skills directory (such as `.agents/skills/`). You can also install them from the matching repository tag.

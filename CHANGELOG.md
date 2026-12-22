@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1
+
+### Added
+
+- Support monotonic asynchronous task delays and external completion without occupying a worker thread (M18.1).
+- Support cancellation tokens and task composition with `WhenAll` and `WhenAny` (M18.2).
+- Bundle ArcSharp application development and memory diagnostics agent skills with both NuGet packages, with installation instructions.
+
 ## 0.4.0
 
 ### Added

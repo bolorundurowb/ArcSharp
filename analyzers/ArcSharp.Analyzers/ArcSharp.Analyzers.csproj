@@ -40,6 +40,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <None Include="../../skills/**/SKILL.md" Pack="true" PackagePath="skills/"/>
         <None Include="../../docs/features/analyser-package.md" Pack="true" PackagePath="/"/>
         <None Include="../../docs/assets/logo-mark.png" Pack="true" PackagePath="/"/>
     </ItemGroup>

@@ -612,6 +612,24 @@ try {
     Copy-Item -LiteralPath (Join-Path $root "samples/sdk/pkg_app/pkg_app.csproj") -Destination $pkgAppDir
     $pkgRun = Invoke-Captured (@("run", "--project", $pkgApp) + $sdkProps) -Environment $sdkEnv
     $pkgArc = ($pkgRun.Err -split "`r?`n" | Where-Object { $_ -match '\[arc\] alloc=' }) -join ""
+    # Both packages must restore the version-matched skills without adding compiler inputs.
+    foreach ($packageProject in @($sdkProject, (Join-Path $root "analyzers/ArcSharp.Analyzers/ArcSharp.Analyzers.csproj"))) {
+        [xml] $projectXml = Get-Content -LiteralPath $packageProject -Raw
+        $packageId = [string]$projectXml.Project.PropertyGroup.PackageId
+        $version = [string]$projectXml.Project.PropertyGroup.Version
+        if (!$version) { $version = [string]$projectXml.Project.PropertyGroup.VersionPrefix }
+        $packageDirectory = Join-Path $sdkEnv.NUGET_PACKAGES "$($packageId.ToLowerInvariant())/$version"
+        $skillsOk = $true
+        foreach ($skill in @("arcsharp-build", "arcsharp-memory")) {
+            $source = Join-Path $root "skills/$skill/SKILL.md"
+            $installed = Join-Path $packageDirectory "skills/$skill/SKILL.md"
+            if (!(Test-Path -LiteralPath $installed -PathType Leaf) -or
+                (Get-FileHash -LiteralPath $installed).Hash -cne (Get-FileHash -LiteralPath $source).Hash) {
+                $skillsOk = $false
+            }
+        }
+        Write-SdkResult "skills/$packageId" $skillsOk "restored skill files match repository" $packageDirectory
+    }
     $pkgRunOk = $pkgRun.ExitCode -eq 0 -and $pkgRun.Out.Contains("twice=42") -and $pkgArc -ceq "[arc] alloc=3 dead=3 freed=3 live=0"
     Write-SdkResult "sdk/package-app" $pkgRunOk "exit=$($pkgRun.ExitCode) $pkgArc" ($pkgRun.Out + $pkgRun.Err)
 

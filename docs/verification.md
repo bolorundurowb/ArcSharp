@@ -37,6 +37,15 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
+## 0.4.1 agent skills (22 December 2026)
+
+The full macOS ARM64 verification harness reported **354 passed, 0 failed**
+with the .NET SDK 11.0.100. Both package checks confirmed that the restored
+skill files match their repository copies. Separate local installs of the
+0.4.1 packages ran the SDK sample with `alloc=6 dead=6 freed=6 live=0`,
+reported `ARC3100` from the analyser for a strong cycle, and copied both
+skill directories from each package into a temporary agent skills directory.
+
 ## M18.1 timers (22 December 2026)
 
 The full macOS ARM64 verification harness reported **349 passed, 0 failed**.
