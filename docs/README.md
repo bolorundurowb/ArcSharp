@@ -24,6 +24,7 @@ for supported constructs and known issues.
 | [Command-line reference](cli-reference.md) | Every compiler option, the files it writes, and its exit codes |
 | [Diagnostics](diagnostics.md) | Every error and warning code, and what to do about each |
 | [Troubleshooting](troubleshooting.md) | Build failures, crashes, leaks, and wrong output |
+| [Agent skills](../skills/README.md) | Guidance for AI coding assistants and skill installation |
 
 ## Working on ArcSharp
 

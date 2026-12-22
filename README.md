@@ -41,6 +41,9 @@ To check an ordinary .NET project for unsupported constructs and possible
 strong reference cycles, install the matching `ArcSharp.Analyzers` package.
 [Analyser guide](docs/features/analyser-package.md)
 
+AI coding assistants can use the [ArcSharp agent skills](skills/README.md) for
+application development, portability and ARC memory diagnostics.
+
 ### Try a sample from source
 
 From the repository root on Windows x64, with the .NET 11 SDK, Clang and

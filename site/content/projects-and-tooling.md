@@ -276,3 +276,7 @@ Run `pwsh -NoProfile -File tools/verify.ps1` from the repository root.
 The harness builds a local feed, packs TextTools with
 `-p:UseSourcePackages=true` and compares the two applications. Each prints
 `twice=42` and reports `alloc=3 dead=3 freed=3 live=0` in Debug.
+
+## AI coding assistants
+
+ArcSharp provides [Agent Skills](https://github.com/bolorundurowb/ArcSharp/tree/master/skills) for building and porting applications, understanding reference lifetimes, and investigating ARC diagnostics. Install the skills from the checkout or tag corresponding to your compiler version using your assistant’s supported skill directory.
