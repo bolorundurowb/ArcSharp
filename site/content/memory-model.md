@@ -220,4 +220,4 @@ You can also set `ARC_CHECK=1` (verifies retain/release invariants at run time) 
 
 ArcSharp supports parallel tasks on a lazy four-worker native pool. Thread-confined objects use non-atomic counts. Before a worker can observe an object, the runtime publishes its reachable graph and switches its counts to synchronised operations for the rest of its lifetime. Shared reference slots coordinate reads, retains and replacement; weak promotion coordinates with finalisation. Applications must still synchronise compound mutations of shared data.
 
-See [Parallel tasks](/delegates-and-async#parallel-tasks).
+Pending delays and task-composition registrations own their task references until completion or scheduler shutdown. Completed registrations release their roots after unlocking the scheduler. See [Parallel tasks](/delegates-and-async#parallel-tasks) and [Cancellation and task composition](/delegates-and-async#cancellation-and-task-composition).

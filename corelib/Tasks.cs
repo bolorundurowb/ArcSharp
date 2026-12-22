@@ -17,9 +17,22 @@ public class Task
         get
         {
             NativeParallel.Lock();
+            AsyncScheduler.PollExternalUnlocked();
             bool done = _completed;
-            NativeParallel.Unlock();
+            AsyncScheduler.Unlock();
             return done;
+        }
+    }
+
+    public bool IsCanceled
+    {
+        get
+        {
+            NativeParallel.Lock();
+            AsyncScheduler.PollExternalUnlocked();
+            bool cancelled = _completed && _exception is OperationCanceledException;
+            AsyncScheduler.Unlock();
+            return cancelled;
         }
     }
 
@@ -74,33 +87,113 @@ public class Task
         return task;
     }
 
-    public static async Task WhenAll(Task[] tasks)
+    public static Task WhenAll(Task[] tasks)
+    {
+        return WhenAllCore(SnapshotTasks(tasks));
+    }
+
+    public static Task WhenAll(Task task1, Task task2)
+    {
+        Task[] pair = new Task[2];
+        pair[0] = task1;
+        pair[1] = task2;
+        return WhenAll(pair);
+    }
+
+    private static async Task WhenAllCore(Task[] tasks)
+    {
+        Exception fault = null;
+        OperationCanceledException cancelled = null;
+        for (int i = 0; i < tasks.Length; i++)
+        {
+            try
+            {
+                await tasks[i];
+            }
+            catch (OperationCanceledException ex)
+            {
+                if (cancelled == null)
+                {
+                    cancelled = ex;
+                }
+            }
+            catch (Exception ex)
+            {
+                if (fault == null)
+                {
+                    fault = ex;
+                }
+            }
+        }
+        if (fault != null)
+        {
+            throw fault;
+        }
+        if (cancelled != null)
+        {
+            throw cancelled;
+        }
+    }
+
+    public static Task<Task> WhenAny(Task[] tasks)
+    {
+        Task[] snapshot = SnapshotTasks(tasks);
+        if (snapshot.Length == 0)
+        {
+            throw new ArgumentException("At least one task is required.");
+        }
+        return AsyncScheduler.RegisterWhenAny(snapshot);
+    }
+
+    private static Task[] SnapshotTasks(Task[] tasks)
     {
         if (tasks == null)
         {
             throw new ArgumentNullException("tasks");
         }
-
+        Task[] snapshot = new Task[tasks.Length];
         for (int i = 0; i < tasks.Length; i++)
         {
-            if (tasks[i] != null)
+            Task task = tasks[i];
+            if (task == null)
             {
-                await tasks[i];
+                throw new ArgumentException("Tasks must not contain null.");
             }
+            snapshot[i] = task;
         }
+        return snapshot;
     }
 
-    public static async Task WhenAll(Task task1, Task task2)
+    public static Task Delay(int millisecondsDelay)
     {
-        if (task1 != null)
+        return Delay(millisecondsDelay, CancellationToken.None);
+    }
+
+    public static Task Delay(int millisecondsDelay, CancellationToken cancellationToken)
+    {
+        return DelayMilliseconds(millisecondsDelay, cancellationToken);
+    }
+
+    public static Task Delay(TimeSpan delay)
+    {
+        return Delay(delay, CancellationToken.None);
+    }
+
+    public static Task Delay(TimeSpan delay, CancellationToken cancellationToken)
+    {
+        return DelayMilliseconds((long)delay.TotalMilliseconds, cancellationToken);
+    }
+
+    private static Task DelayMilliseconds(long millisecondsDelay, CancellationToken cancellationToken)
+    {
+        if (millisecondsDelay < -1 || millisecondsDelay > 4294967294L)
         {
-            await task1;
+            throw new ArgumentOutOfRangeException("delay");
         }
 
-        if (task2 != null)
-        {
-            await task2;
-        }
+        Task task = new Task();
+        AsyncScheduler.RegisterExternal(task, millisecondsDelay, cancellationToken.Source);
+        return task;
     }
 
     public static YieldAwaitable Yield() => new YieldAwaitable();
@@ -146,6 +239,11 @@ public class Task<T> : Task
     {
         base.GetResult();
         return _result;
+    }
+
+    internal void SetResultValueUnlocked(T result)
+    {
+        _result = result;
     }
 
     internal void SetResult(T result)

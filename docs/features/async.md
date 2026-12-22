@@ -54,7 +54,7 @@ exceptions in those same locals, so `DisposeAsync()` and `finally` can suspend.
 
 | Type | Members |
 |---|---|
-| `Task` | `IsCompleted`, `GetAwaiter()`, `CompletedTask`, `FromResult<T>(T)`, `Yield()`, `Run(Action)`, `Run<T>(Func<T>)`, `WhenAll(Task[])`, `WhenAll(Task, Task)` |
+| `Task` | `IsCompleted`, `IsCanceled`, `GetAwaiter()`, `CompletedTask`, `FromResult<T>(T)`, `Yield()`, `Run(Action)`, `Run<T>(Func<T>)`, `WhenAll(Task[])`, `WhenAll(Task, Task)`, `WhenAny(Task[])`, `Delay(int)`, `Delay(TimeSpan)` and cancellation-token delay overloads |
 | `Task<T>` | `IsCompleted`, `GetAwaiter()` |
 | `ValueTask` | `ValueTask(Task)`, `CompletedTask`, `AsTask()`, `GetAwaiter()` |
 | `IAsyncDisposable` | `ValueTask DisposeAsync()` |
@@ -72,6 +72,18 @@ asynchronous disposal.
 `Task.Run(Action)`, `Task.Run<T>(Func<T>)`, `Task.WhenAll(Task[])` and `Task.WhenAll(Task, Task)` support parallel jobs. `Environment.CurrentManagedThreadId` identifies the executing thread. `System.Threading.Interlocked` supports `int` overloads of `Increment`, `Decrement`, `Add`, `Exchange` and `CompareExchange`, and `long` overloads of `Increment`, `Add` and `Read`.
 
 ArcSharp supports parallel tasks on a lazy four-worker native pool. Thread-confined objects use non-atomic counts. Before a worker can observe an object, the runtime publishes its reachable graph and switches its counts to synchronised operations for the rest of its lifetime. Shared reference slots coordinate reads, retains and replacement; weak promotion coordinates with finalisation. Applications must still synchronise compound mutations of shared data. See [Parallel tasks](parallel-tasks.md).
+
+## Timers
+
+`Task.Delay(int)` and `Task.Delay(TimeSpan)` wait through the scheduler without
+occupying worker threads. See [Async timers and external completion](async-timers.md).
+
+## Cancellation and task composition
+
+A delay can accept a `CancellationToken` from a `CancellationTokenSource`.
+Awaiting a cancelled task raises a cancellation exception. `Task.WhenAny`
+returns the winning task, while `Task.WhenAll` waits for all of its inputs.
+See [Cancellation and task composition](cancellation-and-task-composition.md).
 
 ## Limits
 

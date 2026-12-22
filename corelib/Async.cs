@@ -106,14 +106,322 @@ internal static class AsyncScheduler
 {
     private static Queue<Action> _ready;
     private static Queue<AsyncContinuation> _waiting;
+    private static List<AsyncExternalOperation> _external;
+    private static Queue<AsyncExternalOperation> _externalCompleted;
+    private static List<CancellationTokenSource> _cancelTimers;
+    private static List<AsyncWhenAny> _whenAny;
+    private static List<AsyncExternalOperation> _retiredExternal;
+    private static List<AsyncWhenAny> _retiredAny;
     private static bool _closed;
+
+    // A deadline of -1 represents an external operation with no timer.
+    internal static void RegisterExternal(Task task, long milliseconds, CancellationTokenSource source)
+    {
+        NativeParallel.Lock();
+        PollExternalUnlocked();
+        if (!_closed)
+        {
+            if (source != null && source.Cancelled)
+            {
+                CompleteAndScheduleUnlocked(task, CancelledException(source));
+            }
+            else if (milliseconds == 0)
+            {
+                CompleteAndScheduleUnlocked(task, null);
+            }
+            else
+            {
+                if (_external == null)
+                {
+                    _external = new List<AsyncExternalOperation>();
+                }
+                long deadline = milliseconds < 0 ? -1 : NativeParallel.NowMilliseconds() + milliseconds;
+                _external.Add(new AsyncExternalOperation(task, deadline, source));
+                NativeParallel.NotifyAll();
+            }
+        }
+        Unlock();
+    }
+
+    // An external producer posts an outcome under the same lock used by waiters.
+    internal static void PostExternal(Task task, Exception error)
+    {
+        NativeParallel.Lock();
+        PollExternalUnlocked();
+        if (_external != null)
+        {
+            for (int i = 0; i < _external.Count; i++)
+            {
+                AsyncExternalOperation operation = _external[i];
+                if (operation.Task == task)
+                {
+                    QueueExternalUnlocked(operation, i, error);
+                    break;
+                }
+            }
+        }
+        Unlock();
+    }
+
+    private static Exception CancelledException(CancellationTokenSource source)
+    {
+        return new TaskCanceledException(new CancellationToken(source));
+    }
+
+    internal static void CancelSource(CancellationTokenSource source)
+    {
+        NativeParallel.Lock();
+        PollExternalUnlocked();
+        if (source.Disposed)
+        {
+            Unlock();
+            throw new ObjectDisposedException("CancellationTokenSource");
+        }
+        CancelSourceUnlocked(source);
+        DrainExternalUnlocked();
+        Unlock();
+    }
+
+    internal static void CancelSourceAfter(CancellationTokenSource source, long milliseconds)
+    {
+        NativeParallel.Lock();
+        PollExternalUnlocked();
+        if (source.Disposed)
+        {
+            Unlock();
+            throw new ObjectDisposedException("CancellationTokenSource");
+        }
+        RemoveCancelTimerUnlocked(source);
+        if (!_closed && !source.Cancelled && milliseconds >= 0)
+        {
+            if (_cancelTimers == null)
+            {
+                _cancelTimers = new List<CancellationTokenSource>();
+            }
+            source.Deadline = NativeParallel.NowMilliseconds() + milliseconds;
+            _cancelTimers.Add(source);
+        }
+        NativeParallel.NotifyAll();
+        Unlock();
+    }
+
+    internal static void DisposeSource(CancellationTokenSource source)
+    {
+        NativeParallel.Lock();
+        PollExternalUnlocked();
+        source.Disposed = true;
+        RemoveCancelTimerUnlocked(source);
+        NativeParallel.NotifyAll();
+        Unlock();
+    }
+
+    private static void RemoveCancelTimerUnlocked(CancellationTokenSource source)
+    {
+        if (_cancelTimers != null && source.Deadline >= 0)
+        {
+            for (int i = 0; i < _cancelTimers.Count; i++)
+            {
+                if (_cancelTimers[i] == source)
+                {
+                    _cancelTimers.RemoveAt(i);
+                    break;
+                }
+            }
+        }
+        source.Deadline = -1;
+    }
+
+    private static void CancelSourceUnlocked(CancellationTokenSource source)
+    {
+        RemoveCancelTimerUnlocked(source);
+        if (source.Cancelled)
+        {
+            return;
+        }
+        source.Cancelled = true;
+        if (_external != null)
+        {
+            int i = 0;
+            while (i < _external.Count)
+            {
+                AsyncExternalOperation operation = _external[i];
+                if (operation.Source == source)
+                {
+                    QueueExternalUnlocked(operation, i, CancelledException(source));
+                }
+                else
+                {
+                    i++;
+                }
+            }
+        }
+        NativeParallel.NotifyAll();
+    }
+
+    private static void QueueExternalUnlocked(AsyncExternalOperation operation, int index, Exception error)
+    {
+        operation.Error = error;
+        if (_externalCompleted == null)
+        {
+            _externalCompleted = new Queue<AsyncExternalOperation>();
+        }
+        _externalCompleted.Enqueue(operation);
+        _external.RemoveAt(index);
+        NativeParallel.NotifyAll();
+    }
+
+    private static void DrainExternalUnlocked()
+    {
+        if (_externalCompleted != null)
+        {
+            while (_externalCompleted.Count != 0)
+            {
+                AsyncExternalOperation operation = _externalCompleted.Dequeue();
+                if (_retiredExternal == null)
+                {
+                    _retiredExternal = new List<AsyncExternalOperation>();
+                }
+                _retiredExternal.Add(operation);
+                CompleteAndScheduleUnlocked(operation.Task, operation.Error);
+            }
+        }
+    }
+
+    internal static void PollExternalUnlocked()
+    {
+        DrainExternalUnlocked();
+        if ((_external == null || _external.Count == 0) && (_cancelTimers == null || _cancelTimers.Count == 0))
+        {
+            return;
+        }
+        long now = NativeParallel.NowMilliseconds();
+        while (true)
+        {
+            int selected = -1;
+            long deadline = -1;
+            CancellationTokenSource source = null;
+            if (_external != null)
+            {
+                for (int i = 0; i < _external.Count; i++)
+                {
+                    long candidate = _external[i].Deadline;
+                    if (candidate >= 0 && candidate <= now && (deadline < 0 || candidate < deadline))
+                    {
+                        deadline = candidate;
+                        selected = i;
+                    }
+                }
+            }
+            if (_cancelTimers != null)
+            {
+                for (int i = 0; i < _cancelTimers.Count; i++)
+                {
+                    CancellationTokenSource candidate = _cancelTimers[i];
+                    if (candidate.Deadline <= now && (deadline < 0 || candidate.Deadline <= deadline))
+                    {
+                        deadline = candidate.Deadline;
+                        source = candidate;
+                    }
+                }
+            }
+            if (source != null)
+            {
+                CancelSourceUnlocked(source);
+            }
+            else if (selected >= 0)
+            {
+                QueueExternalUnlocked(_external[selected], selected, null);
+            }
+            else
+            {
+                break;
+            }
+            DrainExternalUnlocked();
+        }
+    }
+
+    private static long NextDeadlineUnlocked()
+    {
+        long deadline = -1;
+        if (_external != null)
+        {
+            for (int i = 0; i < _external.Count; i++)
+            {
+                long candidate = _external[i].Deadline;
+                if (candidate >= 0 && (deadline < 0 || candidate < deadline))
+                {
+                    deadline = candidate;
+                }
+            }
+        }
+        if (_cancelTimers != null)
+        {
+            for (int i = 0; i < _cancelTimers.Count; i++)
+            {
+                long candidate = _cancelTimers[i].Deadline;
+                if (deadline < 0 || candidate < deadline)
+                {
+                    deadline = candidate;
+                }
+            }
+        }
+        return deadline;
+    }
+
+    internal static Task<Task> RegisterWhenAny(Task[] tasks)
+    {
+        Task<Task> result = new Task<Task>();
+        NativeParallel.Lock();
+        PollExternalUnlocked();
+        Task winner = FindCompleteTaskUnlocked(tasks);
+        if (winner != null)
+        {
+            result.SetResultValueUnlocked(winner);
+            CompleteAndScheduleUnlocked(result, null);
+        }
+        else if (!_closed)
+        {
+            if (_whenAny == null)
+            {
+                _whenAny = new List<AsyncWhenAny>();
+            }
+            _whenAny.Add(new AsyncWhenAny(tasks, result));
+        }
+        Unlock();
+        return result;
+    }
+
+    private static Task FindCompleteTaskUnlocked(Task[] tasks)
+    {
+        for (int i = 0; i < tasks.Length; i++)
+        {
+            if (tasks[i].IsCompletedUnlocked)
+            {
+                return tasks[i];
+            }
+        }
+        return null;
+    }
+
+    // Drop completed registration roots outside the lock: a losing task can
+    // own a result with a user finaliser which calls back into the scheduler.
+    internal static void Unlock()
+    {
+        List<AsyncExternalOperation> external = _retiredExternal;
+        List<AsyncWhenAny> any = _retiredAny;
+        _retiredExternal = null;
+        _retiredAny = null;
+        NativeParallel.Unlock();
+        external = null;
+        any = null;
+    }
 
     internal static void Enqueue(Action continuation)
     {
         NativeParallel.Lock();
         if (_closed)
         {
-            NativeParallel.Unlock();
+            Unlock();
             return;
         }
 
@@ -124,7 +432,7 @@ internal static class AsyncScheduler
 
         _ready.Enqueue(continuation);
         NativeParallel.NotifyAll();
-        NativeParallel.Unlock();
+        Unlock();
     }
 
     internal static void RunUntil(Task task)
@@ -133,9 +441,10 @@ internal static class AsyncScheduler
         {
             Action next = null;
             NativeParallel.Lock();
+            PollExternalUnlocked();
             if (task.IsCompletedUnlocked)
             {
-                NativeParallel.Unlock();
+                Unlock();
                 return;
             }
 
@@ -147,25 +456,33 @@ internal static class AsyncScheduler
                     _ready = null;
                 }
 
-                NativeParallel.Unlock();
+                Unlock();
                 next();
                 continue;
             }
 
             if (_closed)
             {
-                NativeParallel.Unlock();
+                Unlock();
                 throw new InvalidOperationException("No continuation can complete the task.");
             }
 
-            if (NativeParallel.PendingWorkCount() > 0)
+            long deadline = NextDeadlineUnlocked();
+            if (deadline >= 0)
             {
-                NativeParallel.Wait();
-                NativeParallel.Unlock();
+                NativeParallel.WaitMilliseconds(deadline - NativeParallel.NowMilliseconds());
+                Unlock();
                 continue;
             }
 
-            NativeParallel.Unlock();
+            if ((_external != null && _external.Count != 0) || NativeParallel.PendingWorkCount() > 0)
+            {
+                NativeParallel.Wait();
+                Unlock();
+                continue;
+            }
+
+            Unlock();
             throw new InvalidOperationException("No continuation can complete the task.");
         }
     }
@@ -175,7 +492,7 @@ internal static class AsyncScheduler
         NativeParallel.Lock();
         if (_closed)
         {
-            NativeParallel.Unlock();
+            Unlock();
             return;
         }
 
@@ -188,7 +505,7 @@ internal static class AsyncScheduler
 
             _ready.Enqueue(continuation);
             NativeParallel.NotifyAll();
-            NativeParallel.Unlock();
+            Unlock();
             return;
         }
 
@@ -198,12 +515,53 @@ internal static class AsyncScheduler
         }
 
         _waiting.Enqueue(new AsyncContinuation(task, continuation));
-        NativeParallel.Unlock();
+        Unlock();
     }
 
     internal static void CompleteAndSchedule(Task task, Exception exception)
     {
         NativeParallel.Lock();
+        CompleteAndScheduleUnlocked(task, exception);
+        Unlock();
+    }
+
+    private static void CompleteAndScheduleUnlocked(Task task, Exception exception)
+    {
+        CompleteTaskUnlocked(task, exception);
+        if (_whenAny == null)
+        {
+            return;
+        }
+        int i = 0;
+        while (i < _whenAny.Count)
+        {
+            AsyncWhenAny registration = _whenAny[i];
+            Task winner = FindCompleteTaskUnlocked(registration.Tasks);
+            if (winner != null)
+            {
+                if (_retiredAny == null)
+                {
+                    _retiredAny = new List<AsyncWhenAny>();
+                }
+                _retiredAny.Add(registration);
+                _whenAny.RemoveAt(i);
+                registration.Result.SetResultValueUnlocked(winner);
+                CompleteTaskUnlocked(registration.Result, null);
+                i = 0;
+            }
+            else
+            {
+                i++;
+            }
+        }
+    }
+
+    private static void CompleteTaskUnlocked(Task task, Exception exception)
+    {
+        if (task.IsCompletedUnlocked)
+        {
+            return;
+        }
         task.MarkCompletedUnlocked(exception);
         if (!_closed && _waiting != null)
         {
@@ -233,7 +591,6 @@ internal static class AsyncScheduler
         }
 
         NativeParallel.NotifyAll();
-        NativeParallel.Unlock();
     }
 
     internal static void Clear()
@@ -241,10 +598,53 @@ internal static class AsyncScheduler
         // Releasing saved locals can run a finaliser that calls an async method.
         NativeParallel.Lock();
         _closed = true;
+        Queue<AsyncContinuation> waiting = _waiting;
+        Queue<Action> ready = _ready;
+        List<AsyncExternalOperation> external = _external;
+        Queue<AsyncExternalOperation> completed = _externalCompleted;
+        List<CancellationTokenSource> cancellationTimers = _cancelTimers;
+        List<AsyncWhenAny> any = _whenAny;
         _waiting = null;
         _ready = null;
+        _external = null;
+        _externalCompleted = null;
+        _cancelTimers = null;
+        _whenAny = null;
         NativeParallel.NotifyAll();
-        NativeParallel.Unlock();
+        Unlock();
+        waiting = null;
+        ready = null;
+        external = null;
+        completed = null;
+        cancellationTimers = null;
+        any = null;
+    }
+}
+
+internal sealed class AsyncExternalOperation
+{
+    internal readonly Task Task;
+    internal readonly long Deadline;
+    internal readonly CancellationTokenSource Source;
+    internal Exception Error;
+
+    internal AsyncExternalOperation(Task task, long deadline, CancellationTokenSource source)
+    {
+        Task = task;
+        Deadline = deadline;
+        Source = source;
+    }
+}
+
+internal sealed class AsyncWhenAny
+{
+    internal readonly Task[] Tasks;
+    internal readonly Task<Task> Result;
+
+    internal AsyncWhenAny(Task[] tasks, Task<Task> result)
+    {
+        Tasks = tasks;
+        Result = result;
     }
 }
 

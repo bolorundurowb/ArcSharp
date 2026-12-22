@@ -736,7 +736,7 @@ sealed partial class RoslynLowering
             AddAnonymousMembers(type, symbol, declaredFields, declaredMethods);
         }
 
-        if (StructFieldsPending(type, declaredFields))
+        if (LayoutDependenciesPending(type, declaredFields))
         {
             _deferredLayouts.Add((type, declaredFields, declaredMethods));
         }
@@ -746,7 +746,8 @@ sealed partial class RoslynLowering
         }
     }
 
-    private static bool StructFieldsPending(TypeSymbol type, List<FieldSymbol> fields) =>
+    private static bool LayoutDependenciesPending(TypeSymbol type, List<FieldSymbol> fields) =>
+        type.BaseType is { LayoutDone: false } ||
         fields.Exists(field => !field.IsManagedReference && field.Type.Kind == BoundKind.Struct
             && !field.Type.LayoutDone
             && !ReferenceEquals(field.Type, type));
@@ -766,7 +767,7 @@ sealed partial class RoslynLowering
             for (var i = 0; i < _deferredLayouts.Count;)
             {
                 var pending = _deferredLayouts[i];
-                if (StructFieldsPending(pending.type, pending.fields))
+                if (LayoutDependenciesPending(pending.type, pending.fields))
                 {
                     i++;
                     continue;

@@ -50,9 +50,24 @@ static ArcWorkItem* g_work_tail = 0;
 static int64_t g_work_pending = 0;
 
 static arc_mutex_t g_sched_mutex = ARC_MUTEX_INIT;
-static arc_cond_t  g_sched_cv = ARC_COND_INIT;
+#if defined(_WIN32) || defined(__APPLE__)
+static arc_cond_t g_sched_cv = ARC_COND_INIT;
+#else
+static arc_cond_t g_sched_cv;
+static pthread_once_t g_sched_once = PTHREAD_ONCE_INIT;
+static void arc_sched_init(void) {
+    pthread_condattr_t attr;
+    pthread_condattr_init(&attr);
+    pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
+    pthread_cond_init(&g_sched_cv, &attr);
+    pthread_condattr_destroy(&attr);
+}
+#endif
 
 void arc_sched_lock(void) {
+#if !defined(_WIN32) && !defined(__APPLE__)
+    pthread_once(&g_sched_once, arc_sched_init);
+#endif
     arc_mutex_lock(&g_sched_mutex);
 }
 
@@ -62,6 +77,40 @@ void arc_sched_unlock(void) {
 
 void arc_sched_wait(void) {
     arc_cond_wait(&g_sched_cv, &g_sched_mutex);
+}
+
+int64_t arc_sched_now_ms(void) {
+#ifdef _WIN32
+    return (int64_t)GetTickCount64();
+#else
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+#endif
+}
+
+/* The scheduler lock is held while deciding whether to wait. A condition
+ * variable releases it atomically with entering the wait. */
+void arc_sched_wait_ms(int64_t milliseconds) {
+    if (milliseconds <= 0) return;
+    /* Bound each native wait so platform timeout arguments cannot overflow. */
+    if (milliseconds > INT32_MAX) milliseconds = INT32_MAX;
+#ifdef _WIN32
+    SleepConditionVariableSRW(&g_sched_cv, &g_sched_mutex, (DWORD)milliseconds, 0);
+#elif defined(__APPLE__)
+    struct timespec interval = { (time_t)(milliseconds / 1000), (long)(milliseconds % 1000) * 1000000L };
+    pthread_cond_timedwait_relative_np(&g_sched_cv, &g_sched_mutex, &interval);
+#else
+    struct timespec deadline;
+    clock_gettime(CLOCK_MONOTONIC, &deadline);
+    deadline.tv_sec += (time_t)(milliseconds / 1000);
+    deadline.tv_nsec += (long)(milliseconds % 1000) * 1000000L;
+    if (deadline.tv_nsec >= 1000000000L) {
+        deadline.tv_sec++;
+        deadline.tv_nsec -= 1000000000L;
+    }
+    pthread_cond_timedwait(&g_sched_cv, &g_sched_mutex, &deadline);
+#endif
 }
 
 void arc_sched_notify_all(void) {
@@ -162,9 +211,9 @@ static void arc_worker_loop(void) {
         arc_mutex_unlock(&g_pool_mutex);
 
         /* Wake any thread waiting in AsyncScheduler.RunUntil. */
-        arc_mutex_lock(&g_sched_mutex);
-        arc_cond_broadcast(&g_sched_cv);
-        arc_mutex_unlock(&g_sched_mutex);
+        arc_sched_lock();
+        arc_sched_notify_all();
+        arc_sched_unlock();
     }
     arc_thread_cleanup();
 }

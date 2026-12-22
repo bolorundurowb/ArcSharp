@@ -37,6 +37,30 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
+## M18.1 timers (22 December 2026)
+
+The full macOS ARM64 verification harness reported **349 passed, 0 failed**.
+Direct runs of the new fixtures with `ARC_CHECK=1` reported:
+
+| Sample | Output | Accounting |
+|---|---|---|
+| `m18_timers` | `m18 timers PASS` | `alloc=31 dead=31 freed=31 live=0` |
+| `m18_timer_workers` | `m18 busy workers PASS` | `alloc=47 dead=47 freed=47 live=0` (interleaving-dependent) |
+
+## M18.2 cancellation and composition (22 December 2026)
+
+The full macOS ARM64 verification harness reported **352 passed, 0 failed**.
+Direct runs of the new fixtures under `ARC_CHECK=1` reported:
+
+| Sample | Output | Accounting |
+|---|---|---|
+| `m18_cancellation` | `m18 cancellation PASS` | `alloc=75 dead=75 freed=75 live=0` |
+| `m18_task_composition` | `m18 composition PASS` | `alloc=106 dead=106 freed=106 live=0` |
+| `m18_cancellation_race` | `m18 cancellation race PASS` | `alloc=344 dead=344 freed=344 live=0` |
+
+Allocation counts depend on scheduler interleavings. The harness checks balanced
+counts for each fixture.
+
 ## M17 parallel tasks and selective atomic reference counting (18 December 2026)
 
 The M17 verification suite exercises `m17_publication`, `m17_safe_acquisition`,

@@ -434,6 +434,8 @@ compiler adds it to every program, so no reference is needed:
 | `ArgumentNullException` | `ArgumentException` |
 | `ArgumentOutOfRangeException` | `ArgumentException` |
 | `FormatException` | `SystemException` |
+| `OperationCanceledException` | `SystemException` |
+| `System.Threading.Tasks.TaskCanceledException` | `OperationCanceledException` |
 
 Most of these types have a parameterless constructor that sets a default
 message and a constructor that takes a `string` message.
@@ -660,8 +662,9 @@ collections, LINQ, tasks, reflection, exceptions, files, UTF-8, time and streami
 | `weak.TryGetTarget(out T target)` | Returns `true` and a strong reference if the target is alive |
 | `weak.SetTarget(target)` | |
 | `List<T>`, `Dictionary<TKey, TValue>`, `HashSet<T>`, `Queue<T>`, `Stack<T>` | Count, indexers, generic enumeration and the other members listed in [Collections](features/collections.md) |
-| `Task.CompletedTask`, `Task.FromResult(value)`, `Task.Yield()` | Completed tasks and cooperative suspension |
+| `Task.CompletedTask`, `Task.FromResult(value)`, `Task.Yield()`, `Task.Delay(int)`, `Task.Delay(TimeSpan)` | Completed tasks, cooperative suspension and [monotonic delays](features/async-timers.md) |
 | `Task`, `Task<T>`, `ValueTask`, `IAsyncDisposable` | See [Async methods and tasks](features/async.md) |
+| `CancellationToken`, `CancellationTokenSource`, `Task.IsCanceled`, `Task.WhenAny`, `Task.WhenAll` | [Cancellation and task composition](features/cancellation-and-task-composition.md) |
 | `typeof(T)`, `object.GetType()`, `Type.Name`, `Type.BaseType`, `Type.GetFields()`, `Type.GetMethods()` | Inspect metadata for supported types and their emitted public members. See [Limited reflection](features/reflection.md). |
 | Files, directories, streams, UTF-8, integer `TryParse`, ordinal comparisons | [Files and text](features/files-and-text.md) |
 | `TimeSpan`, `Stopwatch`, `DateTimeOffset`, `MemoryStream`, streaming JSON | [Time and JSON](features/time-and-json.md) |
