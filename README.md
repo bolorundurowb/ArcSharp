@@ -74,7 +74,7 @@ objects. Native Windows builds include a PDB for source-level stepping.
 | Types and members | Classes, interfaces, structs, generics, record classes, properties and indexers |
 | Data and libraries | Arrays, nullable values, `decimal`, strings and formatting, generic collections and LINQ to objects |
 | I/O and time | File and directory operations, UTF-8, streams, elapsed time, UTC timestamps and streaming JSON |
-| Control flow | Exceptions, pattern matching, iterators, `using`, `async` and `await`, parallel `Task.Run` and `Task.Delay` |
+| Control flow | Exceptions, pattern matching, iterators, `using`, `async` and `await`, parallel `Task.Run`, `Task.Delay`, cancellation and task composition |
 | Callbacks | Delegates, lambdas, local functions and non-virtual field-like events |
 | Memory access | Spans, managed references, stack allocation and scoped pointers |
 
@@ -118,7 +118,7 @@ The SDK also supports [NuGet source packages](docs/features/source-packages.md) 
 [Source library boundaries](docs/features/library-boundaries.md) reserve `System` and its child namespaces for the core library in labelled inputs.
 [M15, native library exports](docs/roadmap.md#m15--native-library-exports), is complete. The [C and .NET host samples](docs/features/native-shared-libraries.md#run-the-c-and-net-hosts) use the same native C ABI with explicit initialisation, shutdown and error statuses.
 [M16](docs/roadmap.md#m16--extended-base-class-library) adds [process and console APIs](docs/features/process-and-console.md), [files and text](docs/features/files-and-text.md), and [time and JSON](docs/features/time-and-json.md).
-[M17](docs/roadmap.md#m17--parallel-tasks-and-selective-atomic-reference-counting) adds [parallel tasks and selective atomic reference counting](docs/features/parallel-tasks.md). M1–M17 are complete. [M18 — Overlapping asynchronous I/O](docs/roadmap.md#m18--overlapping-asynchronous-io) is planned next, followed by [M19 — Core library completeness](docs/roadmap.md#m19--core-library-completeness-for-native-applications) and [M20 — Networking](docs/roadmap.md#m20--networking).
+[M17](docs/roadmap.md#m17--parallel-tasks-and-selective-atomic-reference-counting) adds [parallel tasks and selective atomic reference counting](docs/features/parallel-tasks.md). M1–M17 are complete. [M18 — Overlapping asynchronous I/O](docs/roadmap.md#m18--overlapping-asynchronous-io) is in progress, with timers and cancellation implemented, followed by [M19 — Core library completeness](docs/roadmap.md#m19--core-library-completeness-for-native-applications) and [M20 — Networking](docs/roadmap.md#m20--networking).
 Native CI checks sample output, ARC accounting, diagnostics and
 runtime failures across all four target platforms. [Roadmap](docs/roadmap.md) · [Verification results](docs/verification.md)
 

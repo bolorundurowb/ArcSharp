@@ -912,7 +912,7 @@ and ARC accounting at shutdown.
 
 ## M18 — Overlapping asynchronous I/O
 
-**Status.** In progress. Step 1 is implemented.
+**Status.** In progress. Steps 1 and 2 are implemented.
 
 **Goal.** Let a native command-line application keep several independent file
 operations pending while its async methods continue processing results, timers
@@ -958,7 +958,7 @@ last releases while holding an I/O queue or cancellation lock.
    the earliest monotonic deadline or a completion notification. Add `Task.Delay`
    with zero, invalid and infinite-duration handling. Prove the check-to-wait
    transition cannot lose a notification and idle waiting does not busy-spin.
-2. **Cancellation and task composition.** Add the token, source and exception
+2. **Implemented.** [Cancellation and task composition](features/cancellation-and-task-composition.md). Add the token, source and exception
    surface above. Give each operation exactly one terminal outcome: success,
    fault or cancellation. Serialize registration, cancellation, timer expiry and
    completion races; cancellation must release registrations without forming ARC

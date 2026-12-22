@@ -138,6 +138,8 @@ ArcSharp embeds a `System` exception hierarchy (`corelib/Exceptions.cs`) in ever
 - `ArithmeticException`, `DivideByZeroException`, `OverflowException`
 - `IndexOutOfRangeException`, `InvalidCastException`, `NullReferenceException`, `ArrayTypeMismatchException`, `InvalidOperationException`, `NotSupportedException`, `NotImplementedException`, `ArgumentException`, `ArgumentNullException`, `ArgumentOutOfRangeException`, `FormatException`, `KeyNotFoundException`, `TypeInitializationException` (also exposes `TypeName` and `InnerException`), `RuntimeBinderException`
 
+- `OperationCanceledException` and `System.Threading.Tasks.TaskCanceledException` expose the cancellation token. See [Cancellation and task composition](/delegates-and-async#cancellation-and-task-composition).
+
 The runtime raises catchable `NullReferenceException`, `IndexOutOfRangeException`, `InvalidCastException`, `DivideByZeroException`, `OverflowException`, and `ArrayTypeMismatchException`. Every live reference is released during unwinding, and `finally` blocks and `using` cleanups run on both normal and unwind paths. An unhandled exception prints `Unhandled exception. Type: message` (followed by `[arc]` in `--verify` builds) and exits with code **70**.
 
 ## Expressions, operators, and patterns

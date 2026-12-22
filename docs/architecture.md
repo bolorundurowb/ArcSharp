@@ -549,7 +549,7 @@ The [compatibility target](roadmap.md#compatibility-target) is the bound. These 
 | Control flow (`if`/`while`/`do`/`for`/`break`/`continue`/`return`, `foreach` over arrays and supported reference enumerators, constant-label `switch`)             | Implemented                           |
 | Iterator methods and getters (`yield return`, `yield break`)  | Implemented                           |
 | LINQ to objects (method and query syntax) and anonymous types | Implemented. See [LINQ and anonymous types](features/linq.md) |
-| `async` / `await` and `await using` | Cooperative task and resource cleanup support, with parallel `Task.Run` and [monotonic delays](features/async-timers.md). See [Async methods and tasks](features/async.md) |
+| `async` / `await` and `await using` | Cooperative task and resource cleanup support, with parallel `Task.Run`, [monotonic delays](features/async-timers.md), and [cancellation and task composition](features/cancellation-and-task-composition.md). See [Async methods and tasks](features/async.md) |
 | Reflection | Emitted type, field and method metadata. See [Limited reflection](features/reflection.md). |
 | `dynamic` | Bound at compile time to the program's classes as a chain of type tests, with `RuntimeBinderException` as the last arm. See [Limited `dynamic`](features/dynamic.md). |
 | Scoped pointers | Stack and fixed addresses reuse managed aliases. Fixed array pointers use a retained array local with mandatory bounds checks. Existing protected regions release heap owners on scope exit. |

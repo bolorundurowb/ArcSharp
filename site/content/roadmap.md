@@ -70,7 +70,7 @@ M17 adopts the [Lean 4 reference-counting model](https://lean-lang.org/doc/refer
 M18 will allow a single application thread to continue processing while independent file operations are pending, using the existing async scheduler. This is a planned capability.
 
 1. **Implemented.** Extend the scheduler with external completions, monotonic timers and [`Task.Delay`](/delegates-and-async#timers), without busy waiting.
-2. Add cancellation tokens and sources, cancellation exceptions, `Task.IsCanceled`, `Task.WhenAny` and completion of `Task.WhenAll` across faults and cancellation.
+2. **Implemented.** Add [cancellation tokens and task composition](/delegates-and-async#cancellation-and-task-composition), cancellation exceptions, `Task.IsCanceled`, `Task.WhenAny` and completion of `Task.WhenAll` across faults and cancellation.
 3. Add byte-array `ReadAsync`, `WriteAsync`, `FlushAsync` and `CopyToAsync` on streams. Regular files use a separate bounded native I/O executor, allowing the CPU worker pool to remain available. Start with one pending operation per file stream and concurrent operations on independent streams. Queued work can be cancelled; an active native call completes and reports its outcome.
 4. Add `DisposeAsync` and the async byte and text file convenience methods. Keep handles, tasks and buffers alive until the native operation has safely ended. Drain work and release all request roots at shutdown.
 5. Verify overlap with controlled interleavings, cancellation races, file errors, partial reads, disposal, exception delivery and resource cleanup on all four native targets. Record exact ARC accounting and benchmark results.

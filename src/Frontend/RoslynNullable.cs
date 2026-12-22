@@ -86,7 +86,7 @@ sealed partial class RoslynLowering
             }
         }, [parameter]);
 
-        if (StructFieldsPending(type, fields))
+        if (LayoutDependenciesPending(type, fields))
         {
             _deferredLayouts.Add((type, fields, members));
         }

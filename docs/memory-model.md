@@ -490,6 +490,12 @@ ArcSharp supports parallel tasks on a lazy four-worker native pool. Thread-confi
 
 `Task.Run(Action)`, `Task.Run<T>(Func<T>)`, `Task.WhenAll(Task[])` and `Task.WhenAll(Task, Task)` support parallel jobs. `Environment.CurrentManagedThreadId` identifies the executing thread. `System.Threading.Interlocked` supports `int` overloads of `Increment`, `Decrement`, `Add`, `Exchange` and `CompareExchange`, and `long` overloads of `Increment`, `Add` and `Read`. See [Parallel tasks](features/parallel-tasks.md). Direct thread management is outside the supported subset.
 
+Pending delays and task-composition registrations keep their task references
+alive until completion or scheduler shutdown. Cancellation sources do not own
+registered tasks. Completed registrations release their roots after unlocking
+the scheduler so a last release can run user finalisers safely. See
+[Cancellation and task composition](features/cancellation-and-task-composition.md).
+
 ## Managed references
 
 A `ref`, `out`, or `in` argument, and a struct method's `this`, is an interior
