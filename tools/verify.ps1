@@ -784,7 +784,10 @@ try {
         @{ Name = "m17_parallel_verify"; Expected = "m17_parallel_verify PASS reads="; ExpectShared = $true },
         @{ Name = "m17_confined_nonatomic"; Expected = "m17_confined_nonatomic PASS total=250000"; ExpectShared = $false },
         @{ Name = "m18_timers"; Expected = "m18 timers PASS"; ExpectShared = $false },
-        @{ Name = "m18_timer_workers"; Expected = "m18 busy workers PASS"; ExpectShared = $true }
+        @{ Name = "m18_timer_workers"; Expected = "m18 busy workers PASS"; ExpectShared = $true },
+        @{ Name = "m18_cancellation"; Expected = "m18 cancellation PASS"; ExpectShared = $false },
+        @{ Name = "m18_task_composition"; Expected = "m18 composition PASS"; ExpectShared = $true },
+        @{ Name = "m18_cancellation_race"; Expected = "m18 cancellation race PASS"; ExpectShared = $true }
     )) {
         $pBase = Join-Path $build ("out/" + $parallelCase.Name)
         $pExe = $pBase + $(if ($Target -eq "windows") { ".exe" } else { "" })

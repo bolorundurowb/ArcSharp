@@ -71,4 +71,4 @@ The guides are ordered from simple, everyday usage to advanced features and comp
 | [Troubleshooting](/troubleshooting) | Fixing build failures, exit code 70, leaks, and native debugging with PDBs |
 | [Architecture](/architecture) | Compiler pipeline, object header and `TypeInfo` layout, ARC rules, and the lifetime pass |
 | [Verification & benchmarks](/verification) | The test harness, 4-platform native CI matrix, and .NET GC comparison medians |
-| [Roadmap](/roadmap) | Settled decisions, compatibility target, completed milestones (M1–M17), planned M18–M20 and future priorities |
+| [Roadmap](/roadmap) | Settled decisions, compatibility target, completed milestones (M1–M17), M18 in progress, planned M19–M20 and future priorities |

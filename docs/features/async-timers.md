@@ -28,8 +28,9 @@ work and sleeping. Timers use no worker threads. Timer completion is cooperative
 never executes user code on an I/O or timer thread.
 
 Shutdown detaches the pending and completion queues, then drops their roots
-outside the scheduler lock. Cancellation tokens are planned in M18.2, and
-native file requests will use the external completion protocol in M18.3.
+outside the scheduler lock. [Cancellation and task composition](cancellation-and-task-composition.md)
+extends the same scheduler in M18.2. Native file requests will use the external
+completion protocol in M18.3.
 
 ## Verification
 

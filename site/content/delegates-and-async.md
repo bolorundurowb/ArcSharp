@@ -119,7 +119,7 @@ Both `Main()` and `Main(string[] args)` can return `Task` or `Task<int>`. The ru
 
 | Type | Supported members |
 |---|---|
-| `Task` | `IsCompleted`, `GetAwaiter()`, `Task.CompletedTask`, `Task.FromResult<T>(T)`, `Task.Yield()`, `Task.Run(Action)`, `Task.Run<T>(Func<T>)`, `Task.WhenAll(Task[])`, `Task.WhenAll(Task, Task)`, `Task.Delay(int)`, `Task.Delay(TimeSpan)` |
+| `Task` | `IsCompleted`, `IsCanceled`, `GetAwaiter()`, `Task.CompletedTask`, `Task.FromResult<T>(T)`, `Task.Yield()`, `Task.Run(Action)`, `Task.Run<T>(Func<T>)`, `Task.WhenAll(Task[])`, `Task.WhenAll(Task, Task)`, `Task.WhenAny(Task[])`, `Task.Delay(int)`, `Task.Delay(TimeSpan)` and cancellation-token delay overloads |
 | `Task<T>` | `IsCompleted`, `GetAwaiter()` |
 | `ValueTask` | `ValueTask(Task)`, `ValueTask.CompletedTask`, `AsTask()`, `GetAwaiter()` |
 | `IAsyncDisposable` | `ValueTask DisposeAsync()` |
@@ -141,6 +141,12 @@ ArcSharp supports parallel tasks on a lazy four-worker native pool. Thread-confi
 ## Timers
 
 `Task.Delay(int)` and `Task.Delay(TimeSpan)` use a monotonic scheduler deadline without occupying a CPU worker. Zero milliseconds completes immediately, minus one remains pending indefinitely and other negative integral durations or durations above 4,294,967,294 milliseconds are rejected. Expired deadlines are processed by the scheduler or when `Task.IsCompleted` is queried. Pending tasks are released when the scheduler shuts down.
+
+## Cancellation and task composition
+
+`CancellationTokenSource` provides `Token`, `Cancel`, `CancelAfter(int)` and `Dispose`. A token exposes `None`, `CanBeCanceled`, `IsCancellationRequested` and `ThrowIfCancellationRequested()`. Awaiting a cancelled delay raises `TaskCanceledException`, which derives from `OperationCanceledException`. `Task.IsCanceled` reports the terminal cancellation state. Timer expiry and cancellation are serialised under the scheduler lock. Disposing a source removes its cancellation deadline; it does not cancel its outstanding delays.
+
+`Task.WhenAny(Task[])` returns the first completed input task, including a faulted or cancelled task. `Task.WhenAll` waits for every input, and then raises the first fault in input order or, if there is no fault, the first cancellation exception. Both snapshot the supplied tasks. Completed composition registrations release their roots outside the scheduler lock.
 
 ### Async limits
 

@@ -54,7 +54,7 @@ exceptions in those same locals, so `DisposeAsync()` and `finally` can suspend.
 
 | Type | Members |
 |---|---|
-| `Task` | `IsCompleted`, `GetAwaiter()`, `CompletedTask`, `FromResult<T>(T)`, `Yield()`, `Run(Action)`, `Run<T>(Func<T>)`, `WhenAll(Task[])`, `WhenAll(Task, Task)`, `Delay(int)`, `Delay(TimeSpan)` |
+| `Task` | `IsCompleted`, `IsCanceled`, `GetAwaiter()`, `CompletedTask`, `FromResult<T>(T)`, `Yield()`, `Run(Action)`, `Run<T>(Func<T>)`, `WhenAll(Task[])`, `WhenAll(Task, Task)`, `WhenAny(Task[])`, `Delay(int)`, `Delay(TimeSpan)` and cancellation-token delay overloads |
 | `Task<T>` | `IsCompleted`, `GetAwaiter()` |
 | `ValueTask` | `ValueTask(Task)`, `CompletedTask`, `AsTask()`, `GetAwaiter()` |
 | `IAsyncDisposable` | `ValueTask DisposeAsync()` |
@@ -77,6 +77,13 @@ ArcSharp supports parallel tasks on a lazy four-worker native pool. Thread-confi
 
 `Task.Delay(int)` and `Task.Delay(TimeSpan)` wait through the scheduler without
 occupying worker threads. See [Async timers and external completion](async-timers.md).
+
+## Cancellation and task composition
+
+A delay can accept a `CancellationToken` from a `CancellationTokenSource`.
+Awaiting a cancelled task raises a cancellation exception. `Task.WhenAny`
+returns the winning task, while `Task.WhenAll` waits for all of its inputs.
+See [Cancellation and task composition](cancellation-and-task-composition.md).
 
 ## Limits
 
