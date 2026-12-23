@@ -667,6 +667,7 @@ collections, LINQ, tasks, reflection, exceptions, files, UTF-8, time and streami
 | `CancellationToken`, `CancellationTokenSource`, `Task.IsCanceled`, `Task.WhenAny`, `Task.WhenAll` | [Cancellation and task composition](features/cancellation-and-task-composition.md) |
 | `typeof(T)`, `object.GetType()`, `Type.Name`, `Type.BaseType`, `Type.GetFields()`, `Type.GetMethods()` | Inspect metadata for supported types and their emitted public members. See [Limited reflection](features/reflection.md). |
 | Files, directories, streams, UTF-8, integer `TryParse`, ordinal comparisons | [Files and text](features/files-and-text.md) |
+| `Stream.ReadAsync`, `WriteAsync`, `FlushAsync` with byte arrays and cancellation tokens | [Overlapped file operations](features/async-files.md) |
 | `TimeSpan`, `Stopwatch`, `DateTimeOffset`, `MemoryStream`, streaming JSON | [Time and JSON](features/time-and-json.md) |
 | `Task.Run`, `Task.WhenAll`, `Interlocked`, `Environment.CurrentManagedThreadId` | [Parallel tasks](features/parallel-tasks.md) |
 | `dynamic` | Calls, field and property reads and writes, and conversions that bind at compile time to a class the program declares. A member that no class can satisfy is `ARC2017`, and a receiver of another class raises `RuntimeBinderException`. See [Limited `dynamic`](features/dynamic.md). |

@@ -12,7 +12,7 @@
 #include <errno.h>
 #endif
 
-static int32_t arc_io_last_error_code = 0;
+static _Thread_local int32_t arc_io_last_error_code = 0;
 
 int32_t arc_io_last_error(void) {
     return arc_io_last_error_code;

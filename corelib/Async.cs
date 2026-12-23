@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -113,6 +114,47 @@ internal static class AsyncScheduler
     private static List<AsyncExternalOperation> _retiredExternal;
     private static List<AsyncWhenAny> _retiredAny;
     private static bool _closed;
+    private static List<FileOperation> _files;
+    private static List<FileOperation> _retiredFiles;
+
+    internal static bool FileSubmissionOpenUnlocked => !_closed;
+
+    internal static void RegisterFileUnlocked(FileOperation operation)
+    {
+        if (_files == null)
+        {
+            _files = new List<FileOperation>();
+        }
+        _files.Add(operation);
+    }
+
+    private static void PollFilesUnlocked()
+    {
+        if (_files == null)
+        {
+            return;
+        }
+        int i = 0;
+        while (i < _files.Count)
+        {
+            FileOperation operation = _files[i];
+            if (operation.Token.Source != null && operation.Token.Source.Cancelled)
+            {
+                operation.Cancel();
+            }
+            if (!operation.TryComplete())
+            {
+                i++;
+                continue;
+            }
+            if (_retiredFiles == null)
+            {
+                _retiredFiles = new List<FileOperation>();
+            }
+            _retiredFiles.Add(operation);
+            _files.RemoveAt(i);
+        }
+    }
 
     // A deadline of -1 represents an external operation with no timer.
     internal static void RegisterExternal(Task task, long milliseconds, CancellationTokenSource source)
@@ -255,6 +297,7 @@ internal static class AsyncScheduler
                 }
             }
         }
+        PollFilesUnlocked();
         NativeParallel.NotifyAll();
     }
 
@@ -289,6 +332,7 @@ internal static class AsyncScheduler
 
     internal static void PollExternalUnlocked()
     {
+        PollFilesUnlocked();
         DrainExternalUnlocked();
         if ((_external == null || _external.Count == 0) && (_cancelTimers == null || _cancelTimers.Count == 0))
         {
@@ -409,11 +453,14 @@ internal static class AsyncScheduler
     {
         List<AsyncExternalOperation> external = _retiredExternal;
         List<AsyncWhenAny> any = _retiredAny;
+        List<FileOperation> files = _retiredFiles;
+        _retiredFiles = null;
         _retiredExternal = null;
         _retiredAny = null;
         NativeParallel.Unlock();
         external = null;
         any = null;
+        files = null;
     }
 
     internal static void Enqueue(Action continuation)
@@ -475,7 +522,7 @@ internal static class AsyncScheduler
                 continue;
             }
 
-            if ((_external != null && _external.Count != 0) || NativeParallel.PendingWorkCount() > 0)
+            if ((_external != null && _external.Count != 0) || (_files != null && _files.Count != 0) || NativeParallel.PendingWorkCount() > 0)
             {
                 NativeParallel.Wait();
                 Unlock();
@@ -525,7 +572,7 @@ internal static class AsyncScheduler
         Unlock();
     }
 
-    private static void CompleteAndScheduleUnlocked(Task task, Exception exception)
+    internal static void CompleteAndScheduleUnlocked(Task task, Exception exception)
     {
         CompleteTaskUnlocked(task, exception);
         if (_whenAny == null)
@@ -598,6 +645,12 @@ internal static class AsyncScheduler
         // Releasing saved locals can run a finaliser that calls an async method.
         NativeParallel.Lock();
         _closed = true;
+        if (_files != null)
+        {
+            FileOperation.Stop();
+            PollFilesUnlocked();
+            _files = null;
+        }
         Queue<AsyncContinuation> waiting = _waiting;
         Queue<Action> ready = _ready;
         List<AsyncExternalOperation> external = _external;

@@ -552,3 +552,10 @@ The [M12 benchmark](features/gc-comparison.md#m12-closeout-medians-9-december-20
 records elapsed time, peak working set and peak private commit. ArcSharp used
 a smaller peak working set across all three workloads on that Windows x64 run.
 Its retained graph used more private commit, and the churn workload took longer.
+
+### Pending file operations
+
+The scheduler retains the task, stream, buffer and cancellation token until
+a native request is finished and its result is applied. Native workers use
+staging buffers without managed references. Completed roots are released
+after unlocking the scheduler. See [Overlapped file operations](features/async-files.md).

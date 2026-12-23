@@ -188,6 +188,11 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         Declare("arc_str_compare_ex", "i32", "ptr", "ptr", "i32");
         Declare("arc_str_find_ex", "i32", "ptr", "ptr", "i32", "i32", "i32");
         Declare("arc_int_try_parse", "i32", "ptr", "i32", "i32", "ptr");
+        Declare("arc_io_submit", "i64", "i64", "ptr", "i32", "i32", "i32");
+        Declare("arc_io_cancel", "void", "i64");
+        Declare("arc_io_status", "i32", "i64");
+        Declare("arc_io_finish", "i32", "i64", "ptr", "i32");
+        Declare("arc_io_stop", "void");
         Declare("arc_io_last_error", "i32");
         Declare("arc_io_path_sep", "i32");
         Declare("arc_io_open", "i64", "ptr", "i32", "i32");
@@ -2342,6 +2347,11 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
 
         return ioCall.Name switch
         {
+            "Submit" => Call("arc_io_submit", [new("i64", args[0]), new("ptr", args[1]), new("i32", args[2]), new("i32", args[3]), new("i32", args[4])]),
+            "Cancel" => EmitVoidNativeCall("arc_io_cancel", [new("i64", args[0])]),
+            "Status" => Call("arc_io_status", [new("i64", args[0])]),
+            "Finish" => Call("arc_io_finish", [new("i64", args[0]), new("ptr", args[1]), new("i32", args[2])]),
+            "Stop" => EmitVoidNativeCall("arc_io_stop", []),
             "LastError" => Call("arc_io_last_error", []),
             "PathSeparator" => Call("arc_io_path_sep", []),
             "Open" => Call("arc_io_open", [new("ptr", args[0]), new("i32", args[1]), new("i32", args[2])]),

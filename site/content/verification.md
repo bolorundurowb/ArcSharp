@@ -137,3 +137,8 @@ environment lookup, independent stdout and stderr, and exit code 23.
 On Windows x64 the sample reported `[arc] alloc=26 dead=26 freed=26 live=0`.
 The async entry sample verified the empty argument array. See
 [Process and console](/core-library#process-and-console).
+
+- **M18.3 file operations (23 December 2026, macOS ARM64, 356 passed, 0 failed):** the `async_files` fixture checks buffer slices,
+  EOF, cancellation and timer progress while workers are held by a verification
+  gate. On macOS ARM64 it reported `alloc=99 dead=99 freed=99 live=0`.
+- The `async_files_workers` fixture completed file I/O while all four CPU workers were occupied, with `alloc=48 dead=48 freed=48 live=0` on macOS ARM64. Continuation allocation counts vary with completion timing.

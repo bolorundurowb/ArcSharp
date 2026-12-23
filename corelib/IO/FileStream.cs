@@ -1,12 +1,17 @@
+using System.Runtime.CompilerServices;
+using System.Threading;
+using System.Threading.Tasks;
+
 namespace System.IO
 {
     public class FileStream : Stream
     {
-        private long _handle;
+        private long _handle = -1;
         private readonly string _path;
         private readonly bool _canRead;
         private readonly bool _canWrite;
         private bool _disposed;
+        internal bool Busy;
 
         public FileStream(string path, FileMode mode)
             : this(path, mode, mode == FileMode.Append ? FileAccess.Write : FileAccess.ReadWrite)
@@ -54,14 +59,21 @@ namespace System.IO
         {
             get
             {
-                EnsureNotDisposed();
-                long len = NativeIO.Length(_handle);
-                if (len < 0)
+                BeginSync();
+                try
                 {
-                    NativeIO.ThrowForError(NativeIO.LastError(), _path);
-                }
+                    long len = NativeIO.Length(_handle);
+                    if (len < 0)
+                    {
+                        NativeIO.ThrowForError(NativeIO.LastError(), _path);
+                    }
 
-                return len;
+                    return len;
+                }
+                finally
+                {
+                    EndSync();
+                }
             }
         }
 
@@ -69,14 +81,21 @@ namespace System.IO
         {
             get
             {
-                EnsureNotDisposed();
-                long pos = NativeIO.Seek(_handle, 0, (int)SeekOrigin.Current);
-                if (pos < 0)
+                BeginSync();
+                try
                 {
-                    NativeIO.ThrowForError(NativeIO.LastError(), _path);
-                }
+                    long pos = NativeIO.Seek(_handle, 0, (int)SeekOrigin.Current);
+                    if (pos < 0)
+                    {
+                        NativeIO.ThrowForError(NativeIO.LastError(), _path);
+                    }
 
-                return pos;
+                    return pos;
+                }
+                finally
+                {
+                    EndSync();
+                }
             }
             set
             {
@@ -86,99 +105,215 @@ namespace System.IO
 
         public override int Read(byte[] buffer, int offset, int count)
         {
-            EnsureNotDisposed();
-            if (!_canRead)
+            BeginSync();
+            try
             {
-                throw new NotSupportedException("Stream does not support reading.");
-            }
+                if (!_canRead)
+                {
+                    throw new NotSupportedException("Stream does not support reading.");
+                }
 
-            ValidateBuffer(buffer, offset, count);
-            if (count == 0)
+                ValidateBuffer(buffer, offset, count);
+                if (count == 0)
+                {
+                    return 0;
+                }
+
+                int n = NativeIO.Read(_handle, buffer, offset, count);
+                if (n < 0)
+                {
+                    NativeIO.ThrowForError(NativeIO.LastError(), _path);
+                }
+
+                return n;
+            }
+            finally
             {
-                return 0;
+                EndSync();
             }
-
-            int n = NativeIO.Read(_handle, buffer, offset, count);
-            if (n < 0)
-            {
-                NativeIO.ThrowForError(NativeIO.LastError(), _path);
-            }
-
-            return n;
         }
 
         public override void Write(byte[] buffer, int offset, int count)
         {
-            EnsureNotDisposed();
-            if (!_canWrite)
+            BeginSync();
+            try
             {
-                throw new NotSupportedException("Stream does not support writing.");
-            }
+                if (!_canWrite)
+                {
+                    throw new NotSupportedException("Stream does not support writing.");
+                }
 
-            ValidateBuffer(buffer, offset, count);
-            if (count == 0)
-            {
-                return;
-            }
+                ValidateBuffer(buffer, offset, count);
+                if (count == 0)
+                {
+                    return;
+                }
 
-            int rc = NativeIO.Write(_handle, buffer, offset, count);
-            if (rc < 0)
+                int rc = NativeIO.Write(_handle, buffer, offset, count);
+                if (rc < 0)
+                {
+                    NativeIO.ThrowForError(NativeIO.LastError(), _path);
+                }
+            }
+            finally
             {
-                NativeIO.ThrowForError(NativeIO.LastError(), _path);
+                EndSync();
             }
         }
 
         public override long Seek(long offset, SeekOrigin origin)
         {
-            EnsureNotDisposed();
-            long pos = NativeIO.Seek(_handle, offset, (int)origin);
-            if (pos < 0)
+            BeginSync();
+            try
             {
-                NativeIO.ThrowForError(NativeIO.LastError(), _path);
-            }
+                long pos = NativeIO.Seek(_handle, offset, (int)origin);
+                if (pos < 0)
+                {
+                    NativeIO.ThrowForError(NativeIO.LastError(), _path);
+                }
 
-            return pos;
+                return pos;
+            }
+            finally
+            {
+                EndSync();
+            }
         }
 
         public override void Flush()
         {
-            EnsureNotDisposed();
+            BeginSync();
+            EndSync();
         }
 
         public override void Dispose()
         {
-            if (!_disposed)
+            NativeParallel.Lock();
+            try
             {
-                _disposed = true;
-                if (_handle >= 0)
+                if (Busy)
                 {
-                    NativeIO.Close(_handle);
-                    _handle = -1;
+                    throw new InvalidOperationException("A file operation is pending.");
                 }
-
-                GC.SuppressFinalize(this);
+                if (!_disposed)
+                {
+                    _disposed = true;
+                    if (_handle >= 0)
+                    {
+                        NativeIO.Close(_handle);
+                        _handle = -1;
+                    }
+                    GC.SuppressFinalize(this);
+                }
             }
+            finally
+            {
+                AsyncScheduler.Unlock();
+            }
+        }
+
+        private void BeginSync()
+        {
+            NativeParallel.Lock();
+            try
+            {
+                EnsureNotDisposed();
+                Busy = true;
+            }
+            finally
+            {
+                AsyncScheduler.Unlock();
+            }
+        }
+
+        private void EndSync()
+        {
+            NativeParallel.Lock();
+            Busy = false;
+            AsyncScheduler.Unlock();
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            return Start(buffer, offset, count, 0, cancellationToken);
+        }
+
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            return Start(buffer, offset, count, 1, cancellationToken);
+        }
+
+        public override Task FlushAsync(CancellationToken cancellationToken)
+        {
+            return Start(null, 0, 0, 2, cancellationToken);
+        }
+
+        private Task<int> Start(byte[] buffer, int offset, int count, int kind, CancellationToken token)
+        {
+            if (kind != 2)
+            {
+                ValidateBuffer(buffer, offset, count);
+            }
+            Task<int> task = new Task<int>();
+            NativeParallel.Lock();
+            AsyncScheduler.PollExternalUnlocked();
+            try
+            {
+                EnsureNotDisposed();
+                if (!AsyncScheduler.FileSubmissionOpenUnlocked)
+                {
+                    throw new InvalidOperationException("The file I/O scheduler is closed.");
+                }
+                if ((kind == 0 && !_canRead) || (kind == 1 && !_canWrite))
+                {
+                    throw new NotSupportedException("Stream access is not supported.");
+                }
+                if (token.Source != null && token.Source.Cancelled)
+                {
+                    AsyncScheduler.CompleteAndScheduleUnlocked(task, new TaskCanceledException(token));
+                }
+                else
+                {
+                    long id = NativeIO.Submit(_handle, buffer, offset, count, kind);
+                    if (id == 0)
+                    {
+                        throw new IOException("The file I/O queue is full.");
+                    }
+                    Busy = true;
+                    AsyncScheduler.RegisterFileUnlocked(new FileOperation(this, task, buffer, offset, id, token));
+                }
+            }
+            finally
+            {
+                AsyncScheduler.Unlock();
+            }
+            return task;
+        }
+
+        internal Exception FileError(int error)
+        {
+            try
+            {
+                NativeIO.ThrowForError(error, _path);
+            }
+            catch (Exception ex)
+            {
+                return ex;
+            }
+            return null;
         }
 
         private void EnsureNotDisposed()
         {
+            if (Busy)
+            {
+                throw new InvalidOperationException("A file operation is pending.");
+            }
             if (_disposed)
             {
                 throw new ObjectDisposedException("FileStream");
             }
         }
 
-        private static void ValidateBuffer(byte[] buffer, int offset, int count)
-        {
-            if (buffer == null)
-            {
-                throw new ArgumentNullException("buffer");
-            }
-
-            if (offset < 0 || count < 0 || offset > buffer.Length - count)
-            {
-                throw new ArgumentOutOfRangeException("offset");
-            }
-        }
     }
 }

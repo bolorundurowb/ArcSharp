@@ -62,9 +62,13 @@ are delivered as part of M16 step 2.
   `System.UnauthorizedAccessException`, or `System.IO.IOException`.
 - Accessing a disposed `FileStream`, `StreamReader`, or `StreamWriter` throws
   `System.ObjectDisposedException`.
-- `FileStream.Dispose()` closes the native file descriptor immediately and
+- An idle `FileStream.Dispose()` closes the native file descriptor immediately and
   suppresses finalisation. A `~FileStream()` finaliser also closes the
   descriptor if a stream is released without an explicit `Dispose()`.
+
+The [asynchronous stream operations](async-files.md) use a separate native
+executor. Conflicting operations on a busy file stream raise
+`InvalidOperationException`.
 
 ## Verification
 
