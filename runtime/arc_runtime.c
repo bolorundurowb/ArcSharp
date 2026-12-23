@@ -1286,6 +1286,7 @@ int arc_has_interface(void* obj, intptr_t slot) {
 }
 #include "arc_publish.inc"
 #include "arc_threads.inc"
+#include "arc_async_io.inc"
 
 void arc_weakref_set(void* wr, void* target) {
     if (!wr) return;

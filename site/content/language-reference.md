@@ -178,3 +178,9 @@ See [Core library](/core-library) for the supported process, console, file, text
 ## Known issues
 
 No compiler defects are currently recorded in the repository's known-issues list. If you encounter unexpected behaviour, compare it against `dotnet run` and see [Troubleshooting](/troubleshooting#reporting-a-problem).
+
+## Asynchronous stream methods
+
+The byte-array asynchronous read and write methods and asynchronous flush
+are available on streams, including cancellation-token overloads. See
+[asynchronous streams](/core-library#asynchronous-streams).

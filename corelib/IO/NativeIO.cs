@@ -2,6 +2,12 @@ namespace System.IO
 {
     internal static class NativeIO
     {
+        internal static long Submit(long handle, byte[] buffer, int offset, int count, int kind) => 0;
+        internal static void Cancel(long id) {}
+        internal static int Status(long id) => -2;
+        internal static int Finish(long id, byte[] buffer, int offset) => 0;
+        internal static void Stop() {}
+
         internal static int LastError() => 0;
 
         internal static int PathSeparator() => '/';

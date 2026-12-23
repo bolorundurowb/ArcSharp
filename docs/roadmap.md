@@ -912,7 +912,7 @@ and ARC accounting at shutdown.
 
 ## M18 — Overlapping asynchronous I/O
 
-**Status.** In progress. Steps 1 and 2 are implemented.
+**Status.** In progress. Steps 1 through 3 are implemented.
 
 **Goal.** Let a native command-line application keep several independent file
 operations pending while its async methods continue processing results, timers
@@ -966,7 +966,7 @@ last releases while holding an I/O queue or cancellation lock.
    exception. `WhenAny` returns the winning task and removes its other internal
    registrations. Ensure `WhenAll` waits for every supplied task, including when
    an earlier task faults or is cancelled; document the resulting fault policy.
-3. **Overlapped file operations.** Add the bounded I/O request queue, byte
+3. **Implemented.** [Overlapped file operations](features/async-files.md). Add the bounded I/O request queue, byte
    streams and the completion dispatcher. Use per-request native error codes
    and fix the current process-wide `arc_io_last_error_code` so concurrent
    synchronous file failures also report the correct error. Keep one pending

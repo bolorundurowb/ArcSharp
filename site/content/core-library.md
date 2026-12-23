@@ -202,7 +202,7 @@ ArcSharp supports portable file I/O, path composition, directory enumeration, UT
 - `System.Text.Encoding` and `UTF8Encoding` (replacement `\uFFFD` mode by default, or `DecoderFallbackException` / `EncoderFallbackException` when `throwOnInvalidBytes` is `true`).
 - Integer `TryParse(string, out T)` for all eight signed and unsigned fixed-width integer types.
 - `StringComparison.Ordinal` and `StringComparison.OrdinalIgnoreCase` with `CompareOrdinal`, `Compare`, `Equals`, `StartsWith`, `EndsWith`, `IndexOf`, and `Contains`.
-- File errors raise `FileNotFoundException`, `DirectoryNotFoundException`, `UnauthorizedAccessException`, or `IOException`. `FileStream.Dispose()` closes the native handle immediately, and a finaliser closes it if released without disposal.
+- File errors raise `FileNotFoundException`, `DirectoryNotFoundException`, `UnauthorizedAccessException`, or `IOException`. An idle `FileStream.Dispose()` closes the native handle immediately, and a finaliser closes it if released without disposal.
 
 ## Time and JSON
 
@@ -213,3 +213,15 @@ ArcSharp provides monotonic timing, UTC timestamps, in-memory streams, and strea
 - `System.DateTimeOffset`: `UtcNow`, `FromUnixTimeSeconds`, `FromUnixTimeMilliseconds`, calendar constructors and properties, `ToUnixTimeSeconds`/`ToUnixTimeMilliseconds`, `Add`/`Subtract`, `ToUniversalTime`, `ToOffset`, and ISO-8601 `ToString("O")`.
 - `System.IO.MemoryStream`: resizable in-memory `Stream` with `ToArray()`.
 - `System.Text.Json`: `JsonTokenType`, `JsonException`, `JsonReaderOptions`, `JsonReaderState`, `JsonWriterOptions`, streaming `Utf8JsonReader` (including tokens split across buffers, Unicode escapes and strict validation), and `Utf8JsonWriter`.
+
+## Asynchronous streams
+
+`Stream.ReadAsync(byte[], int, int)`, `WriteAsync(byte[], int, int)` and
+`FlushAsync()` support optional cancellation-token overloads. Memory streams
+complete synchronously. Two dedicated native threads execute file requests,
+with a limit of 64 outstanding requests. Independent streams overlap; a
+conflicting operation on a busy file stream raises `InvalidOperationException`.
+Read destinations must remain untouched until completion. Writes copy the
+requested bytes before submission. Cancellation prevents queued requests from
+starting; active calls finish and report their outcomes. Copying and asynchronous
+disposal are planned for M18.4.

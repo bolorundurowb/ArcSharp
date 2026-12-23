@@ -56,6 +56,12 @@ Direct runs of the new fixtures with `ARC_CHECK=1` reported:
 | `m18_timers` | `m18 timers PASS` | `alloc=31 dead=31 freed=31 live=0` |
 | `m18_timer_workers` | `m18 busy workers PASS` | `alloc=47 dead=47 freed=47 live=0` (interleaving-dependent) |
 
+## M18.3 overlapped file operations (23 December 2026)
+
+The full macOS ARM64 verification run reported **356 passed, 0 failed**.
+The two new fixtures reported balanced ARC accounting with zero live objects.
+Continuation allocation counts vary with native completion timing.
+
 ## M18.2 cancellation and composition (22 December 2026)
 
 The full macOS ARM64 verification harness reported **352 passed, 0 failed**.
@@ -373,6 +379,8 @@ asserts on purpose.
 | `async_dispatch` | Virtual generic async override, direct base call, and a `Task` entry point without `async` | alloc=25 dead=25 freed=25 **live=0** | `async dispatch PASS` |
 | `async_exceptions` | Faults before and after suspension, rethrow after an awaited catch, an awaited `finally`, and release of an unfinished expression's temporary before `catch` | alloc=56 dead=56 freed=56 **live=0** | `async exceptions PASS` |
 | `async_using` | Nested asynchronous resources, suspension during disposal, early returns, loop exits and disposal failure during unwinding | alloc=76 dead=76 freed=76 **live=0** | `async using PASS` |
+| `async_files` | Independent file operations, slices, EOF, timer progress, busy-stream rejection and queued cancellation | alloc=99 dead=99 freed=99 **live=0** (timing-dependent) | `async files PASS` |
+| `async_files_workers` | File I/O progresses with all CPU workers occupied; writes snapshot their source bytes | alloc=48 dead=48 freed=48 **live=0** (timing-dependent) | `async files workers PASS` |
 | `async_shutdown` | Dropping waiting and ready continuations at process exit releases their saved locals | alloc=13 dead=13 freed=13 **live=0** | `async shutdown PASS` |
 | `memory_owner` | Slices and copies own the backing array, invalid slice throws and clearing the last copy releases the array | alloc=6 dead=6 freed=6 **live=0** | `memory ownership PASS` |
 | `ref_array_scope` | Array owner pin for primitive and struct elements; cleanup on scope exit, return, exception and failed bounds check | alloc=14 dead=14 freed=14 **live=0** | `array ref local PASS` |

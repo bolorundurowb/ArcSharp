@@ -108,7 +108,9 @@ try {
             [switch]   $UseDefaultOptimisation,
             [switch]   $ResponseFile,
             [string]   $InputResponse,
-            [string]   $LibraryDirectory
+            [string]   $LibraryDirectory,
+            [hashtable] $Environment = @{ ARC_CHECK = "1" },
+            [switch]   $Balanced
         )
         $srcs = @($Sources | ForEach-Object { Join-Path $root "samples/$_.cs" })
         if ($InputResponse) { $srcs += "@$InputResponse" }
@@ -127,12 +129,17 @@ try {
             [IO.File]::WriteAllLines($responsePath, [string[]]$lines)
             $a = @($srcs[0], "@$responsePath")
         }
-        $run = Invoke-Captured -Arguments (@($dll) + $a) -Environment @{ ARC_CHECK = "1" }
+        $run = Invoke-Captured -Arguments (@($dll) + $a) -Environment $Environment
         $out = $run.Out
         $err = $run.Err
         $arc = ($err -split "`r?`n" | Where-Object { $_ -match '\[arc\] alloc=' }) -join ""
         $wroteIr = Test-Path -LiteralPath "$outBase.ll"
-        $ok = ($run.ExitCode -eq $ExpectedExitCode) -and ($arc -ceq "[arc] $Accounting") -and ($out -match [regex]::Escape($Want)) -and ($err -notmatch '\[arc-check\]') -and -not $wroteIr
+        # Native completion timing can change the number of continuation allocations.
+        $accountingOk = $arc -ceq "[arc] $Accounting"
+        if ($Balanced) {
+            $accountingOk = $arc -cmatch '^\[arc\] alloc=(\d+) dead=\1 freed=\1 live=0$'
+        }
+        $ok = ($run.ExitCode -eq $ExpectedExitCode) -and $accountingOk -and ($out -match [regex]::Escape($Want)) -and ($err -notmatch '\[arc-check\]') -and -not $wroteIr
         if ($ok) {
             Write-Host "PASS  $Name  ($arc; output ok)"
             $err -split "`r?`n" | Where-Object { $_ -match '^\[arc-stats\]' } | ForEach-Object {
@@ -978,6 +985,8 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Invoke-Sample async_dispatch "alloc=25 dead=25 freed=25 live=0" "async dispatch PASS" @("async_dispatch")
     Invoke-Sample async_exceptions "alloc=56 dead=56 freed=56 live=0" "async exceptions PASS" @("async_exceptions")
     Invoke-Sample async_using "alloc=76 dead=76 freed=76 live=0" "async using PASS" @("async_using")
+    Invoke-Sample async_files "alloc=97 dead=97 freed=97 live=0" "async files PASS" @("async_files") -Balanced -Environment @{ ARC_CHECK = "1"; ARC_IO_TEST_GATE = "1" }
+    Invoke-Sample async_files_workers "alloc=48 dead=48 freed=48 live=0" "async files workers PASS" @("async_files_workers") -Balanced
     Invoke-Sample async_shutdown "alloc=13 dead=13 freed=13 live=0" "async shutdown PASS" @("async_shutdown")
     Invoke-Sample memory_owner "alloc=6 dead=6 freed=6 live=0" "memory ownership PASS" @("memory_owner")
     Invoke-Sample ref_array_scope "alloc=14 dead=14 freed=14 live=0" "array ref local PASS" @("ref_array_scope")

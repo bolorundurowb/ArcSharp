@@ -115,3 +115,7 @@ For [process entry points with arguments](/core-library#process-and-console),
 the native wrapper creates the managed string array and releases its
 reference after the managed entry returns. Standard stream calls and
 environment lookup lower to runtime helpers.
+
+The file executor uses two lazy native worker threads, bounded request
+staging and the scheduler condition variable. Managed completion records
+retain stream and buffer roots until the result is applied.

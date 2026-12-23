@@ -152,3 +152,9 @@ ArcSharp supports parallel tasks on a lazy four-worker native pool. Thread-confi
 
 - Custom awaitables, `ValueTask<T>`, `async void`, async lambdas, async local functions, async iterators (`IAsyncEnumerable<T>`), and async methods in structs are rejected (`ARC3001`).
 - Some `await` placements inside complex expressions—such as the right operand of `??`, a field or array-element assignment value, or a call argument following a non-constant argument or an explicit receiver—are not supported. Assign the `await` result to a local variable first.
+
+## Asynchronous file operations
+
+File reads, writes and flushes use a bounded, separate native executor. The
+scheduler applies completions and resumes awaiting tasks. See [asynchronous
+streams](/core-library#asynchronous-streams) for supported methods and limits.
