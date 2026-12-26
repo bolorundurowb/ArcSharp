@@ -40,6 +40,8 @@ streaming UTF-8 JSON reading and writing as part of M16 step 3.
   `WriteStringValue`/`WriteString`, `WriteNumberValue`/`WriteNumber`
   (`int`, `long`, `double`), `WriteBooleanValue`/`WriteBoolean`,
   `WriteNullValue`/`WriteNull`, `Flush()`, and `Dispose()`.
+- M19 adds `JsonDocument`, `JsonElement` and typed `JsonSerializer`. See
+  [JSON documents and typed serialisation](json-documents.md).
 
 ## Design decisions
 

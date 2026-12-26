@@ -170,6 +170,10 @@ sealed partial class RoslynLowering
         program.Types.AddRange(_structBoxes.Values.Select(field => field.Owner));
         program.Types.AddRange(_nullableTypes.Values);
         program.Types.AddRange(_lambdaTypes);
+        if (_jsonPlans != null)
+        {
+            program.Types.Add(_jsonPlans);
+        }
         if (_usesReflection)
         {
             _fieldInfo.BaseType = _memberInfo;

@@ -674,6 +674,7 @@ collections, LINQ, tasks, reflection, exceptions, files, UTF-8, time and streami
 | `File.Copy`, `File.Move`, path helpers, `SetLength`, `CopyTo`, `Memory<byte>` stream overloads | [File and stream utilities](features/file-utilities.md) |
 | `Stream.ReadAsync`, `WriteAsync`, `FlushAsync` with byte arrays and cancellation tokens | [Overlapped file operations](features/async-files.md) |
 | `TimeSpan`, `Stopwatch`, `DateTimeOffset`, `MemoryStream`, streaming JSON | [Time and JSON](features/time-and-json.md) |
+| `JsonDocument`, `JsonElement`, `JsonSerializer` | [JSON documents and typed serialisation](features/json-documents.md) |
 | `Task.Run`, `Task.WhenAll`, `Interlocked`, `Environment.CurrentManagedThreadId` | [Parallel tasks](features/parallel-tasks.md) |
 | `dynamic` | Calls, field and property reads and writes, and conversions that bind at compile time to a class the program declares. A member that no class can satisfy is `ARC2017`, and a receiver of another class raises `RuntimeBinderException`. See [Limited `dynamic`](features/dynamic.md). |
 

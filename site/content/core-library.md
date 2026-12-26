@@ -219,6 +219,7 @@ ArcSharp provides monotonic timing, UTC timestamps, in-memory streams, and strea
 - `System.DateTimeOffset`: `UtcNow`, `FromUnixTimeSeconds`, `FromUnixTimeMilliseconds`, calendar constructors and properties, `ToUnixTimeSeconds`/`ToUnixTimeMilliseconds`, `Add`/`Subtract`, `ToUniversalTime`, `ToOffset`, and ISO-8601 `ToString("O")`.
 - `System.IO.MemoryStream`: resizable in-memory `Stream` with `ToArray()`.
 - `System.Text.Json`: `JsonTokenType`, `JsonException`, `JsonReaderOptions`, `JsonReaderState`, `JsonWriterOptions`, streaming `Utf8JsonReader` (including tokens split across buffers, Unicode escapes and strict validation), and `Utf8JsonWriter`.
+- `JsonDocument`, `JsonElement`, `JsonValueKind` and `JsonSerializer.Serialize<T>` / `Deserialize<T>` for primitives, strings, arrays, lists, string-keyed dictionaries, and ordinary classes or structs with a public parameterless constructor. Options cover camel-case names, indentation and omitting null values. Unsupported shapes report `ARC3001`.
 
 ## Asynchronous streams
 
