@@ -13,7 +13,6 @@ public sealed class UnsupportedConstructTests
         { "switch list pattern", "class C { public int Length => 1; public int this[int i] => i; static void Test(C value) { switch (value) { case [1]: break; } } }" },
         { "exception filter", "class C { static void Main() { try { } catch (System.Exception e) when (e != null) { } } }" },
         { "throw expression", "class C { static int Main() { int x = 1; return x > 0 ? x : throw new System.Exception(); } }" },
-        { "lock", "class C { static void Main() { object o = new object(); lock (o) { } } }" },
         { "anonymous method", "class C { static void Main() { System.Func<int, int> f = delegate(int x) { return x + 1; }; } }" },
         { "list pattern", "class C { public int Length => 1; public int this[int i] => i; static bool Test(C value) => value is [1]; }" },
         { "list switch expression", "class C { public int Length => 1; public int this[int i] => i; static int Test(C value) => value switch { [1] => 2, _ => 3 }; }" },
@@ -123,6 +122,7 @@ public sealed class UnsupportedConstructTests
         },
         { "class object initializer", "class N { public int X; } class C { static void Main() { N n = new N { X = 1 }; } }" },
         { "plain program", "class Program { static void Main() { System.Console.WriteLine(\"hi\"); } }" },
+        { "lock", "class C { static void Main() { object o = new object(); lock (o) { } } }" },
         { "interpolated string", "class C { static string Format(int value) => $\"[{value,4:D2}]\"; }" },
         {
             "try, catch, finally and throw",
@@ -279,7 +279,8 @@ public sealed class UnsupportedConstructTests
                 {
                     public static void Run(object gate)
                     {
-                        lock (gate) { }
+                        goto done;
+                    done:
                     }
                 }
                 """));

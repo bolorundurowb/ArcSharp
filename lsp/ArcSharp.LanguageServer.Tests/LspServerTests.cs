@@ -70,8 +70,7 @@ public sealed class LspServerTests
             {
                 static void Main()
                 {
-                    object gate = new object();
-                    lock (gate) { }
+                    goto missing;
                 }
             }
             """);
@@ -120,8 +119,7 @@ public sealed class LspServerTests
             {
                 static void Main()
                 {
-                    object gate = new object();
-                    lock (gate) { }
+                    goto missing;
                 }
             }
             """);

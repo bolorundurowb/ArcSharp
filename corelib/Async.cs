@@ -154,6 +154,15 @@ internal static class AsyncScheduler
     private static bool _closed;
     private static List<FileOperation> _files;
     private static List<FileOperation> _retiredFiles;
+    private static List<CancellationCallback> _cancelCallbacks;
+    private static int _lockDepth;
+    private static bool _drainingCallbacks;
+
+    internal static void EnterLock()
+    {
+        NativeParallel.Lock();
+        _lockDepth++;
+    }
 
     internal static bool FileSubmissionOpenUnlocked => !_closed;
 
@@ -197,7 +206,7 @@ internal static class AsyncScheduler
     // A deadline of -1 represents an external operation with no timer.
     internal static void RegisterExternal(Task task, long milliseconds, CancellationTokenSource source)
     {
-        NativeParallel.Lock();
+        EnterLock();
         PollExternalUnlocked();
         if (!_closed)
         {
@@ -226,7 +235,7 @@ internal static class AsyncScheduler
     // An external producer posts an outcome under the same lock used by waiters.
     internal static void PostExternal(Task task, Exception error)
     {
-        NativeParallel.Lock();
+        EnterLock();
         PollExternalUnlocked();
         if (_external != null)
         {
@@ -250,7 +259,7 @@ internal static class AsyncScheduler
 
     internal static void CancelSource(CancellationTokenSource source)
     {
-        NativeParallel.Lock();
+        EnterLock();
         PollExternalUnlocked();
         if (source.Disposed)
         {
@@ -264,7 +273,7 @@ internal static class AsyncScheduler
 
     internal static void CancelSourceAfter(CancellationTokenSource source, long milliseconds)
     {
-        NativeParallel.Lock();
+        EnterLock();
         PollExternalUnlocked();
         if (source.Disposed)
         {
@@ -287,7 +296,7 @@ internal static class AsyncScheduler
 
     internal static void DisposeSource(CancellationTokenSource source)
     {
-        NativeParallel.Lock();
+        EnterLock();
         PollExternalUnlocked();
         source.Disposed = true;
         RemoveCancelTimerUnlocked(source);
@@ -319,6 +328,7 @@ internal static class AsyncScheduler
             return;
         }
         source.Cancelled = true;
+        QueueCallbacksUnlocked(source);
         if (_external != null)
         {
             int i = 0;
@@ -453,7 +463,7 @@ internal static class AsyncScheduler
     internal static Task<Task> RegisterWhenAny(Task[] tasks)
     {
         Task<Task> result = new Task<Task>();
-        NativeParallel.Lock();
+        EnterLock();
         PollExternalUnlocked();
         Task winner = FindCompleteTaskUnlocked(tasks);
         if (winner != null)
@@ -495,15 +505,114 @@ internal static class AsyncScheduler
         _retiredFiles = null;
         _retiredExternal = null;
         _retiredAny = null;
+        _lockDepth--;
         NativeParallel.Unlock();
         external = null;
         any = null;
         files = null;
+        DrainCancelCallbacks();
+    }
+
+    private static void DrainCancelCallbacks()
+    {
+        if (_lockDepth != 0 || _drainingCallbacks)
+        {
+            return;
+        }
+
+        _drainingCallbacks = true;
+        while (_cancelCallbacks != null && _cancelCallbacks.Count > 0)
+        {
+            CancellationCallback registration = _cancelCallbacks[0];
+            _cancelCallbacks.RemoveAt(0);
+            if (!registration.Removed)
+            {
+                registration.Callback();
+            }
+        }
+
+        _cancelCallbacks = null;
+        _drainingCallbacks = false;
+    }
+
+    private static void QueueCallbacksUnlocked(CancellationTokenSource source)
+    {
+        if (source.Callbacks == null)
+        {
+            return;
+        }
+
+        if (_cancelCallbacks == null)
+        {
+            _cancelCallbacks = new List<CancellationCallback>();
+        }
+
+        for (int i = 0; i < source.Callbacks.Count; i++)
+        {
+            CancellationCallback registration = source.Callbacks[i];
+            if (!registration.Removed)
+            {
+                _cancelCallbacks.Add(registration);
+            }
+        }
+
+        source.Callbacks = null;
+    }
+
+    internal static CancellationCallback RegisterCallback(CancellationTokenSource source, Action callback)
+    {
+        EnterLock();
+        PollExternalUnlocked();
+        if (source.Disposed)
+        {
+            Unlock();
+            throw new ObjectDisposedException("CancellationTokenSource");
+        }
+
+        if (source.Cancelled)
+        {
+            Unlock();
+            callback();
+            return null;
+        }
+
+        if (source.Callbacks == null)
+        {
+            source.Callbacks = new List<CancellationCallback>();
+        }
+
+        CancellationCallback registration = new CancellationCallback(callback);
+        source.Callbacks.Add(registration);
+        Unlock();
+        return registration;
+    }
+
+    internal static void UnregisterCallback(CancellationTokenSource source, CancellationCallback registration)
+    {
+        if (source == null || registration == null)
+        {
+            return;
+        }
+
+        EnterLock();
+        registration.Removed = true;
+        if (source.Callbacks != null)
+        {
+            for (int i = 0; i < source.Callbacks.Count; i++)
+            {
+                if (source.Callbacks[i] == registration)
+                {
+                    source.Callbacks.RemoveAt(i);
+                    break;
+                }
+            }
+        }
+        Unlock();
     }
 
     internal static void Enqueue(Action continuation)
     {
-        NativeParallel.Lock();
+        EnterLock();
         if (_closed)
         {
             Unlock();
@@ -525,7 +634,7 @@ internal static class AsyncScheduler
         while (true)
         {
             Action next = null;
-            NativeParallel.Lock();
+            EnterLock();
             PollExternalUnlocked();
             if (task.IsCompletedUnlocked)
             {
@@ -574,7 +683,7 @@ internal static class AsyncScheduler
 
     internal static void Register(Task task, Action continuation)
     {
-        NativeParallel.Lock();
+        EnterLock();
         if (_closed)
         {
             Unlock();
@@ -605,7 +714,7 @@ internal static class AsyncScheduler
 
     internal static void CompleteAndSchedule(Task task, Exception exception)
     {
-        NativeParallel.Lock();
+        EnterLock();
         CompleteAndScheduleUnlocked(task, exception);
         Unlock();
     }
@@ -681,7 +790,7 @@ internal static class AsyncScheduler
     internal static void Clear()
     {
         // Releasing saved locals can run a finaliser that calls an async method.
-        NativeParallel.Lock();
+        EnterLock();
         _closed = true;
         if (_files != null)
         {

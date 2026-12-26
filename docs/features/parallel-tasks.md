@@ -27,9 +27,9 @@ finalisation.
 
 ## Supported synchronisation API
 
-`Task.Run(Action)`, `Task.Run<T>(Func<T>)`, `Task.WhenAll(Task[])` and `Task.WhenAll(Task, Task)` support parallel jobs. `Environment.CurrentManagedThreadId` identifies the executing thread. `System.Threading.Interlocked` supports `int` overloads of `Increment`, `Decrement`, `Add`, `Exchange` and `CompareExchange`, and `long` overloads of `Increment`, `Add` and `Read`.
+`Task.Run(Action)`, `Task.Run<T>(Func<T>)`, `Task.WhenAll(Task[])` and `Task.WhenAll(Task, Task)` support parallel jobs. `Environment.CurrentManagedThreadId` identifies the executing thread. `System.Threading.Interlocked` supports `int` and `long` overloads of `Increment`, `Decrement`, `Add`, `Exchange` and `CompareExchange`, and `long` `Read`. Locks, waits and concurrent collections are in [Synchronisation](synchronisation.md).
 
-`Interlocked` operations protect the indicated integer location. Compound changes to collections and mutable application state need application-level coordination. Direct OS thread creation, joining, cancellation tokens, and timer-based asynchronous I/O are outside this subset.
+`Interlocked` operations protect the indicated integer location. Compound changes to collections and mutable application state need application-level coordination, or the concurrent collections. Direct OS thread creation remains outside this subset.
 
 ## Verification
 

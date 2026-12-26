@@ -59,7 +59,6 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
         SyntaxKind.ForEachVariableStatement,
         SyntaxKind.ThrowExpression,
         SyntaxKind.CatchFilterClause,
-        SyntaxKind.LockStatement,
         SyntaxKind.StackAllocArrayCreationExpression,
         SyntaxKind.ImplicitStackAllocArrayCreationExpression,
         SyntaxKind.AnonymousMethodExpression,
@@ -368,7 +367,6 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
         SyntaxKind.ForEachVariableStatement => "deconstructing 'foreach' is not supported",
         SyntaxKind.ThrowExpression => "throw expressions are not supported: use a 'throw' statement",
         SyntaxKind.CatchFilterClause => "exception filters are not supported",
-        SyntaxKind.LockStatement => "'lock' is not supported: there are no threads",
         SyntaxKind.StackAllocArrayCreationExpression or SyntaxKind.ImplicitStackAllocArrayCreationExpression =>
             "'stackalloc' is not supported",
         SyntaxKind.AnonymousMethodExpression => "anonymous methods are not supported",

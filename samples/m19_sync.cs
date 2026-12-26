@@ -1,0 +1,166 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+
+class Counter
+{
+    public int Value;
+    public static int Callbacks;
+}
+
+class Program
+{
+    static int Fail(string message)
+    {
+        Console.Error.WriteLine(message);
+        return 1;
+    }
+
+    static async Task<int> Main()
+    {
+        long wide = 1;
+        if (Interlocked.Exchange(ref wide, 4) != 1 || Interlocked.CompareExchange(ref wide, 9, 4) != 4 || wide != 9)
+        {
+            return Fail("interlocked");
+        }
+
+        if (Interlocked.Decrement(ref wide) != 8)
+        {
+            return Fail("decrement");
+        }
+
+        int seen = 0;
+        Volatile.Write(ref seen, 3);
+        if (Volatile.Read(ref seen) != 3)
+        {
+            return Fail("volatile");
+        }
+
+        Counter published = new Counter();
+        Volatile.Write(ref published, published);
+        if (Volatile.Read(ref published) != published)
+        {
+            return Fail("volatile ref");
+        }
+
+        object gate = new object();
+        int shared = 0;
+        Task[] workers = new Task[4];
+        for (int i = 0; i < workers.Length; i++)
+        {
+            workers[i] = Task.Run(() =>
+            {
+                for (int n = 0; n < 50; n++)
+                {
+                    lock (gate)
+                    {
+                        shared++;
+                        lock (gate)
+                        {
+                            shared++;
+                        }
+                    }
+                }
+            });
+        }
+
+        await Task.WhenAll(workers);
+        if (shared != 400)
+        {
+            return Fail("lock");
+        }
+
+        Monitor.Enter(gate);
+        if (!Monitor.TryEnter(gate))
+        {
+            Monitor.Exit(gate);
+            return Fail("reenter");
+        }
+
+        Monitor.Exit(gate);
+        Monitor.Exit(gate);
+
+        SemaphoreSlim semaphore = new SemaphoreSlim(0, 1);
+        Task waiter = semaphore.WaitAsync();
+        semaphore.Release();
+        await waiter;
+        if (semaphore.CurrentCount != 0)
+        {
+            return Fail("semaphore");
+        }
+
+        CancellationTokenSource cancel = new CancellationTokenSource();
+        Task cancelled = semaphore.WaitAsync(cancel.Token);
+        cancel.Cancel();
+        try
+        {
+            await cancelled;
+            return Fail("semaphore cancel");
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        semaphore.Dispose();
+
+        TaskCompletionSource<int> completion = new TaskCompletionSource<int>();
+        Task<int> pending = completion.Task;
+        completion.SetResult(7);
+        if (await pending != 7 || completion.TrySetResult(8))
+        {
+            return Fail("completion");
+        }
+
+        CancellationTokenSource source = new CancellationTokenSource();
+        CancellationTokenRegistration registration = source.Token.Register(() =>
+        {
+            Counter.Callbacks++;
+        });
+        source.Cancel();
+        if (Counter.Callbacks != 1)
+        {
+            return Fail("callback");
+        }
+
+        registration.Dispose();
+        source.Dispose();
+
+        ConcurrentQueue<Counter> queue = new ConcurrentQueue<Counter>();
+        ConcurrentStack<int> stack = new ConcurrentStack<int>();
+        ConcurrentDictionary<string, int> map = new ConcurrentDictionary<string, int>();
+        Task producer = Task.Run(() =>
+        {
+            for (int i = 0; i < 20; i++)
+            {
+                Counter item = new Counter();
+                item.Value = i;
+                queue.Enqueue(item);
+                stack.Push(i);
+                map.GetOrAdd("k" + i.ToString(), key => 1);
+            }
+        });
+        await producer;
+
+        int sum = 0;
+        Counter taken;
+        while (queue.TryDequeue(out taken))
+        {
+            sum += taken.Value;
+        }
+
+        int stacked;
+        while (stack.TryPop(out stacked))
+        {
+            sum += stacked;
+        }
+
+        if (sum != 380 || map.Count != 20)
+        {
+            return Fail("concurrent");
+        }
+
+        Console.WriteLine("m19 sync PASS");
+        return 0;
+    }
+}

@@ -1119,7 +1119,7 @@ guide and keeps the reference assembly, compiler and core library aligned.
    escaped names, missing/unknown properties, malformed input, disposal and
    exceptional cleanup. Keep general runtime code generation and unrestricted
    polymorphic serialisation outside this surface.
-6. **Synchronisation and concurrent collections.** Extend `Interlocked` for
+6. **Implemented.** [Synchronisation and concurrent collections](features/synchronisation.md). Extend `Interlocked` for
    the remaining supported 64-bit operations, add `Volatile` for supported
    scalar locations, `Monitor.Enter`/`Exit`/`TryEnter` and lower ordinary
    `lock` through protected cleanup. Define re-entrancy, ownership, exception

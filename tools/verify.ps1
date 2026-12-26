@@ -731,7 +731,7 @@ try {
         if ($Extra) { $ok = $ok -and $output.Contains("Sample.Numbers/1.0.0") }
         Write-SdkResult "sdk/package-$Name" $ok "$Code from $id" ($packed.Out + $packed.Err + $output)
     }
-    Test-PackageDiagnostic Unsupported 'class Bad { void Run() { lock (this) {} } }' ARC3001
+    Test-PackageDiagnostic Unsupported 'class Bad { void Run() { System.Action a = delegate { }; } }' ARC3001
     Test-PackageDiagnostic MissingApi 'class Bad { System.Net.Sockets.TcpClient client; }' CS0234
     Test-PackageDiagnostic Reserved 'namespace System; class Bad {}' ARC2018
     Test-PackageDiagnostic Duplicate 'namespace Sample.Numbers; public static class Scale {}' CS0101 "<PackageReference Include='Sample.Numbers' Version='1.0.0' />"
@@ -1020,6 +1020,7 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Invoke-Sample m19_files "alloc=643 dead=643 freed=643 live=0" "m19 files PASS" @("m19_files") -Balanced
     Invoke-Sample m19_regressions "balanced" "m19 regressions PASS" @("m19_regressions") -Balanced
     Invoke-Sample m19_json "alloc=796 dead=796 freed=796 live=0" "m19 json PASS" @("m19_json")
+    Invoke-Sample m19_sync "alloc=261 dead=261 freed=261 live=0" "m19 sync PASS" @("m19_sync") -Balanced
     Invoke-Sample async_shutdown "alloc=13 dead=13 freed=13 live=0" "async shutdown PASS" @("async_shutdown")
     Invoke-Sample memory_owner "alloc=6 dead=6 freed=6 live=0" "memory ownership PASS" @("memory_owner")
     Invoke-Sample ref_array_scope "alloc=14 dead=14 freed=14 live=0" "array ref local PASS" @("ref_array_scope")

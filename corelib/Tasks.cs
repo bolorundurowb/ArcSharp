@@ -16,7 +16,7 @@ public class Task
     {
         get
         {
-            NativeParallel.Lock();
+            AsyncScheduler.EnterLock();
             AsyncScheduler.PollExternalUnlocked();
             bool done = _completed;
             AsyncScheduler.Unlock();
@@ -28,7 +28,7 @@ public class Task
     {
         get
         {
-            NativeParallel.Lock();
+            AsyncScheduler.EnterLock();
             AsyncScheduler.PollExternalUnlocked();
             bool cancelled = _completed && _exception is OperationCanceledException;
             AsyncScheduler.Unlock();
@@ -250,6 +250,99 @@ public class Task<T> : Task
     {
         _result = result;
         base.SetResult();
+    }
+}
+
+public class TaskCompletionSource<T>
+{
+    private readonly Task<T> _task = new Task<T>();
+    private readonly object _gate = new object();
+    private bool _completed;
+
+    public Task<T> Task => _task;
+
+    public bool TrySetResult(T result)
+    {
+        Monitor.Enter(_gate);
+        if (_completed)
+        {
+            Monitor.Exit(_gate);
+            return false;
+        }
+
+        _completed = true;
+        Monitor.Exit(_gate);
+        _task.SetResult(result);
+        return true;
+    }
+
+    public void SetResult(T result)
+    {
+        if (!TrySetResult(result))
+        {
+            throw new InvalidOperationException("The task is already completed.");
+        }
+    }
+
+    public bool TrySetException(Exception exception)
+    {
+        if (exception == null)
+        {
+            throw new ArgumentNullException("exception");
+        }
+
+        Monitor.Enter(_gate);
+        if (_completed)
+        {
+            Monitor.Exit(_gate);
+            return false;
+        }
+
+        _completed = true;
+        Monitor.Exit(_gate);
+        _task.SetException(exception);
+        return true;
+    }
+
+    public void SetException(Exception exception)
+    {
+        if (!TrySetException(exception))
+        {
+            throw new InvalidOperationException("The task is already completed.");
+        }
+    }
+
+    public bool TrySetCanceled()
+    {
+        return TrySetCanceled(CancellationToken.None);
+    }
+
+    public bool TrySetCanceled(CancellationToken cancellationToken)
+    {
+        Monitor.Enter(_gate);
+        if (_completed)
+        {
+            Monitor.Exit(_gate);
+            return false;
+        }
+
+        _completed = true;
+        Monitor.Exit(_gate);
+        _task.SetException(new TaskCanceledException(cancellationToken));
+        return true;
+    }
+
+    public void SetCanceled()
+    {
+        SetCanceled(CancellationToken.None);
+    }
+
+    public void SetCanceled(CancellationToken cancellationToken)
+    {
+        if (!TrySetCanceled(cancellationToken))
+        {
+            throw new InvalidOperationException("The task is already completed.");
+        }
     }
 }
 
