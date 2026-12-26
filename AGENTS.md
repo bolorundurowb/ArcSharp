@@ -142,7 +142,7 @@ honoured, and a namespace is part of a type's identity. A global
 `using System` is added so `Console` resolves without one.
 
 The verification baseline, the lifetime pass, deterministic finalisers, and
-exceptions have landed, and so has M6, the ordinary C# surface. The roadmap records M1 through M18 as complete. M19, core library completeness, is next in
+exceptions have landed, and so has M6, the ordinary C# surface. The roadmap records M1 through M19 as complete. M20, networking, is next in
 the [Roadmap](docs/roadmap.md), followed by M20 networking. A defect in the emitter or the runtime may still
 be fixed. A defect in binding is fixed in the Roslyn lowering.
 
@@ -502,7 +502,7 @@ The [compatibility target](docs/roadmap.md#compatibility-target) is the language
   the tasks and asynchronous disposal APIs in `corelib/Tasks.cs` and
   `corelib/AsyncDisposable.cs`, `decimal` arithmetic and conversions (no format
   strings), [numerics](docs/features/numerics.md), [text utilities](docs/features/text-utilities.md), [collection contracts](docs/features/collection-contracts.md), [limited reflection](docs/features/reflection.md), the exception
-  types in `corelib`, the [file, text](docs/features/files-and-text.md) and [time and JSON](docs/features/time-and-json.md) APIs, the [parallel task and Interlocked APIs](docs/features/parallel-tasks.md), [synchronisation and concurrent collections](docs/features/synchronisation.md), and the `GC` calls
+  types in `corelib`, the [file, text](docs/features/files-and-text.md) and [time and JSON](docs/features/time-and-json.md) APIs, the [parallel task and Interlocked APIs](docs/features/parallel-tasks.md), [synchronisation and concurrent collections](docs/features/synchronisation.md), [data transformation](docs/features/data-transformation.md), and the `GC` calls
   `SuppressFinalize`, `Collect` and `WaitForPendingFinalizers`
 - Direct OS thread management and threading APIs outside the documented worker-pool subset
 

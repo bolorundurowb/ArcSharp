@@ -47,7 +47,7 @@ not started.
 ## Concurrent collections
 
 `ConcurrentQueue<T>`, `ConcurrentStack<T>` and `ConcurrentDictionary<TKey,TValue>`
-use one `Monitor` lock per instance. `GetOrAdd` runs the factory outside that
+live in `System.Collections.Concurrent` and use one `Monitor` lock per instance. `GetOrAdd` runs the factory outside that
 lock. If two threads miss the same key, the factory can run more than once
 and only one result is stored.
 

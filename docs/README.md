@@ -115,6 +115,7 @@ for supported constructs and known issues.
 - [File and stream utilities](features/file-utilities.md)
 - [JSON documents and typed serialisation](features/json-documents.md)
 - [Synchronisation and concurrent collections](features/synchronisation.md)
+- [Data transformation closeout](features/data-transformation.md)
 - [Parallel tasks: publication protocol](features/parallel-tasks-publication.md)
 - [Parallel tasks: safe reference acquisition](features/parallel-tasks-safe-acquisition.md)
 - [Parallel tasks: native worker pool and unwinding](features/parallel-tasks-worker-pool.md)
