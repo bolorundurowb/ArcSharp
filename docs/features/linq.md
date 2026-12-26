@@ -60,7 +60,7 @@ operator is called, not when the result is enumerated.
 | Quantifiers and equality | `Any`, `All`, `Contains`, `SequenceEqual` |
 | Counting and element access | `Count`, `LongCount`, `First`, `FirstOrDefault`, `Last`, `LastOrDefault`, `Single`, `SingleOrDefault`, `ElementAt`, `ElementAtOrDefault` |
 | Aggregates | `Aggregate` (three overloads), `Min`, `Max`, `MinBy`, `MaxBy`, `Sum`, `Average` |
-| Conversions | `ToList`, `ToArray`, `ToHashSet`, `ToDictionary` |
+| Conversions | `ToList`, `ToArray`, `ToHashSet`, `ToDictionary`, `Cast`, `OfType` |
 
 An array converts to `IEnumerable<T>`, so `new int[3].Where(...)` works. Query
 syntax works with `from`, `where`, `select`, `let`, `join` (with and without
@@ -142,8 +142,9 @@ strong reference goes away. `linq_lifetime` checks this.
 These are deliberate, and they are listed in the
 [language reference](../language-reference.md).
 
-- `Cast`, `OfType`, and the overloads that take an `IEqualityComparer<T>` are not
-  provided. A call to `Cast` or `OfType` fails with `CS1061`.
+- `Cast` and `OfType` enumerate class elements. Comparer overloads of
+  `Contains`, `Distinct` and `SequenceEqual` are listed in
+  [Arrays, memory and collection contracts](collection-contracts.md).
 - `ThenBy` is available only on `IOrderedEnumerable<T>`, as in .NET.
 - `float`, `double` and `decimal` elements are rejected as collection elements,
   and as keys for `Distinct`, `Contains`, `GroupBy`, `Join` and sorting by
@@ -182,9 +183,9 @@ Each sample prints a distinct `PASS` line and ends with `live=0`.
 | `linq_lifetime` | Early exit disposes the source, finalisers run at the last release, and execution is deferred |
 | `linq_errors` | Empty and null sequences, bad ranges and overflow raise the .NET exceptions |
 
-Five negative samples check the rejections: `linq_cast` and
-`linq_thenby_unordered` (`CS1061`), `linq_order_key` (a key type without
-`CompareTo`), `linq_float_distinct` (a `double` element) and `anonymous_generic`
-(`ARC3001`). The analyser tests in `analyzers/ArcSharp.Analyzers.Tests` also
-check that query expressions and anonymous types are no longer reported as
-unsupported.
+Five negative samples check the rejections: `linq_cast` (`ARC3001`, because
+`Cast<long>` is not a class element type), `linq_thenby_unordered` (`CS1061`),
+`linq_order_key` (a key type without `CompareTo`), `linq_float_distinct` (a
+`double` element) and `anonymous_generic` (`ARC3001`). The analyser tests in
+`analyzers/ArcSharp.Analyzers.Tests` also check that query expressions and
+anonymous types are no longer reported as unsupported.

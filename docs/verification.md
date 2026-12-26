@@ -37,6 +37,14 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
+## M19.3 arrays, memory and collection contracts (26 December 2026)
+
+The full Windows x64 verification harness reported **362 passed, 0 failed**
+(.NET SDK 11.0.101, Clang 22.1.8). `samples/m19_collections.cs` printed
+`m19 collections PASS` with `alloc=96 dead=96 freed=96 live=0`. Distinct now
+uses a list scan so comparer overloads can share one iterator, which changed
+the `linq_basic`, `linq_grouping_joins` and `linq_query` accounting.
+
 ## M19.2 strings and text (26 December 2026)
 
 The full Windows x64 verification harness reported **361 passed, 0 failed**
@@ -388,10 +396,10 @@ asserts on purpose.
 | `enumerable_foreach` | Interface dispatch and enumerator disposal on completion, break and exception | alloc=11 dead=11 freed=11 **live=0** | `enumerable foreach PASS` |
 | `iterators` | Iterator methods and getters, repeated enumeration, `finally` on dispose, `using`, `foreach` and lambdas inside iterators, generics | alloc=120 dead=120 freed=120 **live=0** | `iterators done` |
 | `iterators_regions` | Struct, array and string locals across a `yield`, nested `try` regions, an exception caught inside an iterator, recursion | alloc=99 dead=99 freed=99 **live=0** | `regions done` |
-| `linq_basic` | Filters, projections, set operators, quantifiers, element access, aggregates and conversions | alloc=1013 dead=1013 freed=1013 **live=0** | `linq basic PASS` |
+| `linq_basic` | Filters, projections, set operators, quantifiers, element access, aggregates and conversions | alloc=1007 dead=1007 freed=1007 **live=0** | `linq basic PASS` |
 | `linq_ordering` | `OrderBy` and `ThenBy` over primitives, strings, `IComparable` classes and `IComparer` keys, and a stable sort | alloc=899 dead=899 freed=899 **live=0** | `linq ordering PASS` |
-| `linq_grouping_joins` | `GroupBy`, `ToLookup`, `Join`, `GroupJoin` and `ToDictionary` | alloc=701 dead=701 freed=701 **live=0** | `linq grouping joins PASS` |
-| `linq_query` | Query syntax, transparent identifiers, captured variables and anonymous types | alloc=1339 dead=1339 freed=1339 **live=0** | `linq query PASS` |
+| `linq_grouping_joins` | `GroupBy`, `ToLookup`, `Join`, `GroupJoin` and `ToDictionary` | alloc=683 dead=683 freed=683 **live=0** | `linq grouping joins PASS` |
+| `linq_query` | Query syntax, transparent identifiers, captured variables and anonymous types | alloc=1327 dead=1327 freed=1327 **live=0** | `linq query PASS` |
 | `linq_lifetime` | Early exit disposes the source, finalisers run at the last release, and execution is deferred | alloc=212 dead=212 freed=212 **live=0** | `linq lifetime PASS` |
 | `linq_errors` | Empty and null sequences, bad ranges and overflow raise the .NET exceptions | alloc=355 dead=355 freed=355 **live=0** | `linq errors PASS` |
 | `checked_arithmetic` | Checked integral overflow and conversions, catchable exceptions, and nested unchecked arithmetic | alloc=13 dead=13 freed=13 **live=0** | `checked PASS` |
@@ -570,8 +578,8 @@ satisfy the access. Three cases check Roslyn's ref-safety rules:
 and `ref_struct_scoped_return` reports `CS8352` for returning a scoped
 ref struct parameter. `ref_escape` rejects a returned stack-backed span,
 while `ref_struct_ref_field` reports `CS8374` when a ref field would
-outlive the local it references. Five cases cover LINQ: `linq_cast` and
-`linq_thenby_unordered` report `CS1061`, `linq_order_key` reports that the key
+outlive the local it references. Five cases cover LINQ: `linq_cast` reports
+`ARC3001`, `linq_thenby_unordered` reports `CS1061`, `linq_order_key` reports that the key
 type must declare `CompareTo`, `linq_float_distinct` rejects a `double` element,
 and `anonymous_generic` reports `ARC3001`. The expected codes include `ARC3001` for unsupported constructs, including collection element types with no equality or hash (`collection_float_element`, `collection_object_key`, and two struct elements that lack a method, `collection_struct_no_equals` and `collection_struct_no_hash`), shift operators, exception filters, throw expressions and
 `GC.ReRegisterForFinalize`, `CS0029` for throwing a value that is not an

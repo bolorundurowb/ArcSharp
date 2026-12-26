@@ -81,6 +81,44 @@ public static class Enumerable
         return source;
     }
 
+    public static IEnumerable<TResult> Cast<TResult>(this IEnumerable source)
+    {
+        Require(source, "source");
+        return CastIterator<TResult>(source);
+    }
+
+    private static IEnumerable<TResult> CastIterator<TResult>(IEnumerable source)
+    {
+        foreach (object item in source)
+        {
+            if (item is TResult)
+            {
+                yield return (TResult)item;
+            }
+            else
+            {
+                throw new InvalidCastException();
+            }
+        }
+    }
+
+    public static IEnumerable<TResult> OfType<TResult>(this IEnumerable source)
+    {
+        Require(source, "source");
+        return OfTypeIterator<TResult>(source);
+    }
+
+    private static IEnumerable<TResult> OfTypeIterator<TResult>(IEnumerable source)
+    {
+        foreach (object item in source)
+        {
+            if (item is TResult)
+            {
+                yield return (TResult)item;
+            }
+        }
+    }
+
     // ---- Filtering
 
     public static IEnumerable<T> Where<T>(this IEnumerable<T> source, Func<T, bool> predicate)
@@ -325,16 +363,36 @@ public static class Enumerable
     public static IEnumerable<T> Distinct<T>(this IEnumerable<T> source)
     {
         Require(source, "source");
-        return DistinctIterator(source);
+        return DistinctIterator(source, null);
     }
 
-    private static IEnumerable<T> DistinctIterator<T>(IEnumerable<T> source)
+    public static IEnumerable<T> Distinct<T>(this IEnumerable<T> source, IEqualityComparer<T> comparer)
     {
-        HashSet<T> seen = new HashSet<T>();
+        Require(source, "source");
+        return DistinctIterator(source, comparer);
+    }
+
+    private static IEnumerable<T> DistinctIterator<T>(IEnumerable<T> source, IEqualityComparer<T> comparer)
+    {
+        var seen = new List<T>();
         foreach (T item in source)
         {
-            if (seen.Add(item))
+            bool found = false;
+            for (int i = 0; i < seen.Count; i++)
             {
+                bool equal = comparer == null
+                    ? ElementEquality.AreEqual(seen[i], item)
+                    : comparer.Equals(seen[i], item);
+                if (equal)
+                {
+                    found = true;
+                    break;
+                }
+            }
+
+            if (!found)
+            {
+                seen.Add(item);
                 yield return item;
             }
         }
@@ -946,12 +1004,15 @@ public static class Enumerable
         return true;
     }
 
-    public static bool Contains<T>(this IEnumerable<T> source, T value)
+    public static bool Contains<T>(this IEnumerable<T> source, T value) => Contains(source, value, null);
+
+    public static bool Contains<T>(this IEnumerable<T> source, T value, IEqualityComparer<T> comparer)
     {
         Require(source, "source");
         foreach (T item in source)
         {
-            if (ElementEquality.AreEqual(item, value))
+            bool equal = comparer == null ? ElementEquality.AreEqual(item, value) : comparer.Equals(item, value);
+            if (equal)
             {
                 return true;
             }
@@ -960,7 +1021,9 @@ public static class Enumerable
         return false;
     }
 
-    public static bool SequenceEqual<T>(this IEnumerable<T> first, IEnumerable<T> second)
+    public static bool SequenceEqual<T>(this IEnumerable<T> first, IEnumerable<T> second) => SequenceEqual(first, second, null);
+
+    public static bool SequenceEqual<T>(this IEnumerable<T> first, IEnumerable<T> second, IEqualityComparer<T> comparer)
     {
         Require(first, "first");
         Require(second, "second");
@@ -982,7 +1045,10 @@ public static class Enumerable
                         return true;
                     }
 
-                    if (!ElementEquality.AreEqual(left.Current, right.Current))
+                    bool equal = comparer == null
+                        ? ElementEquality.AreEqual(left.Current, right.Current)
+                        : comparer.Equals(left.Current, right.Current);
+                    if (!equal)
                     {
                         return false;
                     }

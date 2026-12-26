@@ -82,8 +82,8 @@ The initial scope is regular files and memory streams. Networking, pipes, async 
 M19 will close the practical non-networking gaps in the existing core library, after M18's async I/O is complete.
 
 1. **Implemented.** Add `Math`, `MathF`, `Random`, primitive parsing and `Convert`.
-2. Expand strings and text utilities, with `Guid` and a bounded `Regex` surface.
-3. Add array and span operations, `ReadOnlyMemory<T>`, collection interfaces, comparers, bulk operations and remaining LINQ comparer/type operators.
+2. **Implemented.** Expand strings and text utilities, with `Guid` and a bounded `Regex` surface.
+3. **Implemented.** Add array and span operations, `ReadOnlyMemory<T>`, collection interfaces, comparers, bulk operations and remaining LINQ comparer/type operators.
 4. Expand file and path operations, stream copying, resizing and asynchronous memory-buffer overloads.
 5. Add `JsonDocument`, `JsonElement` and typed `JsonSerializer` on the existing streaming JSON foundation.
 6. Add `Monitor`/`lock`, `SemaphoreSlim`, scalar `Volatile` and `Interlocked` operations, task completion sources, cancellation registration and basic concurrent collections.

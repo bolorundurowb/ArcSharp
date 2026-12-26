@@ -1,7 +1,8 @@
 # Array-backed Memory<T>
 
-The initial `Memory<T>` surface provides array constructors, `Length`,
-`IsEmpty`, `Slice` and `ToArray`. A slice shares its backing array.
+The `Memory<T>` surface provides array constructors, `Length`,
+`IsEmpty`, `Slice`, `ToArray`, conversion to `ReadOnlyMemory<T>`, and
+`CopyTo`/`TryCopyTo`. A slice shares its backing array.
 `ToArray` copies the selected elements into a separate array.
 
 `Memory<T>` is an ordinary readonly struct with a strong array field, an

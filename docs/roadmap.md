@@ -74,7 +74,7 @@ and unrestricted threading APIs are outside the target. M17 adds parallel tasks.
 | Interfaces, inheritance | Full | Single inheritance, transitive base interfaces, virtual tables, and interface tables. | [Shipped](#where-we-are) | Native dispatch tables. |
 | Generics | Full | Monomorphisation, inference, virtual and interface generic methods, static abstract members, variance, and constraints. | [Shipped](#where-we-are) | Each closed type is specialised ahead of time. A single shared representation for all type arguments is not the plan. |
 | Delegates, events | Full | Single and multicast delegates over method groups, local functions and nested lambdas, with captures, and `Action`, `Func` and `Predicate<T>`. Non-virtual field-like events on classes support subscription and removal. | [M7](#m7--delegates-lambdas-and-events) | The capture is an ARC object. Strong captures stay strong, and `ARC3100` still applies. |
-| LINQ | Full | LINQ to objects in method syntax and query syntax, with anonymous types. `Cast`, `OfType` and the equality-comparer overloads are not provided. | [M8](#m8--core-library-iterators-and-linq) | A library written against delegates, generics, iterators, and the core collections. Query syntax lowers to those methods. See [LINQ](features/linq.md). |
+| LINQ | Full | LINQ to objects in method syntax and query syntax, with anonymous types. `Cast` and `OfType` require a class element type. Comparer overloads of `Contains`, `Distinct` and `SequenceEqual` are provided. | [M8](#m8--core-library-iterators-and-linq) | A library written against delegates, generics, iterators, and the core collections. Query syntax lowers to those methods. See [LINQ](features/linq.md). |
 | `async` / `await` | Full | Class methods returning `Task`, `Task<T>` or `ValueTask`, with cooperative continuations, worker-pool jobs and `await using`. See [async limits](features/async.md#limits). | [M9](#m9--async-and-await) | A state machine whose suspended locals follow the ARC rules. M17 adds synchronised task completion and parallel worker jobs. |
 | Exceptions | Full | `try`, `catch`, `finally`, `throw`, and a small `System` exception library. Exception filters and throw expressions are rejected. | [Shipped](#where-we-are) | Every unwind path releases live references. Finalisation and `using` both run on that path. |
 | `IDisposable` / `using` | Full | `using` runs `Dispose()` on normal completion, on `return`, and while an exception unwinds, then releases the resource. | [Shipped](#where-we-are) | Disposal stays an explicit call. A finaliser does not call `Dispose()`. |
@@ -1079,7 +1079,7 @@ guide and keeps the reference assembly, compiler and core library aligned.
    and execution limits before choosing the regex implementation. Reject
    unsupported patterns predictably and verify malformed patterns, zero-length
    matches, Unicode input and pathological matching.
-3. **Arrays, memory and collection contracts.** Add ownership-aware
+3. **Implemented.** [Arrays, memory and collection contracts](features/collection-contracts.md). Add ownership-aware
    `Array.Copy`, `Array.Clear`, `Array.Resize`, `Array.Sort`, `Array.Reverse`,
    `Array.IndexOf` and `Array.Empty<T>`. Extend `Span<T>` and `ReadOnlySpan<T>`
    with `CopyTo`/`TryCopyTo`, `SequenceEqual` and search operations; add

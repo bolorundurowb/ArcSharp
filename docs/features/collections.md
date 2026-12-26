@@ -22,11 +22,11 @@ Job next = pending.Dequeue();
 
 | Type | Members |
 |---|---|
-| `List<T>` | `Count`, indexer, `Add`, `Insert`, `Remove`, `RemoveAt`, `Clear`, `Contains`, `IndexOf`, `ToArray`, and the constructor with a capacity |
-| `Dictionary<TKey, TValue>` | `Count`, indexer, `Add`, `ContainsKey`, `TryGetValue`, `Remove`, `Clear`, and the constructor with a capacity |
-| `HashSet<T>` | `Count`, `Add`, `Contains`, `Remove`, `Clear` |
-| `Queue<T>` | `Count`, `Enqueue`, `Dequeue`, `Peek`, `Clear` |
-| `Stack<T>` | `Count`, `Push`, `Pop`, `Peek`, `Clear` |
+| `List<T>` | `Count`, `Capacity`, indexer, `Add`, `AddRange`, `Insert`, `Remove`, `RemoveAt`, `RemoveAll`, `Clear`, `Contains`, `IndexOf`, `Sort`, `CopyTo`, `ToArray`, and the constructor with a capacity |
+| `Dictionary<TKey, TValue>` | `Count`, indexer, `Add`, `TryAdd`, `ContainsKey`, `TryGetValue`, `Remove`, `Clear`, `Keys`, `Values`, `CopyTo`, and the constructor with a capacity |
+| `HashSet<T>` | `Count`, `Add`, `Contains`, `Remove`, `Clear`, `CopyTo`, `UnionWith`, `IntersectWith`, `ExceptWith`, `SetEquals` |
+| `Queue<T>` | `Count`, `Enqueue`, `Dequeue`, `TryDequeue`, `Peek`, `TryPeek`, `Clear` |
+| `Stack<T>` | `Count`, `Push`, `Pop`, `TryPop`, `Peek`, `TryPeek`, `Clear` |
 
 All five types support generic `foreach` and expose `GetEnumerator()`.
 See [Collection enumeration](collection-enumeration.md) for ordering, mutation

@@ -1,4 +1,4 @@
-// Expected: CS1061, because Cast is not in the LINQ surface.
+// Expected: ARC3001, because Cast requires a class element type.
 using System;
 using System.Collections.Generic;
 using System.Linq;
