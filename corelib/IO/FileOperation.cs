@@ -33,7 +33,7 @@ internal sealed class FileOperation
             return false;
         }
         int result = NativeIO.Finish(_id, _buffer, _offset);
-        _stream.Busy = false;
+        _stream.OnOperationCompleteUnlocked();
         Exception exception = null;
         if (error == -1)
         {

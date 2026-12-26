@@ -912,7 +912,7 @@ and ARC accounting at shutdown.
 
 ## M18 — Overlapping asynchronous I/O
 
-**Status.** In progress. Steps 1 through 3 are implemented.
+**Status.** In progress. Steps 1 through 4 are implemented.
 
 **Goal.** Let a native command-line application keep several independent file
 operations pending while its async methods continue processing results, timers
@@ -979,7 +979,7 @@ last releases while holding an I/O queue or cancellation lock.
    initial backend lets it finish and reports its result or failure, including
    partial progress; cancellation cannot undo bytes already written. Never
    signal completion while a worker can still use a handle or buffer.
-4. **Disposal, convenience and shutdown.** Implement asynchronous disposal and
+4. **Implemented.** [Disposal, convenience and shutdown](features/async-files.md). Implement asynchronous disposal and
    stream copying, then the file convenience methods using them. Define disposal
    during pending work: close for new submissions, cancel queued work, and keep
    the native handle alive until active requests finish. `Dispose()` waits for

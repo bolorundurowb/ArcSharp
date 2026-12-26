@@ -1,10 +1,14 @@
 # Overlapped file operations
 
-M18.3 adds the byte-array asynchronous stream methods:
+M18.3 and M18.4 add the byte-array asynchronous stream methods, asynchronous
+disposal, stream copying and file convenience helpers:
 
 - `ReadAsync(byte[], int, int)` and `ReadAsync(byte[], int, int, CancellationToken)`
 - `WriteAsync(byte[], int, int)` and `WriteAsync(byte[], int, int, CancellationToken)`
 - `FlushAsync()` and `FlushAsync(CancellationToken)`
+- `CopyToAsync(Stream[, int][, CancellationToken])`
+- `DisposeAsync()` through `IAsyncDisposable` on `Stream`, `FileStream` and `MemoryStream`
+- `File.ReadAllBytesAsync`, `WriteAllBytesAsync`, `ReadAllTextAsync` and `WriteAllTextAsync` with cancellation-token overloads
 
 They return ordinary tasks and are available through `Stream`, `FileStream`
 and `MemoryStream`. Memory streams perform the operation synchronously and
@@ -20,10 +24,14 @@ exhausted, submission raises `IOException`. A synchronous application starts
 no I/O workers.
 
 Each file stream reserves its handle for one operation at a time. Conflicting
-reads, writes, seeks, length or position accesses, flushes and disposal raise
+reads, writes, seeks, length or position accesses and flushes raise
 `InvalidOperationException` while the stream is busy. Independent streams
-can overlap. Disposal during pending work and asynchronous stream copying and
-disposal are addressed in M18.4.
+can overlap. Calling `Dispose()` or `DisposeAsync()` while an operation is
+pending marks the stream disposed for new submissions (`ObjectDisposedException`),
+cancels queued work and keeps the native handle open until any active native
+call finishes. `Dispose()` waits on the scheduler condition variable without
+holding the lock; `DisposeAsync()` returns a `ValueTask` that completes when
+the handle is closed. Both close the native handle exactly once.
 
 Writes take a native copy of the selected byte range before submission. Reads
 use native staging storage and copy only the bytes actually read into the

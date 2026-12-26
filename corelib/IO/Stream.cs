@@ -27,7 +27,7 @@ namespace System.IO
         End = 2
     }
 
-    public abstract class Stream : IDisposable
+    public abstract class Stream : IDisposable, IAsyncDisposable
     {
         public abstract bool CanRead { get; }
 
@@ -123,6 +123,51 @@ namespace System.IO
             }
         }
 
+        public Task CopyToAsync(Stream destination)
+        {
+            return CopyToAsync(destination, 81920, CancellationToken.None);
+        }
+
+        public Task CopyToAsync(Stream destination, int bufferSize)
+        {
+            return CopyToAsync(destination, bufferSize, CancellationToken.None);
+        }
+
+        public Task CopyToAsync(Stream destination, CancellationToken cancellationToken)
+        {
+            return CopyToAsync(destination, 81920, cancellationToken);
+        }
+
+        public virtual async Task CopyToAsync(Stream destination, int bufferSize, CancellationToken cancellationToken)
+        {
+            if (destination == null)
+            {
+                throw new ArgumentNullException("destination");
+            }
+            if (bufferSize <= 0)
+            {
+                throw new ArgumentOutOfRangeException("bufferSize");
+            }
+            if (!CanRead)
+            {
+                throw new NotSupportedException("Stream does not support reading.");
+            }
+            if (!destination.CanWrite)
+            {
+                throw new NotSupportedException("Destination stream does not support writing.");
+            }
+            byte[] buffer = new byte[bufferSize];
+            while (true)
+            {
+                int read = await ReadAsync(buffer, 0, buffer.Length, cancellationToken);
+                if (read == 0)
+                {
+                    break;
+                }
+                await destination.WriteAsync(buffer, 0, read, cancellationToken);
+            }
+        }
+
         public virtual void Close()
         {
             Dispose();
@@ -130,6 +175,12 @@ namespace System.IO
 
         public virtual void Dispose()
         {
+        }
+
+        public virtual ValueTask DisposeAsync()
+        {
+            Dispose();
+            return new ValueTask();
         }
     }
 }

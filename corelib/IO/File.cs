@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace System.IO
 {
@@ -156,6 +158,100 @@ namespace System.IO
             {
                 NativeIO.ThrowForError(NativeIO.LastError(), path);
             }
+        }
+
+        public static Task<byte[]> ReadAllBytesAsync(string path)
+        {
+            return ReadAllBytesAsync(path, CancellationToken.None);
+        }
+
+        public static async Task<byte[]> ReadAllBytesAsync(string path, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await using (var stream = OpenRead(path))
+            {
+                using (var memory = new MemoryStream())
+                {
+                    await stream.CopyToAsync(memory, 81920, cancellationToken);
+                    return memory.ToArray();
+                }
+            }
+        }
+
+        public static Task WriteAllBytesAsync(string path, byte[] bytes)
+        {
+            return WriteAllBytesAsync(path, bytes, CancellationToken.None);
+        }
+
+        public static async Task WriteAllBytesAsync(string path, byte[] bytes, CancellationToken cancellationToken)
+        {
+            if (bytes == null)
+            {
+                throw new ArgumentNullException("bytes");
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            await using (var stream = new FileStream(path, FileMode.Create, FileAccess.Write))
+            {
+                if (bytes.Length > 0)
+                {
+                    await stream.WriteAsync(bytes, 0, bytes.Length, cancellationToken);
+                }
+            }
+        }
+
+        public static Task<string> ReadAllTextAsync(string path)
+        {
+            return ReadAllTextAsync(path, Encoding.UTF8, CancellationToken.None);
+        }
+
+        public static Task<string> ReadAllTextAsync(string path, CancellationToken cancellationToken)
+        {
+            return ReadAllTextAsync(path, Encoding.UTF8, cancellationToken);
+        }
+
+        public static Task<string> ReadAllTextAsync(string path, Encoding encoding)
+        {
+            return ReadAllTextAsync(path, encoding, CancellationToken.None);
+        }
+
+        public static async Task<string> ReadAllTextAsync(string path, Encoding encoding, CancellationToken cancellationToken)
+        {
+            if (encoding == null)
+            {
+                throw new ArgumentNullException("encoding");
+            }
+            byte[] bytes = await ReadAllBytesAsync(path, cancellationToken);
+            if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+            {
+                return encoding.GetString(bytes, 3, bytes.Length - 3);
+            }
+            return encoding.GetString(bytes);
+        }
+
+        public static Task WriteAllTextAsync(string path, string contents)
+        {
+            return WriteAllTextAsync(path, contents, Encoding.UTF8, CancellationToken.None);
+        }
+
+        public static Task WriteAllTextAsync(string path, string contents, CancellationToken cancellationToken)
+        {
+            return WriteAllTextAsync(path, contents, Encoding.UTF8, cancellationToken);
+        }
+
+        public static Task WriteAllTextAsync(string path, string contents, Encoding encoding)
+        {
+            return WriteAllTextAsync(path, contents, encoding, CancellationToken.None);
+        }
+
+        public static async Task WriteAllTextAsync(string path, string contents, Encoding encoding, CancellationToken cancellationToken)
+        {
+            if (encoding == null)
+            {
+                throw new ArgumentNullException("encoding");
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            byte[] bytes = contents == null ? new byte[0] : encoding.GetBytes(contents);
+            await WriteAllBytesAsync(path, bytes, cancellationToken);
         }
     }
 }

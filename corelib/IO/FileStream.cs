@@ -12,6 +12,8 @@ namespace System.IO
         private readonly bool _canWrite;
         private bool _disposed;
         internal bool Busy;
+        private long _pendingId;
+        private Task _disposeTask;
 
         public FileStream(string path, FileMode mode)
             : this(path, mode, mode == FileMode.Append ? FileAccess.Write : FileAccess.ReadWrite)
@@ -191,25 +193,82 @@ namespace System.IO
             NativeParallel.Lock();
             try
             {
-                if (Busy)
+                _disposed = true;
+                if (Busy && _pendingId != 0)
                 {
-                    throw new InvalidOperationException("A file operation is pending.");
+                    NativeIO.Cancel(_pendingId);
                 }
-                if (!_disposed)
+                AsyncScheduler.PollExternalUnlocked();
+                while (Busy)
                 {
-                    _disposed = true;
-                    if (_handle >= 0)
+                    NativeParallel.Wait();
+                    AsyncScheduler.PollExternalUnlocked();
+                }
+                CloseHandleUnlocked();
+            }
+            finally
+            {
+                AsyncScheduler.Unlock();
+            }
+        }
+
+        public override ValueTask DisposeAsync()
+        {
+            Task waitTask = null;
+            NativeParallel.Lock();
+            try
+            {
+                _disposed = true;
+                if (Busy && _pendingId != 0)
+                {
+                    NativeIO.Cancel(_pendingId);
+                }
+                AsyncScheduler.PollExternalUnlocked();
+                if (!Busy)
+                {
+                    CloseHandleUnlocked();
+                }
+                else
+                {
+                    if (_disposeTask == null)
                     {
-                        NativeIO.Close(_handle);
-                        _handle = -1;
+                        _disposeTask = new Task();
                     }
-                    GC.SuppressFinalize(this);
+                    waitTask = _disposeTask;
                 }
             }
             finally
             {
                 AsyncScheduler.Unlock();
             }
+            return waitTask == null ? new ValueTask() : new ValueTask(waitTask);
+        }
+
+        internal void OnOperationCompleteUnlocked()
+        {
+            Busy = false;
+            _pendingId = 0;
+            if (_disposed)
+            {
+                CloseHandleUnlocked();
+                if (_disposeTask != null)
+                {
+                    Task disposeTask = _disposeTask;
+                    _disposeTask = null;
+                    AsyncScheduler.CompleteAndScheduleUnlocked(disposeTask, null);
+                }
+            }
+            NativeParallel.NotifyAll();
+        }
+
+        private void CloseHandleUnlocked()
+        {
+            if (_handle >= 0)
+            {
+                NativeIO.Close(_handle);
+                _handle = -1;
+            }
+            GC.SuppressFinalize(this);
         }
 
         private void BeginSync()
@@ -230,6 +289,7 @@ namespace System.IO
         {
             NativeParallel.Lock();
             Busy = false;
+            NativeParallel.NotifyAll();
             AsyncScheduler.Unlock();
         }
 
@@ -280,6 +340,7 @@ namespace System.IO
                         throw new IOException("The file I/O queue is full.");
                     }
                     Busy = true;
+                    _pendingId = id;
                     AsyncScheduler.RegisterFileUnlocked(new FileOperation(this, task, buffer, offset, id, token));
                 }
             }
@@ -305,13 +366,13 @@ namespace System.IO
 
         private void EnsureNotDisposed()
         {
-            if (Busy)
-            {
-                throw new InvalidOperationException("A file operation is pending.");
-            }
             if (_disposed)
             {
                 throw new ObjectDisposedException("FileStream");
+            }
+            if (Busy)
+            {
+                throw new InvalidOperationException("A file operation is pending.");
             }
         }
 
