@@ -224,4 +224,4 @@ conflicting operation on a busy file stream raises `InvalidOperationException`.
 Read destinations must remain untouched until completion. Writes copy the
 requested bytes before submission. Cancellation prevents queued requests from
 starting; active calls finish and report their outcomes. Copying and asynchronous
-disposal are planned for M18.4.
+disposal (`DisposeAsync`, `CopyToAsync` and `File.*Async`) are supported in M18.4.

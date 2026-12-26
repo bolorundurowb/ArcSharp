@@ -6,6 +6,8 @@
 
 - Support monotonic asynchronous task delays and external completion without occupying a worker thread (M18.1).
 - Support cancellation tokens and task composition with `WhenAll` and `WhenAny` (M18.2).
+- Support overlapped asynchronous file operations (`ReadAsync`, `WriteAsync`, `FlushAsync`) on a bounded native I/O executor (M18.3).
+- Support asynchronous stream disposal (`IAsyncDisposable`, `DisposeAsync`), `Stream.CopyToAsync`, and `File.ReadAllBytesAsync`/`WriteAllBytesAsync`/`ReadAllTextAsync`/`WriteAllTextAsync` convenience methods with safe shutdown drain (M18.4, M18.5).
 - Bundle ArcSharp application development and memory diagnostics agent skills with both NuGet packages, with installation instructions.
 
 ## 0.4.0

@@ -81,7 +81,7 @@ and unrestricted threading APIs are outside the target. M17 adds parallel tasks.
 | `Span<T>` / `ref` struct | Full | A `ref` that would outlive the call is rejected. | [M10](#m10--spans-and-ref-structs) | Roslyn's escape rules stay. Stack storage does not, by itself, keep a heap object alive. |
 | `WeakReference<T>` | Full | Supported, including as a field, a local, and a generic argument. | [Shipped](#where-we-are) | The native weak reference. It does not keep the target alive. |
 | Parallel tasks | Thread-confined and shared ARC objects | Complete | [M17](#m17--parallel-tasks-and-selective-atomic-reference-counting) | Publish shared graphs before workers can access them. |
-| Overlapping asynchronous I/O | Timers, cancellation and selected async file and stream APIs | Planned | [M18](#m18--overlapping-asynchronous-io) | Overlap regular-file operations independently of the CPU worker pool. |
+| Overlapping asynchronous I/O | Timers, cancellation and selected async file and stream APIs | Complete | [M18](#m18--overlapping-asynchronous-io) | Overlap regular-file operations independently of the CPU worker pool. |
 | Extended base class library | Selected process, file, text, time and JSON APIs | Complete | [M16](#m16--extended-base-class-library) | Streaming I/O and deterministic disposal. |
 | Core library completeness | Numerics, strings, utilities, collections, arrays and memory, files, typed JSON and synchronisation | Planned | [M19](#m19--core-library-completeness-for-native-applications) | Close the practical non-networking gaps. |
 | Networking | DNS, sockets, TCP/UDP, URI, TLS, HTTP clients and servers | Planned | [M20](#m20--networking) | Build on external completions, cancellation and ARC-safe ownership. |
@@ -192,6 +192,15 @@ The latest local results are in [Verification](verification.md).
   [Exceptions](features/exceptions.md).
 - Diagnostics with stable codes and severities, `-Werror`, definite-assignment
   warnings (`ARC2100`), and `ARC3001` for unsupported constructs.
+- M18 overlapping asynchronous I/O is complete. Monotonic `Task.Delay` timers,
+  `CancellationToken`/`CancellationTokenSource`, `Task.WhenAll`/`Task.WhenAny`,
+  a lazy two-thread native I/O executor for `FileStream` `ReadAsync`/`WriteAsync`/`FlushAsync`,
+  `Stream.CopyToAsync`, `IAsyncDisposable`/`DisposeAsync` with safe disposal during
+  pending work, and `File.ReadAllBytesAsync`/`WriteAllBytesAsync`/`ReadAllTextAsync`/`WriteAllTextAsync`
+  overlap file I/O independently of the CPU worker pool. See [Async timers](features/async-timers.md),
+  [Cancellation and task composition](features/cancellation-and-task-composition.md),
+  [Overlapped file operations](features/async-files.md) and the
+  [M18 closeout medians](features/gc-comparison.md#m18-closeout-medians-26-december-2026).
 - M17 parallel tasks and selective atomic reference counting is complete.
   `Task.Run` executes concurrent work on a lazy 4-thread native worker pool
   with monotonic confined-to-shared graph publication, striped slot locks for
@@ -912,7 +921,7 @@ and ARC accounting at shutdown.
 
 ## M18 — Overlapping asynchronous I/O
 
-**Status.** In progress. Steps 1 through 4 are implemented.
+**Status.** Complete. See [Async timers](features/async-timers.md), [Cancellation and task composition](features/cancellation-and-task-composition.md), [Overlapped file operations](features/async-files.md) and the [M18 closeout medians](features/gc-comparison.md#m18-closeout-medians-26-december-2026).
 
 **Goal.** Let a native command-line application keep several independent file
 operations pending while its async methods continue processing results, timers
@@ -990,13 +999,7 @@ last releases while holding an I/O queue or cancellation lock.
    drain completion records and release their managed roots before clearing the
    scheduler and reporting ARC accounting. Keep the M15 host entry contract and
    verify the same resource drain on native library shutdown.
-5. **End-to-end verification and documentation.** Add a CLI fixture which starts
-   reads on two independent files before awaiting either, processes chunks,
-   writes an output file and handles cancellation or failure. Exercise the
-   existing M16 synchronous and M17 parallel workloads with no behavioural
-   change. Document supported overloads, partial progress, per-stream limits,
-   cancellation, shutdown, and the native/managed ownership boundary in the
-   language reference, memory model, architecture, feature guide and website.
+5. **Implemented.** End-to-end verification and documentation. Added `samples/m18_cli_async.cs` which starts reads on two independent files before awaiting either, processes chunks, writes an output file and handles cancellation, and updated the guides, website and GC comparison medians.
 
 **Verification.** Extend `tools/verify.ps1` on Windows x64, Linux x64, Linux
 ARM64 and macOS ARM64. Use controlled rendezvous or verification-only hooks to
