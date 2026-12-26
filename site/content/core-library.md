@@ -33,6 +33,7 @@ Strings store immutable length-delimited UTF-16 code units. `Length` counts code
 |---|---|
 | **Search & comparison** | `Equals`, `Contains`, `IndexOf`, `StartsWith`, `EndsWith` (ordinal UTF-16 matching; `Contains` and `IndexOf` accept `string` or `char`) |
 | **Manipulation** | `Substring(start)`, `Substring(start, length)`, `Trim()`, `Replace` (`char` or `string`), `string.Concat` (2–4 strings), `string.IsNullOrEmpty`, `string.IsNullOrWhiteSpace` |
+| **Text utilities** | `Split`, `Join`, `TrimStart`, `TrimEnd`, invariant case conversion, padding, `Insert`, `Remove`, `LastIndexOf`, `ToCharArray`, `char` classification, `Guid` and a bounded `Regex` surface. See the text utilities guide in the repository documentation. |
 | **Text conversion** | Parameterless `ToString()` on strings, `char`, `bool`, integers, `float`, `double`, and `decimal` |
 | **Numeric formats** | Integer `D`, `X`, `G`; floating-point `F`, `E`, `G` (upper or lower case, precision up to 99, invariant culture) |
 | **Interpolation & `string.Format`** | Ordinary `$"..."` interpolated strings and `string.Format` with escaped braces, alignment, and numeric format specifiers |

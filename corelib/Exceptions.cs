@@ -192,6 +192,17 @@ namespace System
         }
     }
 
+    public class TimeoutException : SystemException
+    {
+        public TimeoutException() : base("The operation has timed out.")
+        {
+        }
+
+        public TimeoutException(string message) : base(message)
+        {
+        }
+    }
+
     public class NotSupportedException : SystemException
     {
         public NotSupportedException() : base("Specified method is not supported.")
