@@ -188,6 +188,38 @@ namespace System.IO
             EndSync();
         }
 
+        public override void SetLength(long value)
+        {
+            BeginSync();
+            try
+            {
+                if (!_canWrite)
+                {
+                    throw new NotSupportedException("Stream does not support writing.");
+                }
+
+                if (value < 0)
+                {
+                    throw new ArgumentOutOfRangeException("value");
+                }
+
+                if (NativeIO.SetLength(_handle, value) < 0)
+                {
+                    NativeIO.ThrowForError(NativeIO.LastError(), _path);
+                }
+
+                long position = NativeIO.Seek(_handle, 0, (int)SeekOrigin.Current);
+                if (position > value)
+                {
+                    NativeIO.Seek(_handle, value, (int)SeekOrigin.Begin);
+                }
+            }
+            finally
+            {
+                EndSync();
+            }
+        }
+
         public override void Dispose()
         {
             NativeParallel.Lock();

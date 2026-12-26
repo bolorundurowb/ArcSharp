@@ -1017,6 +1017,7 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Invoke-Sample m19_numerics "alloc=51 dead=50 freed=50 live=1" "m19 numerics PASS" @("m19_numerics")
     Invoke-Sample m19_strings "alloc=692 dead=689 freed=689 live=3" "m19 strings PASS" @("m19_strings")
     Invoke-Sample m19_collections "alloc=96 dead=96 freed=96 live=0" "m19 collections PASS" @("m19_collections")
+    Invoke-Sample m19_files "alloc=643 dead=643 freed=643 live=0" "m19 files PASS" @("m19_files")
     Invoke-Sample async_shutdown "alloc=13 dead=13 freed=13 live=0" "async shutdown PASS" @("async_shutdown")
     Invoke-Sample memory_owner "alloc=6 dead=6 freed=6 live=0" "memory ownership PASS" @("memory_owner")
     Invoke-Sample ref_array_scope "alloc=14 dead=14 freed=14 live=0" "array ref local PASS" @("ref_array_scope")

@@ -186,5 +186,164 @@ namespace System.IO
 
             return path.Substring(0, lastSep);
         }
+
+        public static string GetFullPath(string path)
+        {
+            if (path == null)
+            {
+                throw new ArgumentNullException("path");
+            }
+
+            if (path.Length == 0)
+            {
+                throw new ArgumentException("Path cannot be empty.");
+            }
+
+            string combined = IsPathRooted(path) ? path : Combine(Directory.GetCurrentDirectory(), path);
+            return Normalize(combined);
+        }
+
+        public static string GetTempPath()
+        {
+            string path = NativeIO.GetTempPath();
+            if (path == null)
+            {
+                NativeIO.ThrowForError(NativeIO.LastError(), ".");
+            }
+
+            return path;
+        }
+
+        public static string GetRandomFileName()
+        {
+            string text = Guid.NewGuid().ToString("N");
+            return text.Substring(0, 8) + "." + text.Substring(8, 3);
+        }
+
+        public static string GetTempFileName()
+        {
+            string path = Combine(GetTempPath(), GetRandomFileName());
+            using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+            {
+            }
+
+            return path;
+        }
+
+        public static string ChangeExtension(string path, string extension)
+        {
+            if (path == null)
+            {
+                return null;
+            }
+
+            string current = GetExtension(path);
+            string stem = current.Length == 0 ? path : path.Substring(0, path.Length - current.Length);
+            if (extension == null)
+            {
+                return stem;
+            }
+
+            if (extension.Length == 0)
+            {
+                return stem;
+            }
+
+            if (extension[0] == '.')
+            {
+                return stem + extension;
+            }
+
+            return stem + "." + extension;
+        }
+
+        public static string GetRelativePath(string relativeTo, string path)
+        {
+            if (relativeTo == null)
+            {
+                throw new ArgumentNullException("relativeTo");
+            }
+
+            if (path == null)
+            {
+                throw new ArgumentNullException("path");
+            }
+
+            string from = GetFullPath(relativeTo);
+            string to = GetFullPath(path);
+            if (from.Length > 0 && !IsSeparator(from[from.Length - 1]))
+            {
+                from = from + DirectorySeparatorChar.ToString();
+            }
+
+            if (to.StartsWith(from))
+            {
+                return to.Substring(from.Length);
+            }
+
+            return to;
+        }
+
+        private static string Normalize(string path)
+        {
+            var parts = new System.Collections.Generic.List<string>();
+            int start = 0;
+            string root = "";
+            if (path.Length >= 2 && path[1] == ':' && DirectorySeparatorChar == '\\')
+            {
+                root = path.Substring(0, 2);
+                start = 2;
+                if (start < path.Length && IsSeparator(path[start]))
+                {
+                    root = root + DirectorySeparatorChar.ToString();
+                    start++;
+                }
+            }
+            else if (path.Length > 0 && IsSeparator(path[0]))
+            {
+                root = DirectorySeparatorChar.ToString();
+                start = 1;
+            }
+
+            int index = start;
+            while (index <= path.Length)
+            {
+                if (index == path.Length || IsSeparator(path[index]))
+                {
+                    string part = path.Substring(start, index - start);
+                    if (part.Length > 0 && !string.Equals(part, ".", StringComparison.Ordinal))
+                    {
+                        if (string.Equals(part, "..", StringComparison.Ordinal))
+                        {
+                            if (parts.Count > 0)
+                            {
+                                parts.RemoveAt(parts.Count - 1);
+                            }
+                        }
+                        else
+                        {
+                            parts.Add(part);
+                        }
+                    }
+
+                    start = index + 1;
+                }
+
+                index++;
+            }
+
+            string result = root;
+            for (int i = 0; i < parts.Count; i++)
+            {
+                if (result.Length > 0 && !IsSeparator(result[result.Length - 1]))
+                {
+                    result = result + DirectorySeparatorChar.ToString();
+                }
+
+                result = result + parts[i];
+            }
+
+            return result.Length == 0 ? DirectorySeparatorChar.ToString() : result;
+        }
     }
 }

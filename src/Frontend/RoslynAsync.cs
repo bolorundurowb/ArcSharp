@@ -368,7 +368,8 @@ sealed partial class RoslynLowering
 
         var type = operation.Operation.Type;
         var yield = IsNamedAsyncType(type, "System.Runtime.CompilerServices.YieldAwaitable");
-        var valueTask = IsNamedAsyncType(type, "System.Threading.Tasks.ValueTask");
+        var valueTask = IsNamedAsyncType(type, "System.Threading.Tasks.ValueTask")
+            || IsNamedAsyncType(type, "System.Threading.Tasks.ValueTask`1");
         if (!yield && !valueTask && !IsNamedAsyncType(type, "System.Threading.Tasks.Task")
             && !IsNamedAsyncType(type, "System.Threading.Tasks.Task`1"))
         {

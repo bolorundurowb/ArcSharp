@@ -278,6 +278,36 @@ public struct ValueTask
     public ValueTaskAwaiter GetAwaiter() => new ValueTaskAwaiter(_task);
 }
 
+public struct ValueTask<T>
+{
+    private readonly Task<T> _task;
+    private readonly T _result;
+
+    public ValueTask(T result)
+    {
+        _task = null;
+        _result = result;
+    }
+
+    public ValueTask(Task<T> task)
+    {
+        _task = task;
+        _result = default(T);
+    }
+
+    public Task<T> AsTask()
+    {
+        if (_task == null)
+        {
+            return Task.FromResult(_result);
+        }
+
+        return _task;
+    }
+
+    public ValueTaskAwaiter<T> GetAwaiter() => new ValueTaskAwaiter<T>(_task, _result);
+}
+
 internal sealed class TaskActionWork
 {
     private readonly Task _task;

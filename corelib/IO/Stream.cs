@@ -47,6 +47,48 @@ namespace System.IO
 
         public abstract void Flush();
 
+        public abstract void SetLength(long value);
+
+        public void CopyTo(Stream destination)
+        {
+            CopyTo(destination, 81920);
+        }
+
+        public virtual void CopyTo(Stream destination, int bufferSize)
+        {
+            if (destination == null)
+            {
+                throw new ArgumentNullException("destination");
+            }
+
+            if (bufferSize <= 0)
+            {
+                throw new ArgumentOutOfRangeException("bufferSize");
+            }
+
+            if (!CanRead)
+            {
+                throw new NotSupportedException("Stream does not support reading.");
+            }
+
+            if (!destination.CanWrite)
+            {
+                throw new NotSupportedException("Destination stream does not support writing.");
+            }
+
+            byte[] buffer = new byte[bufferSize];
+            while (true)
+            {
+                int read = Read(buffer, 0, buffer.Length);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                destination.Write(buffer, 0, read);
+            }
+        }
+
         public Task<int> ReadAsync(byte[] buffer, int offset, int count)
         {
             return ReadAsync(buffer, offset, count, CancellationToken.None);
@@ -93,6 +135,36 @@ namespace System.IO
         public Task FlushAsync()
         {
             return FlushAsync(CancellationToken.None);
+        }
+
+        public virtual ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            return new ValueTask<int>(ReadMemoryAsync(buffer, cancellationToken));
+        }
+
+        public virtual ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            return new ValueTask(WriteMemoryAsync(buffer, cancellationToken));
+        }
+
+        private async Task<int> ReadMemoryAsync(Memory<byte> buffer, CancellationToken cancellationToken)
+        {
+            byte[] scratch = new byte[buffer.Length];
+            int read = await ReadAsync(scratch, 0, scratch.Length, cancellationToken);
+            byte[] destination = buffer.Buffer;
+            int start = buffer.Start;
+            for (int i = 0; i < read; i++)
+            {
+                destination[start + i] = scratch[i];
+            }
+
+            return read;
+        }
+
+        private async Task WriteMemoryAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken)
+        {
+            byte[] scratch = buffer.ToArray();
+            await WriteAsync(scratch, 0, scratch.Length, cancellationToken);
         }
 
         public virtual Task FlushAsync(CancellationToken cancellationToken)

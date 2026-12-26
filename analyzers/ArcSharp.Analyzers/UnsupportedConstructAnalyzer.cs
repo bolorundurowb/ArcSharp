@@ -498,10 +498,11 @@ public sealed class UnsupportedConstructAnalyzer : DiagnosticAnalyzer
         if (operation.Operation.Type is { TypeKind: not TypeKind.Error } type
             && !IsTask(type, context.Compilation)
             && !IsFrameworkType(type, context.Compilation, "System.Threading.Tasks.ValueTask")
+            && !IsFrameworkType(type, context.Compilation, "System.Threading.Tasks.ValueTask`1")
             && !IsFrameworkType(type, context.Compilation, "System.Runtime.CompilerServices.YieldAwaitable"))
         {
             context.ReportDiagnostic(Diagnostic.Create(Descriptors.UnsupportedConstruct, operation.Syntax.GetLocation(),
-                "'await' requires Task, Task<T>, ValueTask or YieldAwaitable"));
+                "'await' requires Task, Task<T>, ValueTask, ValueTask<T> or YieldAwaitable"));
             return;
         }
 

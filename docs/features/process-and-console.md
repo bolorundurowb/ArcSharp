@@ -14,6 +14,7 @@ Run the generated executable directly to pass arguments.
 | `Console.Out.Write(string)`, `Console.Error.Write(string)` | Write text to the corresponding stream. |
 | `Console.Out.WriteLine(string)`, `Console.Error.WriteLine(string)` | Write text followed by a line ending. The parameterless forms write an empty line. |
 | `Environment.GetEnvironmentVariable(string)` | Read a variable in the current process. A missing variable returns null. A null name raises `ArgumentNullException`. Empty names and names containing an equals sign or a NUL character return null. Name matching follows the platform. |
+| `Environment.CurrentDirectory` | Read or write the process current directory. See [File and stream utilities](file-utilities.md). |
 
 Call the stream methods directly through `Console.In`, `Console.Out` and
 `Console.Error`. The supported surface covers these operations on the

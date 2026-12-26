@@ -32,6 +32,53 @@ namespace System.IO
             }
         }
 
+        public static string GetCurrentDirectory()
+        {
+            string path = NativeIO.GetCurrentDirectory();
+            if (path == null)
+            {
+                NativeIO.ThrowForError(NativeIO.LastError(), ".");
+            }
+
+            return path;
+        }
+
+        public static void SetCurrentDirectory(string path)
+        {
+            if (path == null)
+            {
+                throw new ArgumentNullException("path");
+            }
+
+            if (path.Length == 0)
+            {
+                throw new ArgumentException("Path cannot be empty.");
+            }
+
+            if (NativeIO.SetCurrentDirectory(path) < 0)
+            {
+                NativeIO.ThrowForError(NativeIO.LastError(), path);
+            }
+        }
+
+        public static void Move(string sourceDirName, string destDirName)
+        {
+            if (sourceDirName == null)
+            {
+                throw new ArgumentNullException("sourceDirName");
+            }
+
+            if (destDirName == null)
+            {
+                throw new ArgumentNullException("destDirName");
+            }
+
+            if (NativeIO.MoveDirectory(sourceDirName, destDirName) < 0)
+            {
+                NativeIO.ThrowForError(NativeIO.LastError(), sourceDirName);
+            }
+        }
+
         public static void Delete(string path)
         {
             Delete(path, false);

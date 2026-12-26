@@ -166,6 +166,45 @@ namespace System.IO
             EnsureOpen();
         }
 
+        public override void SetLength(long value)
+        {
+            EnsureOpen();
+            if (!_writable)
+            {
+                throw new NotSupportedException("MemoryStream is not writable.");
+            }
+
+            if (value < 0 || value > int.MaxValue)
+            {
+                throw new ArgumentOutOfRangeException("value");
+            }
+
+            int length = (int)value;
+            if (length > _buffer.Length)
+            {
+                var grown = new byte[length];
+                for (int i = 0; i < _length; i++)
+                {
+                    grown[i] = _buffer[i];
+                }
+
+                _buffer = grown;
+            }
+            else
+            {
+                for (int i = length; i < _length; i++)
+                {
+                    _buffer[i] = 0;
+                }
+            }
+
+            _length = length;
+            if (_position > _length)
+            {
+                _position = _length;
+            }
+        }
+
         public byte[] ToArray()
         {
             var copy = new byte[_length];

@@ -1213,6 +1213,11 @@ sealed partial class RoslynLowering
             };
         }
 
+        if (property.IsStatic && property.Name == "CurrentDirectory" && property.ContainingType.ToDisplayString() == "System.Environment")
+        {
+            return CallDirectoryCurrent("GetCurrentDirectory", []);
+        }
+
         if (property.IsIndexer && property.ContainingType.SpecialType == SpecialType.System_String)
         {
             return StringOperation(StringOp.Index, _char, LowerExpr(operation.Instance!),
@@ -2500,6 +2505,13 @@ sealed partial class RoslynLowering
 
     private BoundExpr AssignProperty(IPropertyReferenceOperation property, BoundExpr value, SyntaxNode syntax)
     {
+        if (property.Property.IsStatic && property.Property.Name == "CurrentDirectory"
+            && property.Property.ContainingType.ToDisplayString() == "System.Environment")
+        {
+            var directorySetter = CallDirectoryCurrent("SetCurrentDirectory", [value]);
+            return new BoundSequence { Effects = [directorySetter], Value = value, Type = value.Type };
+        }
+
         if (property.Property.SetMethod == null)
         {
             var getter = property.Property.GetMethod == null
@@ -2683,6 +2695,20 @@ sealed partial class RoslynLowering
     {
         Report(operation.Syntax, $"'{Describe(operation)}' is not supported", DiagnosticCatalog.UnsupportedConstructId);
         return new BoundBlock();
+    }
+
+    private BoundExpr CallDirectoryCurrent(string name, List<BoundExpr> arguments)
+    {
+        var method = _compilation.GetTypeByMetadataName("System.IO.Directory")
+            ?.GetMembers(name).OfType<IMethodSymbol>().FirstOrDefault(candidate => candidate.Parameters.Length == arguments.Count);
+        var mapped = method == null ? null : MapMethod(method, null);
+        if (mapped == null)
+        {
+            Report(method?.Locations.FirstOrDefault(), $"System.IO.Directory has no method '{name}'", "ARC2002");
+            return ErrorExpr();
+        }
+
+        return BindMemberCall(null, mapped, arguments);
     }
 
     private BoundExpr UnsupportedExpr(IOperation operation)

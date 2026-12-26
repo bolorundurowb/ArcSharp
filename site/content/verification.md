@@ -24,6 +24,8 @@ GitHub Actions runs `tools/verify.ps1` on every pull request targeting `master` 
 
 ### Latest recorded runs
 
+- **M19.4 file and stream utilities (26 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **363 passed, 0 failed**, including `m19_files` (`m19 files PASS`, `[arc] alloc=643 dead=643 freed=643 live=0`).
+
 - **M19.3 arrays, memory and collection contracts (26 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **362 passed, 0 failed**, including `m19_collections` (`m19 collections PASS`, `[arc] alloc=96 dead=96 freed=96 live=0`).
 
 - **M19.2 strings and text (26 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **361 passed, 0 failed**, including `m19_strings` (`m19 strings PASS`, `[arc] alloc=692 dead=689 freed=689 live=3`). The surviving objects are the Unicode classification and case tables.

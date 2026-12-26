@@ -122,6 +122,7 @@ Both `Main()` and `Main(string[] args)` can return `Task` or `Task<int>`. The ru
 | `Task` | `IsCompleted`, `IsCanceled`, `GetAwaiter()`, `Task.CompletedTask`, `Task.FromResult<T>(T)`, `Task.Yield()`, `Task.Run(Action)`, `Task.Run<T>(Func<T>)`, `Task.WhenAll(Task[])`, `Task.WhenAll(Task, Task)`, `Task.WhenAny(Task[])`, `Task.Delay(int)`, `Task.Delay(TimeSpan)` and cancellation-token delay overloads |
 | `Task<T>` | `IsCompleted`, `GetAwaiter()` |
 | `ValueTask` | `ValueTask(Task)`, `ValueTask.CompletedTask`, `AsTask()`, `GetAwaiter()` |
+| `ValueTask<T>` | `ValueTask(T)`, `ValueTask(Task<T>)`, `AsTask()`, `GetAwaiter()` |
 | `IAsyncDisposable` | `ValueTask DisposeAsync()` |
 
 ### State machine ownership and exceptions
@@ -150,7 +151,7 @@ ArcSharp supports parallel tasks on a lazy four-worker native pool. Thread-confi
 
 ### Async limits
 
-- Custom awaitables, `ValueTask<T>`, `async void`, async lambdas, async local functions, async iterators (`IAsyncEnumerable<T>`), and async methods in structs are rejected (`ARC3001`).
+- Custom awaitables, `async void`, async lambdas, async local functions, async iterators (`IAsyncEnumerable<T>`), and async methods in structs are rejected (`ARC3001`). `ValueTask<T>` can be awaited. Async methods still return `Task`, `Task<T>` or `ValueTask`.
 - Some `await` placements inside complex expressions—such as the right operand of `??`, a field or array-element assignment value, or a call argument following a non-constant argument or an explicit receiver—are not supported. Assign the `await` result to a local variable first.
 
 ## Asynchronous file operations

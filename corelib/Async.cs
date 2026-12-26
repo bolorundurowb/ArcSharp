@@ -85,6 +85,44 @@ public struct ValueTaskAwaiter : ICriticalNotifyCompletion
     public void UnsafeOnCompleted(Action continuation) => OnCompleted(continuation);
 }
 
+public struct ValueTaskAwaiter<T> : ICriticalNotifyCompletion
+{
+    private readonly Task<T> _task;
+    private readonly T _result;
+
+    internal ValueTaskAwaiter(Task<T> task, T result)
+    {
+        _task = task;
+        _result = result;
+    }
+
+    public bool IsCompleted => _task == null || _task.IsCompleted;
+
+    public void OnCompleted(Action continuation)
+    {
+        if (_task == null)
+        {
+            AsyncScheduler.Enqueue(continuation);
+        }
+        else
+        {
+            _task.OnCompleted(continuation);
+        }
+    }
+
+    public T GetResult()
+    {
+        if (_task == null)
+        {
+            return _result;
+        }
+
+        return _task.GetResult();
+    }
+
+    public void UnsafeOnCompleted(Action continuation) => OnCompleted(continuation);
+}
+
 public struct YieldAwaitable
 {
     public YieldAwaiter GetAwaiter() => new YieldAwaiter();
