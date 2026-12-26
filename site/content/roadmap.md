@@ -1,11 +1,11 @@
 ---
 title: Roadmap
-description: Settled architectural decisions, the compatibility target, completed milestones M1 through M17, planned milestones M18 through M20 and future priorities.
+description: Settled architectural decisions, the compatibility target, completed milestones M1 through M18, planned milestones M19 and M20 and future priorities.
 ---
 
 # Roadmap
 
-ArcSharp develops towards a defined **compatibility target**. Milestones **M1 through M17 are complete**. The next milestone is **M18 — Overlapping asynchronous I/O**, followed by M19 core library completeness and M20 networking.
+ArcSharp develops towards a defined **compatibility target**. Milestones **M1 through M18 are complete**. The next milestone is **M19 — Core library completeness**, followed by M20 networking.
 
 ## Settled architectural decisions
 
@@ -40,7 +40,7 @@ ArcSharp develops towards a defined **compatibility target**. Milestones **M1 th
 | **M15 — Native library exports** | [Native shared libraries](/projects-and-tooling#native-shared-libraries) with an explicit C ABI, lifecycle and error statuses. C and .NET host checks cover all four [native targets](/verification#m15-native-library-exports). | Complete |
 | **M16 — Extended base class library** | [Command-line arguments, standard streams and environment lookup](/core-library#process-and-console), [files, directories, UTF-8 text and integer parsing](/core-library#files-and-text), [clocks and streaming JSON](/core-library#time-and-json) | Complete |
 | **M17 — Parallel tasks and selective atomic reference counting** | Worker-pool `Task.Run`/`await`, `Interlocked`, non-atomic ARC for confined objects and synchronised ARC for shared graphs | Complete |
-| **[M18 — Overlapping asynchronous I/O](#m18-overlapping-asynchronous-io)** | Timers, cancellation, task composition, async file and stream operations, completion queue | In progress |
+| **[M18 — Overlapping asynchronous I/O](#m18-overlapping-asynchronous-io)** | Timers, cancellation, task composition, async file and stream operations, completion queue | Complete |
 | **[M19 — Core library completeness](#m19-core-library-completeness)** | Numerics, strings, utilities, collections, arrays, memory, files, typed JSON and synchronisation | Planned |
 | **[M20 — Networking](#m20-networking)** | DNS, TCP/UDP sockets, URI, TLS, HTTP client and HTTP server | Planned |
 
@@ -56,7 +56,7 @@ M16 targets a command-line tool that processes files larger than its read buffer
 | Core library, iterators, LINQ | Full | Strings, `decimal`, 5 collections, iterators, LINQ method & query syntax, anonymous types |
 | `async` / `await` | Full | Cooperative `Task`/`Task<T>`/`ValueTask`, `await using`, and parallel `Task.Run` |
 | Exceptions & `using` | Full | Full unwind cleanup, runtime exceptions, `IDisposable` |
-| Overlapping async I/O | Timers, cancellation and selected file/stream APIs | Planned in M18 |
+| Overlapping async I/O | Timers, cancellation and selected file/stream APIs | Complete (M18) |
 | Core library completeness | Remaining practical non-networking API families | Planned in M19 |
 | Networking | DNS, sockets, URI, TLS and HTTP/1.1 | Planned in M20 |
 | `Span<T>`, `Memory<T>`, `ref` | Full | Stack and array spans, ref locals/returns/fields, Roslyn ref-safety |

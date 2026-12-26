@@ -37,6 +37,21 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
+## M18.4 & M18.5 closeout (26 December 2026)
+
+Direct `--verify --run` runs with `ARC_CHECK=1` on Windows x64 (.NET SDK
+11.0.101, Clang 22.1.8) reported balanced ARC accounting with `live=0` for the
+new M18.4 and M18.5 fixtures:
+
+| Sample | Output | Accounting |
+|---|---|---|
+| `m18_async_disposal` | `m18 async disposal PASS` | `alloc=297 dead=297 freed=297 live=0` (interleaving-dependent) |
+| `m18_shutdown_unhandled` | `Unhandled exception.` (exit 70) | `alloc=27 dead=27 freed=27 live=0` (interleaving-dependent) |
+| `m18_cli_async` | `m18 cli async PASS bytes=35` | `alloc=302 dead=302 freed=302 live=0` (interleaving-dependent) |
+
+See the [M18 closeout medians](features/gc-comparison.md#m18-closeout-medians-26-december-2026)
+for the five-run GC comparison results.
+
 ## 0.4.1 agent skills (22 December 2026)
 
 The full macOS ARM64 verification harness reported **354 passed, 0 failed**
