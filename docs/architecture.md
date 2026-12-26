@@ -519,7 +519,7 @@ The [compatibility target](roadmap.md#compatibility-target) is the bound. These 
   [Scoped pointers and `fixed`](features/unsafe-pointers.md).
 - **Struct forms still rejected.** Using a struct resource and self-containing structs are `ARC3001`. They belong to the full struct row.
 - **Record gaps.** Record structs, generic records, and records with a struct or array member are `ARC3001`. Record classes, `with`, deconstruction and object initialisers on classes are built. See [records](features/records.md).
-- **Nullable and `decimal` gaps.** Boxing a nullable primitive and `??=` are `ARC3001`. `decimal` has no parsing, rounding methods or format strings. See [nullable values](features/nullable-values.md) and [decimal](features/decimal.md).
+- **Nullable and `decimal` gaps.** Boxing a nullable primitive and `??=` are `ARC3001`. `decimal` has no format strings. See [nullable values](features/nullable-values.md), [decimal](features/decimal.md) and [numerics](features/numerics.md).
 - **Name handling.** A trailing `?` is accepted and ignored. A namespace is part of the type's identity.
 
 ### Not part of the target

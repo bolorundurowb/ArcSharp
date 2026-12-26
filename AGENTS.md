@@ -500,8 +500,8 @@ The [compatibility target](docs/roadmap.md#compatibility-target) is the language
  `corelib/Collections` (with generic enumeration), LINQ to objects in
   `corelib/Linq`,
   the tasks and asynchronous disposal APIs in `corelib/Tasks.cs` and
-  `corelib/AsyncDisposable.cs`, `decimal` arithmetic and conversions (no parsing, rounding methods or format
-  strings), [limited reflection](docs/features/reflection.md), the exception
+  `corelib/AsyncDisposable.cs`, `decimal` arithmetic and conversions (no format
+  strings), [numerics](docs/features/numerics.md), [limited reflection](docs/features/reflection.md), the exception
   types in `corelib`, the [file, text](docs/features/files-and-text.md) and [time and JSON](docs/features/time-and-json.md) APIs, the [parallel task and Interlocked APIs](docs/features/parallel-tasks.md), and the `GC` calls
   `SuppressFinalize`, `Collect` and `WaitForPendingFinalizers`
 - Direct OS thread management and threading APIs outside the documented worker-pool subset

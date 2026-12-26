@@ -55,7 +55,11 @@ Console.Write(sb.ToString());
 
 - Supports `+`, `-`, `*`, `/`, `%`, `++`, `--`, comparisons, `decimal?`, arrays, and class/struct fields.
 - Implicit conversions from integer types and `char`; explicit casts from `float`/`double` and to numeric types (raising `OverflowException` if out of range).
-- `ToString()` and string concatenation format the exact digits with an optional minus sign and decimal point. Parsing, rounding methods, format strings, and multi-argument `new decimal(...)` constructors are not supported.
+- `ToString()` and string concatenation format the exact digits with an optional minus sign and decimal point. Format strings and multi-argument `new decimal(...)` constructors are not supported. Parsing and rounding are listed under numerics.
+
+## Numerics and primitive conversions
+
+`Math`, `MathF`, `Random`, invariant `Parse`/`TryParse`, `Convert` and Base64 are documented in the numerics guide. `Random` sequences can differ from .NET.
 
 ## Generic collections
 

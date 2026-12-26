@@ -80,21 +80,45 @@ try {
             '"' + ($_ -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"'
         }) -join ' '
         $start.RedirectStandardInput = $PSBoundParameters.ContainsKey("StandardInput")
+        $restoreInputEncoding = $null
+        if ($start.RedirectStandardInput) {
+            $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+            if ($null -ne $start.PSObject.Properties["StandardInputEncoding"]) {
+                $start.StandardInputEncoding = $utf8NoBom
+            } else {
+                # .NET Framework builds the redirected stdin writer from
+                # Console.InputEncoding and flushes that encoding's preamble.
+                try {
+                    if ([Console]::InputEncoding.GetPreamble().Length -gt 0) {
+                        $restoreInputEncoding = [Console]::InputEncoding
+                        [Console]::InputEncoding = $utf8NoBom
+                    }
+                } catch {
+                    # Leave the inherited encoding when the console cannot be changed.
+                }
+            }
+        }
 
         $process = New-Object System.Diagnostics.Process
         $process.StartInfo = $start
-        [void]$process.Start()
-        $stdout = $process.StandardOutput.ReadToEndAsync()
-        $stderr = $process.StandardError.ReadToEndAsync()
-        if ($start.RedirectStandardInput) {
-            $inputStream = $process.StandardInput.BaseStream
-            $inputStream.Write($StandardInput, 0, $StandardInput.Length)
-            $inputStream.Close()
+        try {
+            [void]$process.Start()
+            $stdout = $process.StandardOutput.ReadToEndAsync()
+            $stderr = $process.StandardError.ReadToEndAsync()
+            if ($start.RedirectStandardInput) {
+                $inputStream = $process.StandardInput.BaseStream
+                $inputStream.Write($StandardInput, 0, $StandardInput.Length)
+                $inputStream.Close()
+            }
+            [void]$process.WaitForExit()
+            [void]$stdout.Wait()
+            [void]$stderr.Wait()
+            return @{ Out = $stdout.Result; Err = $stderr.Result; ExitCode = $process.ExitCode }
+        } finally {
+            if ($null -ne $restoreInputEncoding) {
+                [Console]::InputEncoding = $restoreInputEncoding
+            }
         }
-        [void]$process.WaitForExit()
-        [void]$stdout.Wait()
-        [void]$stderr.Wait()
-        return @{ Out = $stdout.Result; Err = $stderr.Result; ExitCode = $process.ExitCode }
     }
 
     function Invoke-Sample {
@@ -990,6 +1014,7 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Invoke-Sample m18_async_disposal "alloc=297 dead=297 freed=297 live=0" "m18 async disposal PASS" @("m18_async_disposal") -Balanced -Environment @{ ARC_CHECK = "1" }
     Invoke-Sample m18_shutdown_unhandled "alloc=27 dead=27 freed=27 live=0" "" @("m18_shutdown_unhandled") 70 -Balanced -Environment @{ ARC_CHECK = "1" }
     Invoke-Sample m18_cli_async "alloc=302 dead=302 freed=302 live=0" "m18 cli async PASS bytes=35" @("m18_cli_async") -Balanced -Environment @{ ARC_CHECK = "1" }
+    Invoke-Sample m19_numerics "alloc=51 dead=50 freed=50 live=1" "m19 numerics PASS" @("m19_numerics")
     Invoke-Sample async_shutdown "alloc=13 dead=13 freed=13 live=0" "async shutdown PASS" @("async_shutdown")
     Invoke-Sample memory_owner "alloc=6 dead=6 freed=6 live=0" "memory ownership PASS" @("memory_owner")
     Invoke-Sample ref_array_scope "alloc=14 dead=14 freed=14 live=0" "array ref local PASS" @("ref_array_scope")
@@ -1068,7 +1093,6 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Invoke-MustFail record_struct_member "ARC3001" @("record_struct_member")
     Invoke-MustFail record_array_member "ARC3001" @("record_array_member")
     Invoke-MustFail decimal_constructor "ARC3001" @("decimal_constructor")
-    Invoke-MustFail decimal_parse "CS0117" @("decimal_parse")
     Invoke-MustFail string_format_array "ARC3001" @("string_format_array")
     Invoke-MustFail static_abstract_generic "ARC3001" @("static_abstract_generic")
     Invoke-MustFail foreach         "ARC3001" @("foreach")

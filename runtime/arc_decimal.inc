@@ -531,3 +531,52 @@ void* arc_dec_to_str(void* a) {
     }
     return arc_str_new(text, length, "<runtime>");
 }
+
+static void dec_from_big(const DecBig* magnitude, int scale, int neg, void* out) {
+    if (dec_pack(magnitude, scale, neg, out)) dec_overflow(out);
+}
+
+/* Reduce the scale to `digits`, using MidpointRounding: 0 ToEven, 1 AwayFromZero,
+   2 ToZero, 3 ToNegativeInfinity, 4 ToPositiveInfinity. */
+void arc_dec_round(void* a, int32_t digits, int32_t mode, void* out) {
+    DecValue x;
+    DecBig magnitude, power, quotient, remainder, twice, one;
+    int drop, cmp;
+    dec_load(a, &x);
+    if (digits < 0) digits = 0;
+    if (digits > DEC_MAX_SCALE) digits = DEC_MAX_SCALE;
+    if (x.scale <= digits) {
+        dec_store(out, &x);
+        return;
+    }
+    drop = x.scale - digits;
+    big_from_mantissa(&magnitude, &x);
+    big_pow10(&power, drop);
+    big_divmod(&magnitude, &power, &quotient, &remainder);
+    twice = remainder;
+    big_shl1(&twice);
+    cmp = big_cmp(&twice, &power);
+    big_set_u64(&one, 1);
+    if (mode == 2) {
+        /* toward zero */
+    } else if (mode == 3) {
+        if (x.neg && !big_is_zero(&remainder)) big_add(&quotient, &one);
+    } else if (mode == 4) {
+        if (!x.neg && !big_is_zero(&remainder)) big_add(&quotient, &one);
+    } else if (cmp > 0 || (cmp == 0 && (mode == 1 || (quotient.w[0] & 1u)))) {
+        big_add(&quotient, &one);
+    }
+    dec_from_big(&quotient, digits, x.neg, out);
+}
+
+void arc_dec_truncate(void* a, void* out) {
+    arc_dec_round(a, 0, 2, out);
+}
+
+void arc_dec_floor(void* a, void* out) {
+    arc_dec_round(a, 0, 3, out);
+}
+
+void arc_dec_ceiling(void* a, void* out) {
+    arc_dec_round(a, 0, 4, out);
+}

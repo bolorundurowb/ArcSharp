@@ -24,6 +24,8 @@ GitHub Actions runs `tools/verify.ps1` on every pull request targeting `master` 
 
 ### Latest recorded runs
 
+- **M19.1 numerics (26 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **360 passed, 0 failed**, including `m19_numerics` (`m19 numerics PASS`, `[arc] alloc=51 dead=50 freed=50 live=1`). The surviving object is the `Random.Shared` static root.
+
 - **0.4.1 agent skills (22 December 2026, macOS ARM64, .NET SDK 11.0.100):** **354 passed, 0 failed**, including both NuGet skill restoration checks. Separate local installations of the exact 0.4.1 packages verified SDK execution, analyser diagnostics and skill installation.
 
 - **M17 closeout (18 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **348 passed, 0 failed**, including `m17_publication`, `m17_safe_acquisition`, `m17_worker_pool`, `m17_parallel_verify` (overlapping OS-worker rendezvous, concurrent slot replacement and weak promotion, isolated exceptions, finaliser thread identity, `live=0`), and `m17_confined_nonatomic` (`[arc-shared] retain=0 release=0`).
