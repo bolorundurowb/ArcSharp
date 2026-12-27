@@ -1267,6 +1267,11 @@ sealed partial class RoslynLowering
             return reflection;
         }
 
+        if (LowerJsonSerializerCall(call) is { } json)
+        {
+            return json;
+        }
+
         if (target.Name == "RequireExactArrayType" && call.Syntax.SyntaxTree.FilePath == "corelib/Memory.cs"
             && target.DeclaringSyntaxReferences.FirstOrDefault()?.SyntaxTree.FilePath == "corelib/Memory.cs")
         {

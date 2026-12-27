@@ -1105,7 +1105,7 @@ guide and keeps the reference assembly, compiler and core library aligned.
    Exercise existing-destination behaviour, relative and rooted paths, temporary
    file cleanup, EOF, truncation and failures during copy or move on each native
    target. Document differences in filesystem permissions and path conventions.
-5. **JSON documents and typed serialisation.** Build `JsonDocument`,
+5. **Implemented.** [JSON documents and typed serialisation](features/json-documents.md). Build `JsonDocument`,
    `JsonElement`, property and array enumeration, `JsonValueKind` and disposal
    on the M16 streaming reader/writer. Define document ownership and the
    lifetime of borrowed elements, with an explicit `Clone()` for independent
