@@ -388,11 +388,11 @@ error.
 | `return` | With or without a value. |
 | `checked`, `unchecked` | Set overflow behaviour for the enclosed operations. |
 | `try`, `catch`, `finally` | See [Exceptions](#exceptions). |
+| `lock` | `lock (gate) { ... }` enters `Monitor` and exits it in a `finally` block. See [Synchronisation](features/synchronisation.md). |
 | `throw` | `throw expr;` and the rethrow `throw;`. See [Exceptions](#exceptions). |
 | `unsafe`, `fixed` | Scoped access to numeric storage via stack addresses or pinned fields and arrays. See [Scoped pointers and `fixed`](features/unsafe-pointers.md). |
 
-Not supported: tuple, extension-method and indexer patterns, list patterns on types other than arrays, `goto`,
-and `lock`.
+Not supported: tuple, extension-method and indexer patterns, list patterns on types other than arrays, and `goto`.
 
 ### Exceptions
 
@@ -597,7 +597,7 @@ methods and tasks](features/async.md) for the supported library and limits.
 
 ### Parallel tasks
 
-`Task.Run(Action)`, `Task.Run<T>(Func<T>)`, `Task.WhenAll(Task[])` and `Task.WhenAll(Task, Task)` support parallel jobs. `Environment.CurrentManagedThreadId` identifies the executing thread. `System.Threading.Interlocked` supports `int` overloads of `Increment`, `Decrement`, `Add`, `Exchange` and `CompareExchange`, and `long` overloads of `Increment`, `Add` and `Read`.
+`Task.Run(Action)`, `Task.Run<T>(Func<T>)`, `Task.WhenAll(Task[])` and `Task.WhenAll(Task, Task)` support parallel jobs. `Environment.CurrentManagedThreadId` identifies the executing thread. `System.Threading.Interlocked` supports `int` and `long` overloads of `Increment`, `Decrement`, `Add`, `Exchange` and `CompareExchange`, and `long` `Read`. `Volatile`, `Monitor`, `lock`, `SemaphoreSlim`, `TaskCompletionSource<T>` and the concurrent collections are described in [Synchronisation](features/synchronisation.md).
 
 ArcSharp supports parallel tasks on a lazy four-worker native pool. Thread-confined objects use non-atomic counts. Before a worker can observe an object, the runtime publishes its reachable graph and switches its counts to synchronised operations for the rest of its lifetime. Shared reference slots coordinate reads, retains and replacement; weak promotion coordinates with finalisation. Applications must still synchronise compound mutations of shared data. See [Parallel tasks](features/parallel-tasks.md).
 
@@ -676,6 +676,7 @@ collections, LINQ, tasks, reflection, exceptions, files, UTF-8, time and streami
 | `TimeSpan`, `Stopwatch`, `DateTimeOffset`, `MemoryStream`, streaming JSON | [Time and JSON](features/time-and-json.md) |
 | `JsonDocument`, `JsonElement`, `JsonSerializer` | [JSON documents and typed serialisation](features/json-documents.md) |
 | `Task.Run`, `Task.WhenAll`, `Interlocked`, `Environment.CurrentManagedThreadId` | [Parallel tasks](features/parallel-tasks.md) |
+| `Monitor`, `lock`, `Volatile`, `SemaphoreSlim`, `TaskCompletionSource<T>`, concurrent collections | [Synchronisation](features/synchronisation.md) |
 | `dynamic` | Calls, field and property reads and writes, and conversions that bind at compile time to a class the program declares. A member that no class can satisfy is `ARC2017`, and a receiver of another class raises `RuntimeBinderException`. See [Limited `dynamic`](features/dynamic.md). |
 
 The reference assembly provides these types under their standard `System`

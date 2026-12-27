@@ -221,6 +221,10 @@ ArcSharp provides monotonic timing, UTC timestamps, in-memory streams, and strea
 - `System.Text.Json`: `JsonTokenType`, `JsonException`, `JsonReaderOptions`, `JsonReaderState`, `JsonWriterOptions`, streaming `Utf8JsonReader` (including tokens split across buffers, Unicode escapes and strict validation), and `Utf8JsonWriter`.
 - `JsonDocument`, `JsonElement`, `JsonValueKind` and `JsonSerializer.Serialize<T>` / `Deserialize<T>` for primitives, strings, arrays, lists, string-keyed dictionaries, and ordinary classes or structs with a public parameterless constructor. Options cover camel-case names, indentation and omitting null values. Unsupported shapes report `ARC3001`.
 
+## Synchronisation
+
+`Interlocked` covers the `int` and `long` overloads of `Increment`, `Decrement`, `Add`, `Exchange` and `CompareExchange`, plus `long` `Read`. `Volatile.Read` and `Volatile.Write` cover `int`, `long` and references. `Monitor` and `lock` are re-entrant. `SemaphoreSlim`, `TaskCompletionSource<T>`, `CancellationToken.Register` and the lock-based `ConcurrentQueue<T>`, `ConcurrentStack<T>` and `ConcurrentDictionary<TKey,TValue>` run on the worker pool. `ConcurrentDictionary.GetOrAdd` may run its factory more than once.
+
 ## Asynchronous streams
 
 `Stream.ReadAsync(byte[], int, int)`, `WriteAsync(byte[], int, int)` and

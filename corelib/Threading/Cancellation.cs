@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 
 namespace System.Threading;
@@ -24,6 +25,49 @@ public readonly struct CancellationToken
             throw new OperationCanceledException(this);
         }
     }
+
+    public CancellationTokenRegistration Register(Action callback)
+    {
+        if (callback == null)
+        {
+            throw new ArgumentNullException("callback");
+        }
+
+        if (Source == null)
+        {
+            return default(CancellationTokenRegistration);
+        }
+
+        return new CancellationTokenRegistration(Source, AsyncScheduler.RegisterCallback(Source, callback));
+    }
+}
+
+internal sealed class CancellationCallback
+{
+    internal readonly Action Callback;
+    internal bool Removed;
+
+    internal CancellationCallback(Action callback)
+    {
+        Callback = callback;
+    }
+}
+
+public readonly struct CancellationTokenRegistration : IDisposable
+{
+    private readonly CancellationTokenSource _source;
+    private readonly CancellationCallback _registration;
+
+    internal CancellationTokenRegistration(CancellationTokenSource source, CancellationCallback registration)
+    {
+        _source = source;
+        _registration = registration;
+    }
+
+    public void Dispose()
+    {
+        AsyncScheduler.UnregisterCallback(_source, _registration);
+    }
 }
 
 public sealed class CancellationTokenSource : IDisposable
@@ -31,12 +75,13 @@ public sealed class CancellationTokenSource : IDisposable
     internal bool Cancelled;
     internal bool Disposed;
     internal long Deadline = -1;
+    internal List<CancellationCallback> Callbacks;
 
     public CancellationToken Token
     {
         get
         {
-            NativeParallel.Lock();
+            AsyncScheduler.EnterLock();
             bool disposed = Disposed;
             AsyncScheduler.Unlock();
             if (disposed)
@@ -51,7 +96,7 @@ public sealed class CancellationTokenSource : IDisposable
     {
         get
         {
-            NativeParallel.Lock();
+            AsyncScheduler.EnterLock();
             AsyncScheduler.PollExternalUnlocked();
             bool cancelled = Cancelled;
             AsyncScheduler.Unlock();

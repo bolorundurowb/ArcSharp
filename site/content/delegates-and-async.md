@@ -135,7 +135,7 @@ Both `Main()` and `Main(string[] args)` can return `Task` or `Task<int>`. The ru
 
 ## Parallel tasks
 
-`Task.Run(Action)`, `Task.Run<T>(Func<T>)`, `Task.WhenAll(Task[])` and `Task.WhenAll(Task, Task)` support parallel jobs. `Environment.CurrentManagedThreadId` identifies the executing thread. `System.Threading.Interlocked` supports `int` overloads of `Increment`, `Decrement`, `Add`, `Exchange` and `CompareExchange`, and `long` overloads of `Increment`, `Add` and `Read`.
+`Task.Run(Action)`, `Task.Run<T>(Func<T>)`, `Task.WhenAll(Task[])` and `Task.WhenAll(Task, Task)` support parallel jobs. `Environment.CurrentManagedThreadId` identifies the executing thread. `System.Threading.Interlocked` supports `int` and `long` overloads of `Increment`, `Decrement`, `Add`, `Exchange` and `CompareExchange`, and `long` `Read`. `Monitor`, `lock`, `Volatile`, `SemaphoreSlim`, `TaskCompletionSource<T>` and the concurrent collections are listed on the [core library](/core-library#synchronisation) page.
 
 ArcSharp supports parallel tasks on a lazy four-worker native pool. Thread-confined objects use non-atomic counts. Before a worker can observe an object, the runtime publishes its reachable graph and switches its counts to synchronised operations for the rest of its lifetime. Shared reference slots coordinate reads, retains and replacement; weak promotion coordinates with finalisation. Applications must still synchronise compound mutations of shared data. Direct OS thread management is outside the supported subset. See [Memory model](/memory-model#parallel-task-contract) and [Verification](/verification#m17-parallel-tasks).
 
@@ -145,7 +145,7 @@ ArcSharp supports parallel tasks on a lazy four-worker native pool. Thread-confi
 
 ## Cancellation and task composition
 
-`CancellationTokenSource` provides `Token`, `Cancel`, `CancelAfter(int)` and `Dispose`. A token exposes `None`, `CanBeCanceled`, `IsCancellationRequested` and `ThrowIfCancellationRequested()`. Awaiting a cancelled delay raises `TaskCanceledException`, which derives from `OperationCanceledException`. `Task.IsCanceled` reports the terminal cancellation state. Timer expiry and cancellation are serialised under the scheduler lock. Disposing a source removes its cancellation deadline; it does not cancel its outstanding delays.
+`CancellationTokenSource` provides `Token`, `Cancel`, `CancelAfter(int)` and `Dispose`. A token exposes `None`, `CanBeCanceled`, `IsCancellationRequested`, `ThrowIfCancellationRequested()` and `Register`. Awaiting a cancelled delay raises `TaskCanceledException`, which derives from `OperationCanceledException`. `Task.IsCanceled` reports the terminal cancellation state. Timer expiry and cancellation are serialised under the scheduler lock. Callbacks run after that lock is released. Disposing a source removes its cancellation deadline; it does not cancel its outstanding delays.
 
 `Task.WhenAny(Task[])` returns the first completed input task, including a faulted or cancelled task. `Task.WhenAll` waits for every input, and then raises the first fault in input order or, if there is no fault, the first cancellation exception. Both snapshot the supplied tasks. Completed composition registrations release their roots outside the scheduler lock.
 

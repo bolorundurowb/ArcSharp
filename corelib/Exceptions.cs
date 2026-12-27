@@ -225,6 +225,17 @@ namespace System
         }
     }
 
+    public class SynchronizationLockException : SystemException
+    {
+        public SynchronizationLockException() : base("Object synchronization method was called from an unsynchronized block of code.")
+        {
+        }
+
+        public SynchronizationLockException(string message) : base(message)
+        {
+        }
+    }
+
     public class ObjectDisposedException : InvalidOperationException
     {
         public ObjectDisposedException(string objectName) : base("Cannot access a disposed object: " + objectName)

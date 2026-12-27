@@ -84,9 +84,9 @@ M19 will close the practical non-networking gaps in the existing core library, a
 1. **Implemented.** Add `Math`, `MathF`, `Random`, primitive parsing and `Convert`.
 2. **Implemented.** Expand strings and text utilities, with `Guid` and a bounded `Regex` surface.
 3. **Implemented.** Add array and span operations, `ReadOnlyMemory<T>`, collection interfaces, comparers, bulk operations and remaining LINQ comparer/type operators.
-4. Expand file and path operations, stream copying, resizing and asynchronous memory-buffer overloads.
-5. Add `JsonDocument`, `JsonElement` and typed `JsonSerializer` on the existing streaming JSON foundation.
-6. Add `Monitor`/`lock`, `SemaphoreSlim`, scalar `Volatile` and `Interlocked` operations, task completion sources, cancellation registration and basic concurrent collections.
+4. **Implemented.** Expand file and path operations, stream copying, resizing and asynchronous memory-buffer overloads.
+5. **Implemented.** Add `JsonDocument`, `JsonElement` and typed `JsonSerializer` on the existing streaming JSON foundation.
+6. **Implemented.** Add `Monitor`/`lock`, `SemaphoreSlim`, scalar `Volatile` and `Interlocked` operations, task completion sources, cancellation registration and basic concurrent collections.
 7. Verify standard C# data transformation software on all four native targets, including reference-containing collections, exceptional cleanup, parallel access and ARC accounting. Record supported signatures and measured benchmark results.
 
 See the [detailed M19 implementation plan](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/roadmap.md#m19--core-library-completeness-for-native-applications).

@@ -37,7 +37,7 @@ namespace System.Threading.Tasks
         {
         }
 
-        internal TaskCanceledException(CancellationToken token) : base("A task was canceled.", token)
+        public TaskCanceledException(CancellationToken token) : base("A task was canceled.", token)
         {
         }
     }

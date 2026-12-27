@@ -263,6 +263,19 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         Declare("arc_atomic_cas_i32", "i32", "ptr", "i32", "i32");
         Declare("arc_atomic_add_i64", "i64", "ptr", "i64");
         Declare("arc_atomic_load_i64", "i64", "ptr");
+        Declare("arc_atomic_xchg_i64", "i64", "ptr", "i64");
+        Declare("arc_atomic_cas_i64", "i64", "ptr", "i64", "i64");
+        Declare("arc_atomic_load_i32", "i32", "ptr");
+        Declare("arc_atomic_store_i32", "void", "ptr", "i32");
+        Declare("arc_atomic_store_i64", "void", "ptr", "i64");
+        Declare("arc_atomic_load_ptr", "ptr", "ptr");
+        Declare("arc_atomic_store_ptr", "void", "ptr", "ptr");
+        Declare("arc_monitor_enter", "void", "ptr");
+        Declare("arc_monitor_try_enter", "i32", "ptr", "i32");
+        Declare("arc_monitor_exit", "i32", "ptr");
+        Declare("arc_monitor_wait", "i32", "ptr");
+        Declare("arc_monitor_wait_ms", "i32", "ptr", "i32");
+        Declare("arc_monitor_pulse", "i32", "ptr");
         Declare("arc_console_write_int", "void", "i64", "i32");
         Declare("arc_console_write_uint", "void", "i64", "i32");
         Declare("arc_console_write_char", "void", "i32", "i32");
@@ -2343,7 +2356,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             return EmitNativeMathCall(ioCall);
         }
 
-        if (ioCall.Name.StartsWith("Interlocked_", StringComparison.Ordinal))
+        if (ioCall.Name.StartsWith("Interlocked_", StringComparison.Ordinal)
+            || ioCall.Name.StartsWith("Volatile_", StringComparison.Ordinal))
         {
             var pins = BeginPins();
             var locAddr = EmitManagedAddress(ioCall.Arguments[0], pins);
@@ -2354,6 +2368,14 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 "Interlocked_CompareExchange_I32" => Call("arc_atomic_cas_i32", [new("ptr", locAddr), new("i32", EmitR(ioCall.Arguments[1])), new("i32", EmitR(ioCall.Arguments[2]))]),
                 "Interlocked_Add_I64" => Call("arc_atomic_add_i64", [new("ptr", locAddr), new("i64", EmitR(ioCall.Arguments[1]))]),
                 "Interlocked_Read_I64" => Call("arc_atomic_load_i64", [new("ptr", locAddr)]),
+                "Interlocked_Exchange_I64" => Call("arc_atomic_xchg_i64", [new("ptr", locAddr), new("i64", EmitR(ioCall.Arguments[1]))]),
+                "Interlocked_CompareExchange_I64" => Call("arc_atomic_cas_i64", [new("ptr", locAddr), new("i64", EmitR(ioCall.Arguments[1])), new("i64", EmitR(ioCall.Arguments[2]))]),
+                "Volatile_Read_I32" => Call("arc_atomic_load_i32", [new("ptr", locAddr)]),
+                "Volatile_Read_I64" => Call("arc_atomic_load_i64", [new("ptr", locAddr)]),
+                "Volatile_Write_I32" => EmitVoidNativeCall("arc_atomic_store_i32", [new("ptr", locAddr), new("i32", EmitR(ioCall.Arguments[1]))]),
+                "Volatile_Write_I64" => EmitVoidNativeCall("arc_atomic_store_i64", [new("ptr", locAddr), new("i64", EmitR(ioCall.Arguments[1]))]),
+                "Volatile_Read_Ptr" => Call("arc_atomic_load_ptr", [new("ptr", locAddr)]),
+                "Volatile_Write_Ptr" => EmitVoidNativeCall("arc_atomic_store_ptr", [new("ptr", locAddr), new("ptr", EmitR(ioCall.Arguments[1]))]),
                 _ => throw new InvalidOperationException($"Unknown Interlocked call {ioCall.Name}")
             };
             EndPins(pins);
@@ -2416,6 +2438,12 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             "Parallel_NotifyAll" => EmitVoidNativeCall("arc_sched_notify_all", []),
             "Parallel_CurrentThreadId" => Call("arc_current_thread_id", []),
             "Parallel_CurrentThreadIdI32" => Call("arc_current_thread_id_i32", []),
+            "Monitor_Enter" => EmitVoidNativeCall("arc_monitor_enter", [new("ptr", args[0])]),
+            "Monitor_TryEnter" => Call("arc_monitor_try_enter", [new("ptr", args[0]), new("i32", args[1])]),
+            "Monitor_Exit" => Call("arc_monitor_exit", [new("ptr", args[0])]),
+            "Monitor_Wait" => Call("arc_monitor_wait", [new("ptr", args[0])]),
+            "Monitor_WaitMilliseconds" => Call("arc_monitor_wait_ms", [new("ptr", args[0]), new("i32", args[1])]),
+            "Monitor_Pulse" => Call("arc_monitor_pulse", [new("ptr", args[0])]),
             _ => throw new InvalidOperationException($"Unknown NativeIO call {ioCall.Name}")
         };
     }

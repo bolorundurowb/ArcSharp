@@ -29,7 +29,7 @@ dotnet pack analyzers/ArcSharp.Analyzers -c Release -o ./artifacts/analyser
 
 To try it locally, add the package from that directory to a C# project.
 Build code that declares a class with a strong field of its own type and uses
-an unsupported construct such as a lock statement. Check the build for both
+an unsupported construct such as a `goto` statement. Check the build for both
 `ARC3100` and `ARC3001`, and check that Roslyn reports no analyser load failures.
 
 The SDK, compiler and analyser ship together. See [ArcSharp releases](releases.md) for installation, tagging and publication.

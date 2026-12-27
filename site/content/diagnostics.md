@@ -108,7 +108,7 @@ Both the compiler and `ArcSharp.Analyzers` share `analyzers/ArcSharp.Diagnostics
 **Error — Construct is not supported by ArcSharp.** The message names the specific unsupported feature, such as:
 
 - Open generic `typeof(List<>)`, unsupported `dynamic` forms, or unsupported `unsafe` pointer operations.
-- Exception filters (`catch ... when`), throw expressions, `goto`, `lock`, top-level statements, attributes, `sealed`, `??=`, `?.` with a value result, tuples, or collection initialisers.
+- Exception filters (`catch ... when`), throw expressions, `goto`, top-level statements, attributes, `sealed`, `??=`, `?.` with a value result, tuples, or collection initialisers.
 - Structs used in `using`, self-containing structs, record structs, generic records, records with struct/array members, generic `static abstract` methods, or generic interface methods on structs.
 - `async void`, async lambdas/local functions/iterators, async or iterator methods in structs, anonymous methods, lambdas with `ref`/`out` parameters, delegates over library or struct instance methods, or custom/virtual/interface events.
 - Collection elements or LINQ keys lacking equality/hash (`float`, `double`, `decimal`, `object`, delegates, or structs without `Equals(T)` and `GetHashCode()`), or LINQ `OrderBy` keys without `CompareTo`.

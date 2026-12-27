@@ -210,9 +210,6 @@ sealed partial class RoslynLowering
                 case SyntaxKind.CatchFilterClause:
                     Reject(node, "exception filters are not supported");
                     break;
-                case SyntaxKind.LockStatement:
-                    Reject(node, "'lock' is not supported");
-                    break;
                 case SyntaxKind.AnonymousMethodExpression:
                     Reject(node, "anonymous methods are not supported");
                     break;

@@ -124,10 +124,13 @@ Not supported: `sealed`, default interface accessor bodies, and ref-returning pr
 | `yield return`, `yield break` | Iterator methods and property getters; see [Core library and LINQ](/core-library#iterators) |
 | `using` / `await using` | Declaration and expression forms on reference types implementing `IDisposable` or `IAsyncDisposable` |
 | `try` / `catch` / `finally` / `throw` | Typed catch, catch-all, rethrow (`throw;`), and runtime exceptions |
+| `lock` | Enters `Monitor` and exits it in a `finally` block |
 | `checked` / `unchecked` | Overflow checking for integer arithmetic and conversions |
 | `unsafe` / `fixed` | Scoped pointers and pinned arrays/fields; see [Spans, pointers and dynamic](/low-level-and-interop#scoped-unsafe-pointers-and-fixed) |
 
-Not supported (`ARC3001`): `goto`, `lock`, exception filters (`catch ... when`), throw expressions, `using var` without a block, multiple resources in one `using`, and by-reference `foreach`.
+`lock (gate) { ... }` enters `Monitor` and exits it in a `finally` block.
+
+Not supported (`ARC3001`): `goto`, exception filters (`catch ... when`), throw expressions, `using var` without a block, multiple resources in one `using`, and by-reference `foreach`.
 
 ### Exceptions
 

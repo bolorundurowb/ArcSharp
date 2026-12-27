@@ -189,7 +189,7 @@ primitive into `dynamic`, and a conversion to anything except `object`, a class
 or a struct. See [Limited `dynamic`](features/dynamic.md#what-is-rejected).
 
 The rule covers generic interface methods on structs, generic `static abstract` methods, exception filters
-(`catch ... when`), throw expressions, `lock`, `foreach`, `switch`, `break`, `continue`, `do`/`while`, `goto`,
+(`catch ... when`), throw expressions, `foreach`, `switch`, `break`, `continue`, `do`/`while`, `goto`,
 async lambdas, anonymous methods, unsupported event declarations, `async`/`await`, an iterator in a struct, `yield` in a local function, pattern matching,
 interpolated strings, top-level statements,
 attributes, expression-bodied members, `sealed`/`readonly`/`const`,

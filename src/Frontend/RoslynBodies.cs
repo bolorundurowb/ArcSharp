@@ -421,6 +421,7 @@ sealed partial class RoslynLowering
             new BoundBranch { IsContinue = branch.BranchKind == BranchKind.Continue },
         ILocalFunctionOperation function => LowerLocalFunctionDeclaration(function),
         IUsingOperation usingOperation => LowerUsing(usingOperation),
+        ILockOperation lockOperation => LowerLock(lockOperation),
         ITryOperation tryOperation => LowerTry(tryOperation),
         IThrowOperation thrown => new BoundThrow
         {
@@ -816,6 +817,36 @@ sealed partial class RoslynLowering
             }]
         }
     };
+
+    private BoundStmt LowerLock(ILockOperation operation)
+    {
+        var locked = LowerExpr(operation.LockedValue);
+        var gate = new LocalSymbol { Name = "#lock" + _localId, Type = locked.Type, Id = _localId++ };
+        _methodLocals.Add(gate);
+        var monitor = MapNamed(_compilation.GetTypeByMetadataName("System.Threading.Monitor")!, null);
+        var enter = FindMethod(monitor, "Enter", 1);
+        var exit = FindMethod(monitor, "Exit", 1);
+        if (enter == null || exit == null)
+        {
+            Report(operation.Syntax, "'lock' requires System.Threading.Monitor", DiagnosticCatalog.UnsupportedConstructId);
+            return UnsupportedStmt(operation);
+        }
+
+        BoundExpr ReadGate() => new BoundLocal { Symbol = gate, Type = gate.Type };
+        var lowered = LowerStmt(operation.Body);
+        var tryBody = lowered as BoundBlock ?? new BoundBlock { Statements = [lowered] };
+        var body = new BoundBlock();
+        body.Statements.Add(new BoundLocalDecl { Symbol = gate, Initializer = locked });
+        body.Statements.Add(new BoundExprStmt { Expression = BindMemberCall(null, enter, [ReadGate()]) });
+        var cleanup = new BoundBlock();
+        cleanup.Statements.Add(new BoundExprStmt { Expression = BindMemberCall(null, exit, [ReadGate()]) });
+        body.Statements.Add(new BoundTry
+        {
+            Body = tryBody,
+            Finally = cleanup
+        });
+        return body;
+    }
 
     private BoundStmt LowerUsing(IUsingOperation operation)
     {
@@ -1321,6 +1352,44 @@ sealed partial class RoslynLowering
             return new BoundNativeIoCall
             {
                 Name = "Interlocked_" + target.Name + "_" + suffix,
+                Arguments = args,
+                Type = MapType(target.ReturnType)
+            };
+        }
+
+        if (target.ContainingType.ToDisplayString() == "System.Threading.Volatile"
+            && target.Name is "Read" or "Write")
+        {
+            var args = new List<BoundExpr>(call.Arguments.Length);
+            foreach (var arg in call.Arguments)
+            {
+                args.Add(LowerExpr(arg.Value));
+            }
+
+            var location = args[0] is BoundByRefArg byRef ? byRef.Lvalue.Type : args[0].Type;
+            var suffix = location.IsReferenceType || location == _string ? "Ptr"
+                : location == _long ? "I64"
+                : "I32";
+            return new BoundNativeIoCall
+            {
+                Name = "Volatile_" + target.Name + "_" + suffix,
+                Arguments = args,
+                Type = MapType(target.ReturnType)
+            };
+        }
+
+        if (target.ContainingType.ToDisplayString() == "System.Threading.NativeMonitor"
+            && call.Syntax.SyntaxTree.FilePath.StartsWith("corelib/", StringComparison.Ordinal))
+        {
+            var args = new List<BoundExpr>(call.Arguments.Length);
+            foreach (var arg in call.Arguments)
+            {
+                args.Add(LowerExpr(arg.Value));
+            }
+
+            return new BoundNativeIoCall
+            {
+                Name = "Monitor_" + target.Name,
                 Arguments = args,
                 Type = MapType(target.ReturnType)
             };

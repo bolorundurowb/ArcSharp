@@ -32,8 +32,8 @@ on equal deadlines. A completed delay has one terminal outcome.
 Disposing a source removes its timer and prevents later `Cancel()`,
 `CancelAfter()` and `Token` access, which raise `ObjectDisposedException`.
 Disposal itself does not cancel outstanding delays. Existing tokens preserve
-the cancellation state. Arbitrary user cancellation callback registration is
-planned in M19.
+the cancellation state. `CancellationToken.Register` runs callbacks after the
+scheduler unlocks. See [Synchronisation](synchronisation.md).
 
 The scheduler's existing mutex serialises registration, cancellation, expiry
 and outcome publication. The scheduler owns pending delay records and timed

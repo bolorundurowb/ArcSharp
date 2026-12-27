@@ -224,7 +224,7 @@ namespace System.IO
 
         public override void Dispose()
         {
-            NativeParallel.Lock();
+            AsyncScheduler.EnterLock();
             try
             {
                 _disposed = true;
@@ -249,7 +249,7 @@ namespace System.IO
         public override ValueTask DisposeAsync()
         {
             Task waitTask = null;
-            NativeParallel.Lock();
+            AsyncScheduler.EnterLock();
             try
             {
                 _disposed = true;
@@ -307,7 +307,7 @@ namespace System.IO
 
         private void BeginSync()
         {
-            NativeParallel.Lock();
+            AsyncScheduler.EnterLock();
             try
             {
                 EnsureNotDisposed();
@@ -321,7 +321,7 @@ namespace System.IO
 
         private void EndSync()
         {
-            NativeParallel.Lock();
+            AsyncScheduler.EnterLock();
             Busy = false;
             NativeParallel.NotifyAll();
             AsyncScheduler.Unlock();
@@ -349,7 +349,7 @@ namespace System.IO
                 ValidateBuffer(buffer, offset, count);
             }
             Task<int> task = new Task<int>();
-            NativeParallel.Lock();
+            AsyncScheduler.EnterLock();
             AsyncScheduler.PollExternalUnlocked();
             try
             {
