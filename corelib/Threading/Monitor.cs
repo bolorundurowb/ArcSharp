@@ -12,7 +12,7 @@ namespace System.Threading
 
         internal static int WaitMilliseconds(object obj, int milliseconds) => 0;
 
-        internal static void Pulse(object obj) {}
+        internal static int Pulse(object obj) => 0;
     }
 
     public static class Monitor
@@ -105,7 +105,10 @@ namespace System.Threading
                 throw new ArgumentNullException("obj");
             }
 
-            NativeMonitor.Pulse(obj);
+            if (NativeMonitor.Pulse(obj) < 0)
+            {
+                throw new SynchronizationLockException("The current thread does not own the lock.");
+            }
         }
     }
 }

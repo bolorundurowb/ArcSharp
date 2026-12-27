@@ -16,7 +16,7 @@ references. A volatile reference write publishes the value before the store.
 
 `Monitor.Enter`, `Exit`, `TryEnter`, `Wait` and `Pulse` use a runtime table
 keyed by object identity. A lock is re-entrant on the owning thread. `Exit`
-from a thread that does not own the lock raises
+or `Pulse` from a thread that does not own the lock raises
 `SynchronizationLockException`. A null object raises `ArgumentNullException`.
 
 The compiler lowers `lock (gate) { body }` to `Monitor.Enter`, then a

@@ -51,7 +51,8 @@ The full Windows x64 verification harness reported **365 passed, 0 failed**
 (.NET SDK 11.0.101, Clang 22.1.8). `samples/m19_sync.cs` printed
 `m19 sync PASS` with `alloc=254 dead=254 freed=254 live=0`. Worker timing can
 change the allocation count, so the harness checks that the run is balanced
-and `live` is 0.
+and `live` is 0. A subsequent Windows x64 native run with monitor ownership
+regressions printed the same output with `alloc=267 dead=267 freed=267 live=0`.
 
 ## M19.5 JSON documents and typed serialisation (26 December 2026)
 

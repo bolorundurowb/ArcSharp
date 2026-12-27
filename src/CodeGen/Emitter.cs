@@ -275,7 +275,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         Declare("arc_monitor_exit", "i32", "ptr");
         Declare("arc_monitor_wait", "i32", "ptr");
         Declare("arc_monitor_wait_ms", "i32", "ptr", "i32");
-        Declare("arc_monitor_pulse", "void", "ptr");
+        Declare("arc_monitor_pulse", "i32", "ptr");
         Declare("arc_console_write_int", "void", "i64", "i32");
         Declare("arc_console_write_uint", "void", "i64", "i32");
         Declare("arc_console_write_char", "void", "i32", "i32");
@@ -2443,7 +2443,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             "Monitor_Exit" => Call("arc_monitor_exit", [new("ptr", args[0])]),
             "Monitor_Wait" => Call("arc_monitor_wait", [new("ptr", args[0])]),
             "Monitor_WaitMilliseconds" => Call("arc_monitor_wait_ms", [new("ptr", args[0]), new("i32", args[1])]),
-            "Monitor_Pulse" => EmitVoidNativeCall("arc_monitor_pulse", [new("ptr", args[0])]),
+            "Monitor_Pulse" => Call("arc_monitor_pulse", [new("ptr", args[0])]),
             _ => throw new InvalidOperationException($"Unknown NativeIO call {ioCall.Name}")
         };
     }

@@ -342,11 +342,17 @@ int32_t arc_monitor_wait_ms(void* object, int32_t milliseconds) {
     return signalled;
 }
 
-void arc_monitor_pulse(void* object) {
+int32_t arc_monitor_pulse(void* object) {
+    int64_t self = arc_current_thread_id();
     arc_mutex_lock(&g_monitor_mutex);
     ArcMonitorEntry* entry = arc_monitor_find(object, 0);
-    if (entry) arc_cond_signal(&entry->cond);
+    if (!entry || entry->owner != self || entry->count <= 0) {
+        arc_mutex_unlock(&g_monitor_mutex);
+        return -1;
+    }
+    arc_cond_signal(&entry->cond);
     arc_mutex_unlock(&g_monitor_mutex);
+    return 0;
 }
 
 int64_t arc_worker_pending_count(void) {

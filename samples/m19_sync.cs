@@ -78,8 +78,27 @@ class Program
             return Fail("reenter");
         }
 
+        Monitor.Pulse(gate);
         Monitor.Exit(gate);
         Monitor.Exit(gate);
+
+        try
+        {
+            Monitor.Pulse(gate);
+            return Fail("pulse without ownership");
+        }
+        catch (SynchronizationLockException)
+        {
+        }
+
+        try
+        {
+            Monitor.Pulse(new object());
+            return Fail("pulse on new object");
+        }
+        catch (SynchronizationLockException)
+        {
+        }
 
         SemaphoreSlim semaphore = new SemaphoreSlim(0, 1);
         Task waiter = semaphore.WaitAsync();
