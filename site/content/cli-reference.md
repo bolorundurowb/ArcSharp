@@ -31,6 +31,7 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 | `--dump-ownership` | Off | Print lifetime pass ownership classifications and moves to stderr |
 | `--nowarn <code>` | None | Suppress a warning across all inputs before `-Werror` applies. Repeat for multiple codes. |
 | `-Werror` | Off | Treat compiler warnings (such as `ARC2100` and `ARC3100`) as errors |
+| `--server` | Off | Keep the compiler alive and accept JSON compile requests on standard input |
 | `-h`, `--help` | | Print a one-line usage summary |
 
 Missing option values, unknown targets, unknown optimisation levels, or a missing `clang` executable exit with code **2**.

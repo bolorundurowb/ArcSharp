@@ -52,14 +52,100 @@ try {
     $runtime = Join-Path $root "runtime/arc_runtime.c"
     $script:pass = 0
     $script:fail = 0
+    $script:compilerServer = $null
 
     # Windows PowerShell turns a native command's stderr into an error record,
     # and PowerShell 7 does the same while ErrorActionPreference is Stop.
     # The compiler writes progress lines such as "[arcsharp] wrote ..." there,
     # so read both streams from the process instead of calling dotnet directly.
+    function ConvertTo-CompilerServerJson {
+        param([string[]] $CompilerArgs, [hashtable] $Environment)
+        $encoded = foreach ($argument in $CompilerArgs) {
+            $escaped = ([string]$argument).Replace('\', '\\').Replace('"', '\"').Replace("`r", '\r').Replace("`n", '\n').Replace("`t", '\t')
+            '"' + $escaped + '"'
+        }
+        $json = '{"args":[' + ($encoded -join ',') + ']'
+        if ($null -ne $Environment) {
+            $pairs = foreach ($key in $Environment.Keys) {
+                $name = ([string]$key).Replace('\', '\\').Replace('"', '\"')
+                if ($null -eq $Environment[$key]) {
+                    '"' + $name + '":null'
+                } else {
+                    $value = ([string]$Environment[$key]).Replace('\', '\\').Replace('"', '\"').Replace("`r", '\r').Replace("`n", '\n').Replace("`t", '\t')
+                    '"' + $name + '":"' + $value + '"'
+                }
+            }
+            $json += ',"environment":{' + ($pairs -join ',') + '}'
+        }
+        return $json + '}'
+    }
+
+    function Start-CompilerServer {
+        $start = New-Object System.Diagnostics.ProcessStartInfo
+        $start.FileName = "dotnet"
+        $start.WorkingDirectory = $root
+        $start.UseShellExecute = $false
+        $start.RedirectStandardInput = $true
+        $start.RedirectStandardOutput = $true
+        $start.RedirectStandardError = $true
+        $start.CreateNoWindow = $true
+        $start.Arguments = '"' + $dll + '" --server'
+        $utf8 = New-Object System.Text.UTF8Encoding $false
+        if ($null -ne $start.PSObject.Properties["StandardInputEncoding"]) {
+            $start.StandardInputEncoding = $utf8
+            $start.StandardOutputEncoding = $utf8
+            $start.StandardErrorEncoding = $utf8
+        }
+        $process = New-Object System.Diagnostics.Process
+        $process.StartInfo = $start
+        [void]$process.Start()
+        $script:compilerServer = $process
+        [void]$process.StandardError.ReadToEndAsync()
+    }
+
+    function Stop-CompilerServer {
+        if ($null -eq $script:compilerServer) {
+            return
+        }
+
+        try {
+            if (-not $script:compilerServer.HasExited) {
+                $script:compilerServer.StandardInput.WriteLine('{"quit":true}')
+                $script:compilerServer.StandardInput.Close()
+                if (-not $script:compilerServer.WaitForExit(5000)) {
+                    $script:compilerServer.Kill()
+                }
+            }
+        } catch {
+            try { $script:compilerServer.Kill() } catch { }
+        }
+        $script:compilerServer = $null
+    }
+
+    function Invoke-CompilerServer {
+        param([string[]] $CompilerArgs, [hashtable] $Environment)
+        if ($null -eq $script:compilerServer -or $script:compilerServer.HasExited) {
+            Start-CompilerServer
+        }
+
+        $script:compilerServer.StandardInput.WriteLine((ConvertTo-CompilerServerJson $CompilerArgs $Environment))
+        $line = $script:compilerServer.StandardOutput.ReadLine()
+        if ($null -eq $line) {
+            return @{ Out = ""; Err = "error: compiler server exited"; ExitCode = 1 }
+        }
+
+        $response = $line | ConvertFrom-Json
+        return @{ Out = [string]$response.out; Err = [string]$response.err; ExitCode = [int]$response.exitCode }
+    }
+
     function Invoke-Captured {
         param([string[]] $Arguments, [hashtable] $Environment, [string] $Executable = "dotnet",
             [byte[]] $StandardInput)
+        if ($Executable -eq "dotnet" -and $Arguments.Count -ge 1 -and $Arguments[0] -eq $dll -and -not $PSBoundParameters.ContainsKey("StandardInput")) {
+            $compilerArgs = if ($Arguments.Count -gt 1) { $Arguments[1..($Arguments.Count - 1)] } else { @() }
+            return Invoke-CompilerServer $compilerArgs $Environment
+        }
+
         $start = New-Object System.Diagnostics.ProcessStartInfo
         $start.FileName = $Executable
         $start.WorkingDirectory = $root
@@ -342,6 +428,7 @@ try {
         }
     }
 
+    Start-CompilerServer
     Write-Host "=== ArcSharp verification ($Target) ==="
 
     # The analyser ships with its own Roslyn tests. They run here so the
@@ -1290,4 +1377,9 @@ Invoke-MustFail lambda_ref_parameter "ARC3001" @("lambda_ref_parameter")
     Write-Host "=== $($script:pass) passed, $($script:fail) failed ==="
     if ($script:fail -ne 0) { exit 1 }
 }
-finally { Pop-Location }
+finally {
+    if (Get-Command Stop-CompilerServer -ErrorAction SilentlyContinue) {
+        Stop-CompilerServer
+    }
+    Pop-Location
+}

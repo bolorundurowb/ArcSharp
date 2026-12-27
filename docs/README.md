@@ -95,6 +95,7 @@ for supported constructs and known issues.
 - [LLVM C API object writer](features/llvm-c-api.md)
 - [LLVM optimisation pipeline](features/optimisation-pipeline.md)
 - [Verify build mode](features/verify-build-mode.md)
+- [Compiler server](features/compiler-server.md)
 - [Debug information and allocation stacks](features/debug-information.md)
 - [Native platform targets](features/native-targets.md)
 - [Checking source libraries](features/library-check.md)
