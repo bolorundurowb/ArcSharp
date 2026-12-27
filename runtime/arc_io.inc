@@ -218,6 +218,24 @@ int64_t arc_io_length(int64_t handle) {
 #endif
 }
 
+int32_t arc_io_same_file(int64_t first, int64_t second) {
+#ifdef _WIN32
+    BY_HANDLE_FILE_INFORMATION a, b;
+    if (!GetFileInformationByHandle((HANDLE)_get_osfhandle((int)first), &a) ||
+        !GetFileInformationByHandle((HANDLE)_get_osfhandle((int)second), &b)) {
+        return -1;
+    }
+    return a.dwVolumeSerialNumber == b.dwVolumeSerialNumber &&
+        a.nFileIndexHigh == b.nFileIndexHigh && a.nFileIndexLow == b.nFileIndexLow;
+#else
+    struct stat a, b;
+    if (fstat((int)first, &a) != 0 || fstat((int)second, &b) != 0) {
+        return -1;
+    }
+    return a.st_dev == b.st_dev && a.st_ino == b.st_ino;
+#endif
+}
+
 int32_t arc_io_file_exists(void* path_str) {
     if (!path_str) return 0;
 #ifdef _WIN32

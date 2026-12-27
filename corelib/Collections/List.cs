@@ -53,6 +53,17 @@ public sealed class List<T> : IList<T>, IReadOnlyList<T>
             throw new ArgumentNullException("items");
         }
 
+        if (items == this)
+        {
+            T[] snapshot = ToArray();
+            for (int i = 0; i < snapshot.Length; i++)
+            {
+                Add(snapshot[i]);
+            }
+
+            return;
+        }
+
         foreach (T item in items)
         {
             Add(item);

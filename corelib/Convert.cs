@@ -115,7 +115,28 @@ namespace System
                 throw new ArgumentNullException("s");
             }
 
-            int length = s.Length;
+            // Base64 permits ASCII whitespace between encoded characters.
+            string encoded = s;
+            for (int i = 0; i < s.Length; i++)
+            {
+                char ch = s[i];
+                if (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n')
+                {
+                    var compact = new System.Text.StringBuilder();
+                    for (int j = 0; j < s.Length; j++)
+                    {
+                        char current = s[j];
+                        if (current != ' ' && current != '\t' && current != '\r' && current != '\n')
+                        {
+                            compact.Append(current);
+                        }
+                    }
+
+                    encoded = compact.ToString();
+                    break;
+                }
+            }
+            int length = encoded.Length;
             if (length == 0)
             {
                 return new byte[0];
@@ -127,12 +148,12 @@ namespace System
             }
 
             int padding = 0;
-            if (s[length - 1] == '=')
+            if (encoded[length - 1] == '=')
             {
                 padding++;
             }
 
-            if (s[length - 2] == '=')
+            if (encoded[length - 2] == '=')
             {
                 padding++;
             }
@@ -141,11 +162,14 @@ namespace System
             int o = 0;
             for (int i = 0; i < length; i += 4)
             {
-                int n0 = DecodeBase64(s[i]);
-                int n1 = DecodeBase64(s[i + 1]);
-                int n2 = s[i + 2] == '=' ? 0 : DecodeBase64(s[i + 2]);
-                int n3 = s[i + 3] == '=' ? 0 : DecodeBase64(s[i + 3]);
-                if (n0 < 0 || n1 < 0 || (s[i + 2] != '=' && n2 < 0) || (s[i + 3] != '=' && n3 < 0))
+                int n0 = DecodeBase64(encoded[i]);
+                int n1 = DecodeBase64(encoded[i + 1]);
+                int n2 = encoded[i + 2] == '=' ? 0 : DecodeBase64(encoded[i + 2]);
+                int n3 = encoded[i + 3] == '=' ? 0 : DecodeBase64(encoded[i + 3]);
+                bool last = i == length - 4;
+                if ((encoded[i + 2] == '=' && (!last || encoded[i + 3] != '='))
+                    || (encoded[i + 3] == '=' && !last)
+                    || n0 < 0 || n1 < 0 || n2 < 0 || n3 < 0)
                 {
                     throw new FormatException("The input is not a valid Base-64 string.");
                 }

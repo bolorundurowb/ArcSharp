@@ -24,6 +24,10 @@ GitHub Actions runs `tools/verify.ps1` on every pull request targeting `master` 
 
 ### Latest recorded runs
 
+- **M19 correctness regressions (Windows x64):** `m19_regressions` printed
+  `m19 regressions PASS` with `alloc=316 dead=316 freed=316 live=0`. The harness
+  checks balanced accounting for the Base64, regex, list and file-copy regressions.
+
 - **M19.4 file and stream utilities (26 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **363 passed, 0 failed**, including `m19_files` (`m19 files PASS`, `[arc] alloc=643 dead=643 freed=643 live=0`). The harness checks balanced accounting because host paths and asynchronous completion timing can change the allocation count.
 
 - **M19.3 arrays, memory and collection contracts (26 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **362 passed, 0 failed**, including `m19_collections` (`m19 collections PASS`, `[arc] alloc=96 dead=96 freed=96 live=0`).

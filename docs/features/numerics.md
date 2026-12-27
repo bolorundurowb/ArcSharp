@@ -31,7 +31,7 @@ both failures. Floating-point parsing accepts `NaN` and `Infinity`. Decimal
 parsing accepts an optional sign, digits and a single decimal point.
 
 `Convert.ToBase64String` uses the standard alphabet and padding.
-`FromBase64String` rejects malformed input with `FormatException`.
+`FromBase64String` accepts spaces, tabs and line breaks, and rejects malformed input with `FormatException`.
 
 ## Random sequences
 

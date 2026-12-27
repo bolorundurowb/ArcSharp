@@ -37,6 +37,7 @@ namespace System.IO
         internal static string[] ListDirectory(string path, int kind) => null;
 
         internal static int SetLength(long handle, long length) => -1;
+        internal static int SameFile(long first, long second) => -1;
 
         internal static int MoveFile(string source, string destination, bool overwrite) => -1;
 

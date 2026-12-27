@@ -391,7 +391,12 @@ namespace System.Text.RegularExpressions
                     Node quant = NodeAt(frame.Node);
                     if (index <= frame.QuantStart)
                     {
-                        return frame.Taken >= quant.Min ? Continue(index, frame.Next) : -1;
+                        if (frame.Taken < quant.Min)
+                        {
+                            return MatchQuantified(frame.Node, index, frame.Taken, frame.Next);
+                        }
+
+                        return Continue(index, frame.Next);
                     }
 
                     return MatchQuantified(frame.Node, index, frame.Taken, frame.Next);

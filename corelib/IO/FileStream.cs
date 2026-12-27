@@ -51,6 +51,8 @@ namespace System.IO
             }
         }
 
+        internal long Handle => _handle;
+
         public override bool CanRead => !_disposed && _canRead;
 
         public override bool CanWrite => !_disposed && _canWrite;
