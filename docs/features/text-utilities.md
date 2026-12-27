@@ -60,7 +60,7 @@ text expands `$$`, `$&` and `$1` through `$9`.
 Lazy quantifiers, lookaround, backreferences and other `(?` constructs raise
 `ArgumentException`. The engine is a backtracking matcher with a step limit of
 2,000. It is not a PCRE or .NET regular-expression implementation. Zero-length
-quantifier iterations stop so a pattern cannot loop forever.
+quantifier iterations stop once the minimum count is met so a pattern cannot loop forever.
 
 ## Verification
 

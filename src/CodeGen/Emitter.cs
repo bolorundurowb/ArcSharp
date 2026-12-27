@@ -221,6 +221,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         Declare("arc_io_dir_delete", "i32", "ptr");
         Declare("arc_io_dir_list", "ptr", "ptr", "i32", "ptr");
         Declare("arc_io_set_length", "i32", "i64", "i64");
+        Declare("arc_io_same_file", "i32", "i64", "i64");
         Declare("arc_io_file_move", "i32", "ptr", "ptr", "i32");
         Declare("arc_io_dir_move", "i32", "ptr", "ptr");
         Declare("arc_io_cwd_get", "ptr");
@@ -2391,6 +2392,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             "DeleteDirectory" => Call("arc_io_dir_delete", [new("ptr", args[0])]),
             "ListDirectory" => Call("arc_io_dir_list", [new("ptr", args[0]), new("i32", args[1]), new("ptr", ArrayElementIdentity(ioCall.Type.ElementType!))]),
             "SetLength" => Call("arc_io_set_length", [new("i64", args[0]), new("i64", args[1])]),
+            "SameFile" => Call("arc_io_same_file", [new("i64", args[0]), new("i64", args[1])]),
             "MoveFile" => Call("arc_io_file_move", [new("ptr", args[0]), new("ptr", args[1]), new("i32", ZeroExtendBool(args[2]))]),
             "MoveDirectory" => Call("arc_io_dir_move", [new("ptr", args[0]), new("ptr", args[1])]),
             "GetCurrentDirectory" => Call("arc_io_cwd_get", []),

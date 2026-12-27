@@ -9,7 +9,7 @@ operations.
 | Member | Behaviour |
 |---|---|
 | `File.Copy(source, dest)` | Copies through streams. An existing destination raises `IOException`. |
-| `File.Copy(source, dest, overwrite)` | Replaces the destination when `overwrite` is true. |
+| `File.Copy(source, dest, overwrite)` | Replaces the destination when `overwrite` is true. Copying onto the same file raises `IOException` before truncation. |
 | `File.Move(source, dest)` | Renames the file. An existing destination raises `IOException`. |
 | `File.Move(source, dest, overwrite)` | Replaces the destination when `overwrite` is true. |
 | `File.AppendAllText` | Appends UTF-8 or the supplied encoding. Creates the file when it is missing. |

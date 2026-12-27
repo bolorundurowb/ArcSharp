@@ -39,7 +39,7 @@ The library declares `ICollection<T>`, `IList<T>`, `IReadOnlyCollection<T>`,
 `IDictionary<TKey,TValue>`. `Keys` and `Values` are read-only views.
 `HashSet<T>` implements `ICollection<T>`.
 
-Also added: `List<T>.Capacity`, `AddRange`, `RemoveAll` and `Sort`;
+Also added: `List<T>.Capacity`, `AddRange` (including adding a list to itself), `RemoveAll` and `Sort`;
 `Dictionary<TKey,TValue>.TryAdd`; `HashSet<T>` set operations;
 `Queue<T>.TryDequeue` and `TryPeek`; `Stack<T>.TryPop` and `TryPeek`.
 

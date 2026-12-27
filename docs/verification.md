@@ -37,6 +37,14 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
+## M19 correctness regressions
+
+A native Windows x64 run of `samples/m19_regressions.cs` with ARC checking
+enabled printed `m19 regressions PASS` and
+`alloc=316 dead=316 freed=316 live=0`. It checks Base64 padding and whitespace,
+empty regular-expression repetitions, self-addition to a list and preservation
+of a file when a self-copy is rejected. Path-dependent allocations may vary.
+
 ## M19.4 file and stream utilities (26 December 2026)
 
 The full Windows x64 verification harness reported **363 passed, 0 failed**

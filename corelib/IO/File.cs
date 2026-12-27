@@ -165,8 +165,19 @@ namespace System.IO
             }
 
             using (var source = OpenRead(sourceFileName))
-            using (var destination = new FileStream(destFileName, overwrite ? FileMode.Create : FileMode.CreateNew, FileAccess.Write))
+            using (var destination = new FileStream(destFileName, overwrite ? FileMode.OpenOrCreate : FileMode.CreateNew, FileAccess.Write))
             {
+                if (overwrite)
+                {
+                    int same = NativeIO.SameFile(source.Handle, destination.Handle);
+                    if (same != 0)
+                    {
+                        throw new IOException("Cannot copy a file onto itself or determine file identity.");
+                    }
+
+                    destination.SetLength(0);
+                }
+
                 source.CopyTo(destination);
             }
         }
