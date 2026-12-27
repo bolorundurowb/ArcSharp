@@ -3,7 +3,7 @@ namespace System.Collections.Generic;
 // Entries live in parallel arrays, so no nested entry type is needed. A removed
 // entry is unlinked from its bucket and cleared at once, and the next resize
 // compacts the arrays. Entries stay in insertion order until a resize.
-public sealed class Dictionary<TKey, TValue> : IEnumerable<KeyValuePair<TKey, TValue>>
+public sealed class Dictionary<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDictionary<TKey, TValue>
 {
     private int[] _buckets;
     private int[] _next;
@@ -31,6 +31,16 @@ public sealed class Dictionary<TKey, TValue> : IEnumerable<KeyValuePair<TKey, TV
     }
 
     public int Count => _count;
+
+    public bool IsReadOnly => false;
+
+    public ICollection<TKey> Keys => new DictionaryKeyCollection<TKey, TValue>(this);
+
+    public ICollection<TValue> Values => new DictionaryValueCollection<TKey, TValue>(this);
+
+    IEnumerable<TKey> IReadOnlyDictionary<TKey, TValue>.Keys => Keys;
+
+    IEnumerable<TValue> IReadOnlyDictionary<TKey, TValue>.Values => Values;
 
     public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator()
     {
@@ -68,6 +78,61 @@ public sealed class Dictionary<TKey, TValue> : IEnumerable<KeyValuePair<TKey, TV
             }
         }
     }
+
+    public bool TryAdd(TKey key, TValue value)
+    {
+        int hash = ElementEquality.GetHash(key);
+        if (FindEntry(key, hash) >= 0)
+        {
+            return false;
+        }
+
+        Insert(key, value, hash);
+        return true;
+    }
+
+    public void Add(KeyValuePair<TKey, TValue> item) => Add(item.Key, item.Value);
+
+    public bool Contains(KeyValuePair<TKey, TValue> item)
+    {
+        return TryGetValue(item.Key, out TValue value) && ElementEquality.AreEqual(value, item.Value);
+    }
+
+    public bool Remove(KeyValuePair<TKey, TValue> item)
+    {
+        return Contains(item) && Remove(item.Key);
+    }
+
+    public void CopyTo(KeyValuePair<TKey, TValue>[] array, int arrayIndex)
+    {
+        if (array == null)
+        {
+            throw new ArgumentNullException("array");
+        }
+
+        if (arrayIndex < 0 || arrayIndex > array.Length - _count)
+        {
+            throw new ArgumentException("The range is outside the array.");
+        }
+
+        int written = 0;
+        for (int entry = 0; entry < _used; entry++)
+        {
+            if (_live[entry])
+            {
+                array[arrayIndex + written] = new KeyValuePair<TKey, TValue>(_keys[entry], _values[entry]);
+                written++;
+            }
+        }
+    }
+
+    internal TKey KeyAt(int entry) => _keys[entry];
+
+    internal TValue ValueAt(int entry) => _values[entry];
+
+    internal bool LiveAt(int entry) => entry < _used && _live[entry];
+
+    internal int Used => _used;
 
     public void Add(TKey key, TValue value)
     {

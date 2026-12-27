@@ -2,7 +2,7 @@ using System.Collections;
 
 namespace System.Collections.Generic;
 
-public sealed class List<T> : IEnumerable<T>
+public sealed class List<T> : IList<T>, IReadOnlyList<T>
 {
     private T[] _items;
     private int _count;
@@ -25,6 +25,10 @@ public sealed class List<T> : IEnumerable<T>
 
     public int Count => _count;
 
+    public int Capacity => _items.Length;
+
+    public bool IsReadOnly => false;
+
     internal int Version => _version;
 
     public T this[int index]
@@ -39,6 +43,82 @@ public sealed class List<T> : IEnumerable<T>
             CheckIndex(index);
             _version++;
             _items[index] = value;
+        }
+    }
+
+    public void AddRange(IEnumerable<T> items)
+    {
+        if (items == null)
+        {
+            throw new ArgumentNullException("items");
+        }
+
+        foreach (T item in items)
+        {
+            Add(item);
+        }
+    }
+
+    public int RemoveAll(Predicate<T> match)
+    {
+        if (match == null)
+        {
+            throw new ArgumentNullException("match");
+        }
+
+        int removed = 0;
+        int write = 0;
+        for (int read = 0; read < _count; read++)
+        {
+            if (match(_items[read]))
+            {
+                removed++;
+            }
+            else
+            {
+                if (write != read)
+                {
+                    _items[write] = _items[read];
+                }
+
+                write++;
+            }
+        }
+
+        for (int i = write; i < _count; i++)
+        {
+            _items[i] = default(T);
+        }
+
+        if (removed > 0)
+        {
+            _version++;
+        }
+
+        _count = write;
+        return removed;
+    }
+
+    internal void MarkSorted()
+    {
+        _version++;
+    }
+
+    public void CopyTo(T[] array, int arrayIndex)
+    {
+        if (array == null)
+        {
+            throw new ArgumentNullException("array");
+        }
+
+        if (arrayIndex < 0 || arrayIndex > array.Length - _count)
+        {
+            throw new ArgumentException("The range is outside the array.");
+        }
+
+        for (int i = 0; i < _count; i++)
+        {
+            array[arrayIndex + i] = _items[i];
         }
     }
 
@@ -199,13 +279,7 @@ internal sealed class ListEnumerator<T> : IEnumerator<T>
 
     public T Current => _current;
 
-    object IEnumerator.Current
-    {
-        get
-        {
-            throw new NotSupportedException("Non-generic enumeration of a collection is not supported.");
-        }
-    }
+    object IEnumerator.Current => _current;
 
     public bool MoveNext()
     {

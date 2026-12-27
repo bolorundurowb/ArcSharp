@@ -1,9 +1,10 @@
 # Spans and stack allocation
 
 `Span<T>` and `ReadOnlySpan<T>` support array constructors, ref indexers,
-`Length`, `IsEmpty`, `Slice` and `ToArray`. A mutable span supports
-`Fill` and `Clear` and converts to a readonly span without copying elements.
-`Memory<T>.Span` views the same array and range.
+`Length`, `IsEmpty`, `Slice`, `ToArray`, `CopyTo`, `TryCopyTo`, `SequenceEqual`
+and `IndexOf`. A mutable span supports `Fill` and `Clear` and converts to a
+readonly span without copying elements. `Memory<T>.Span` views the same array
+and range.
 
 `stackalloc` supports explicit and inferred element types for span
 expressions with unmanaged elements. ArcSharp allocates a native stack

@@ -1397,6 +1397,16 @@ sealed partial class RoslynLowering
             return extraText;
         }
 
+        if (LowerArrayCall(call) is { } arrayCall)
+        {
+            return arrayCall;
+        }
+
+        if (LowerLinqTypeOperator(call) is { } linqType)
+        {
+            return linqType;
+        }
+
         if (LowerNumericCall(call) is { } numeric)
         {
             return numeric;

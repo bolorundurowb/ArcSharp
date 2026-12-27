@@ -96,4 +96,32 @@ public readonly struct Memory<T>
 
         return result;
     }
+
+    public static implicit operator ReadOnlyMemory<T>(Memory<T> memory) => new ReadOnlyMemory<T>(memory);
+
+    public ReadOnlyMemory<T> AsReadOnly() => new ReadOnlyMemory<T>(this);
+
+    public void CopyTo(Memory<T> destination)
+    {
+        if (!TryCopyTo(destination))
+        {
+            throw new ArgumentException("The destination is too short.");
+        }
+    }
+
+    public bool TryCopyTo(Memory<T> destination)
+    {
+        if (destination._length < _length)
+        {
+            return false;
+        }
+
+        if (_array == null || destination._array == null || _length == 0)
+        {
+            return true;
+        }
+
+        ArrayOps.Copy(_array, _start, destination._array, destination._start, _length);
+        return true;
+    }
 }

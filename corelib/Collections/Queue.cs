@@ -69,6 +69,30 @@ public sealed class Queue<T> : IEnumerable<T>
         return _items[_head];
     }
 
+    public bool TryDequeue(out T item)
+    {
+        if (_count == 0)
+        {
+            item = default(T);
+            return false;
+        }
+
+        item = Dequeue();
+        return true;
+    }
+
+    public bool TryPeek(out T item)
+    {
+        if (_count == 0)
+        {
+            item = default(T);
+            return false;
+        }
+
+        item = Peek();
+        return true;
+    }
+
     public void Clear()
     {
         for (int i = 0; i < _count; i++)

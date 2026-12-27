@@ -44,6 +44,12 @@ public readonly ref struct Span<T>
     public void Fill(T value) => _memory.Fill(value);
 
     public T[] ToArray() => _memory.ToArray();
+
+    internal Memory<T> AsMemory() => _memory;
+
+    public void CopyTo(Span<T> destination) => _memory.CopyTo(destination.AsMemory());
+
+    public bool TryCopyTo(Span<T> destination) => _memory.TryCopyTo(destination.AsMemory());
 }
 
 public readonly ref struct ReadOnlySpan<T>
@@ -85,4 +91,8 @@ public readonly ref struct ReadOnlySpan<T>
     public ReadOnlySpan<T> Slice(int start, int length) => new ReadOnlySpan<T>(_view.Slice(start, length));
 
     public T[] ToArray() => _view.ToArray();
+
+    public void CopyTo(Span<T> destination) => _view.CopyTo(destination.AsMemory());
+
+    public bool TryCopyTo(Span<T> destination) => _view.TryCopyTo(destination.AsMemory());
 }

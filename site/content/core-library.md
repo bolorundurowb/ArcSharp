@@ -68,11 +68,11 @@ Console.Write(sb.ToString());
 
 | Type | Supported members |
 |---|---|
-| `List<T>` | `Count`, indexer, `Add`, `Insert`, `Remove`, `RemoveAt`, `Clear`, `Contains`, `IndexOf`, `ToArray`, capacity constructor |
-| `Dictionary<TKey, TValue>` | `Count`, indexer, `Add`, `ContainsKey`, `TryGetValue`, `Remove`, `Clear`, capacity constructor |
-| `HashSet<T>` | `Count`, `Add`, `Contains`, `Remove`, `Clear` |
-| `Queue<T>` | `Count`, `Enqueue`, `Dequeue`, `Peek`, `Clear` |
-| `Stack<T>` | `Count`, `Push`, `Pop`, `Peek`, `Clear` |
+| `List<T>` | `Count`, `Capacity`, indexer, `Add`, `AddRange`, `Insert`, `Remove`, `RemoveAt`, `RemoveAll`, `Clear`, `Contains`, `IndexOf`, `Sort`, `CopyTo`, `ToArray`, capacity constructor |
+| `Dictionary<TKey, TValue>` | `Count`, indexer, `Add`, `TryAdd`, `ContainsKey`, `TryGetValue`, `Remove`, `Clear`, `Keys`, `Values`, `CopyTo`, capacity constructor |
+| `HashSet<T>` | `Count`, `Add`, `Contains`, `Remove`, `Clear`, `CopyTo`, `UnionWith`, `IntersectWith`, `ExceptWith`, `SetEquals` |
+| `Queue<T>` | `Count`, `Enqueue`, `Dequeue`, `TryDequeue`, `Peek`, `TryPeek`, `Clear` |
+| `Stack<T>` | `Count`, `Push`, `Pop`, `TryPop`, `Peek`, `TryPeek`, `Clear` |
 
 All five collections support generic `foreach` (`GetEnumerator()`), detect mutation during enumeration, and release removed or overwritten elements immediately at that statement.
 
@@ -192,7 +192,7 @@ class Program
 
 ### LINQ limits
 
-- `Cast`, `OfType`, overloads taking `IEqualityComparer<T>`, `IQueryable`, and PLINQ are not provided.
+- `Cast` and `OfType` require a class element type. Comparer overloads of `Contains`, `Distinct` and `SequenceEqual` are provided. `IQueryable` and PLINQ are not provided.
 - Ordering keys must be a primitive, `string`, a type declaring `CompareTo`, or paired with an `IComparer<TKey>`.
 - Anonymous types cannot capture or mention a generic type parameter (`ARC3001`).
 - Every operator disposes its source enumerator and releases internal buffers when enumeration ends (including on early exit such as `First()` or `Take(n)`).

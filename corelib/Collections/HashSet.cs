@@ -2,7 +2,7 @@ using System.Collections;
 
 namespace System.Collections.Generic;
 
-public sealed class HashSet<T> : IEnumerable<T>
+public sealed class HashSet<T> : ICollection<T>
 {
     private readonly Dictionary<T, bool> _items;
 
@@ -12,6 +12,118 @@ public sealed class HashSet<T> : IEnumerable<T>
     }
 
     public int Count => _items.Count;
+
+    public bool IsReadOnly => false;
+
+    void ICollection<T>.Add(T item)
+    {
+        Add(item);
+    }
+
+    public void CopyTo(T[] array, int arrayIndex)
+    {
+        if (array == null)
+        {
+            throw new ArgumentNullException("array");
+        }
+
+        if (arrayIndex < 0 || arrayIndex > array.Length - Count)
+        {
+            throw new ArgumentException("The range is outside the array.");
+        }
+
+        foreach (T item in this)
+        {
+            array[arrayIndex] = item;
+            arrayIndex++;
+        }
+    }
+
+    public void UnionWith(IEnumerable<T> other)
+    {
+        if (other == null)
+        {
+            throw new ArgumentNullException("other");
+        }
+
+        foreach (T item in other)
+        {
+            Add(item);
+        }
+    }
+
+    public void IntersectWith(IEnumerable<T> other)
+    {
+        if (other == null)
+        {
+            throw new ArgumentNullException("other");
+        }
+
+        var keep = new HashSet<T>();
+        foreach (T item in other)
+        {
+            if (Contains(item))
+            {
+                keep.Add(item);
+            }
+        }
+
+        var drop = new List<T>();
+        foreach (T item in this)
+        {
+            if (!keep.Contains(item))
+            {
+                drop.Add(item);
+            }
+        }
+
+        for (int i = 0; i < drop.Count; i++)
+        {
+            Remove(drop[i]);
+        }
+    }
+
+    public void ExceptWith(IEnumerable<T> other)
+    {
+        if (other == null)
+        {
+            throw new ArgumentNullException("other");
+        }
+
+        foreach (T item in other)
+        {
+            Remove(item);
+        }
+    }
+
+    public bool SetEquals(IEnumerable<T> other)
+    {
+        if (other == null)
+        {
+            throw new ArgumentNullException("other");
+        }
+
+        var copy = new HashSet<T>();
+        foreach (T item in other)
+        {
+            copy.Add(item);
+        }
+
+        if (copy.Count != Count)
+        {
+            return false;
+        }
+
+        foreach (T item in this)
+        {
+            if (!copy.Contains(item))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     public IEnumerator<T> GetEnumerator()
     {

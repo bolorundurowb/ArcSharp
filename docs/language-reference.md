@@ -664,6 +664,7 @@ collections, LINQ, tasks, reflection, exceptions, files, UTF-8, time and streami
 | `weak.TryGetTarget(out T target)` | Returns `true` and a strong reference if the target is alive |
 | `weak.SetTarget(target)` | |
 | `List<T>`, `Dictionary<TKey, TValue>`, `HashSet<T>`, `Queue<T>`, `Stack<T>` | Count, indexers, generic enumeration and the other members listed in [Collections](features/collections.md) |
+| `Array.Copy`, `Array.Sort`, collection interfaces, `ReadOnlyMemory<T>` | See [Arrays, memory and collection contracts](features/collection-contracts.md) |
 | `Task.CompletedTask`, `Task.FromResult(value)`, `Task.Yield()`, `Task.Delay(int)`, `Task.Delay(TimeSpan)` | Completed tasks, cooperative suspension and [monotonic delays](features/async-timers.md) |
 | `Task`, `Task<T>`, `ValueTask`, `IAsyncDisposable` | See [Async methods and tasks](features/async.md) |
 | `CancellationToken`, `CancellationTokenSource`, `Task.IsCanceled`, `Task.WhenAny`, `Task.WhenAll` | [Cancellation and task composition](features/cancellation-and-task-composition.md) |
@@ -690,7 +691,7 @@ items that target marks as full and items it marks as limited.
   types that are not listed under [Exceptions](#exceptions).
 - Custom, virtual, abstract, override, extern, interface and struct events, and delegates bound to library methods or to struct instance methods. Record structs, generic records, and records with a struct or array member are also rejected.
 - Async lambdas, async local functions, async iterators, async methods in structs and `async void`. Lambdas with `ref` parameters or results, anonymous methods and iterators in structs or local functions are also rejected.
-- `Cast`, `OfType`, the LINQ overloads that take an `IEqualityComparer<T>`, `IQueryable` and PLINQ. See [LINQ and anonymous types](features/linq.md#limits).
+- `Cast` or `OfType` with a non-class element type, `IQueryable` and PLINQ. See [LINQ and anonymous types](features/linq.md#limits).
 - Direct OS thread creation and joining, and threading APIs outside the documented [parallel task subset](features/parallel-tasks.md).
 - Reflection APIs outside [the supported metadata surface](features/reflection.md), attributes, and unsafe operations outside [scoped pointer access](features/unsafe-pointers.md).
 - `dynamic` outside [the bound surface](features/dynamic.md#what-is-supported): operators, compound assignment, `await`, indexers, constructors, delegate invocation, named or `ref` arguments, explicit type arguments, `foreach`, and conversions to primitives, strings or interfaces.

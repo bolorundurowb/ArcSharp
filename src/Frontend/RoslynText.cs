@@ -101,6 +101,11 @@ sealed partial class RoslynLowering
             return ErrorExpr();
         }
 
+        if (helper.IsGenericMethod)
+        {
+            helper = helper.Construct(call.TargetMethod.TypeArguments.ToArray());
+        }
+
         var method = MapMethod(helper, call.Syntax.GetLocation());
         if (method == null)
         {
@@ -114,13 +119,71 @@ sealed partial class RoslynLowering
             arguments.Add(call.Instance == null ? SourceReceiver() : LowerExpr(call.Instance));
         }
 
-        foreach (var argument in call.Arguments)
+        for (var i = 0; i < call.Arguments.Length; i++)
         {
+            var argument = call.Arguments[i];
+            var parameter = helper.Parameters[i + (includeReceiver ? 1 : 0)];
+            if (parameter.RefKind != Microsoft.CodeAnalysis.RefKind.None)
+            {
+                var lvalue = LValue(argument.Value);
+                arguments.Add(new BoundByRefArg
+                {
+                    Lvalue = lvalue,
+                    Kind = MapRef(parameter.RefKind),
+                    Type = lvalue.Type
+                });
+                continue;
+            }
+
             arguments.Add(argument is { ArgumentKind: ArgumentKind.ParamArray, Value: IArrayCreationOperation array }
                 ? LowerArray(array, isParams: true)
                 : LowerExpr(argument.Value));
         }
 
         return BindMemberCall(null, method, arguments);
+    }
+
+    private BoundExpr? LowerArrayCall(IInvocationOperation call)
+    {
+        if (call.TargetMethod.ContainingType.SpecialType != SpecialType.System_Array || call.Instance != null)
+        {
+            return null;
+        }
+
+        var name = call.TargetMethod.Name;
+        if (name is not ("Empty" or "Copy" or "Clear" or "Reverse" or "IndexOf" or "Sort" or "Resize"))
+        {
+            return null;
+        }
+
+        if (name == "Sort" && call.Arguments.Length == 2)
+        {
+            name = "SortObject";
+        }
+
+        return CallCorelibHelper("System.ArrayOps", name, call, includeReceiver: false);
+    }
+
+    private BoundExpr? LowerLinqTypeOperator(IInvocationOperation call)
+    {
+        var target = call.TargetMethod;
+        if (target.Name is not ("Cast" or "OfType")
+            || target.ContainingType.Name != "Enumerable"
+            || target.ContainingNamespace?.ToDisplayString() != "System.Linq"
+            || target.TypeArguments.Length != 1)
+        {
+            return null;
+        }
+
+        var result = target.TypeArguments[0];
+        if (result.TypeKind == Microsoft.CodeAnalysis.TypeKind.Class
+            && result.SpecialType is not (SpecialType.System_String or SpecialType.System_Object))
+        {
+            return null;
+        }
+
+        Report(call.Syntax, $"'{target.Name}<{result.ToDisplayString()}>' requires a class element type",
+            DiagnosticCatalog.UnsupportedConstructId);
+        return ErrorExpr();
     }
 }

@@ -436,6 +436,46 @@ namespace System
         {
             get { return 0; }
         }
+
+        public static T[] Empty<T>() => null;
+
+        public static void Copy<T>(T[] sourceArray, T[] destinationArray, int length)
+        {
+        }
+
+        public static void Copy<T>(T[] sourceArray, int sourceIndex, T[] destinationArray, int destinationIndex, int length)
+        {
+        }
+
+        public static void Clear<T>(T[] array, int index, int length)
+        {
+        }
+
+        public static void Reverse<T>(T[] array)
+        {
+        }
+
+        public static void Reverse<T>(T[] array, int index, int length)
+        {
+        }
+
+        public static int IndexOf<T>(T[] array, T value) => 0;
+
+        public static int IndexOf<T>(T[] array, T value, int startIndex) => 0;
+
+        public static void Sort<T>(T[] array)
+        {
+        }
+
+        // System.Array is a metadata type, while IComparer<T> is compiled from
+        // corelib source. An object parameter lets Array.Sort bind a comparer.
+        public static void Sort<T>(T[] array, object comparer)
+        {
+        }
+
+        public static void Resize<T>(ref T[] array, int newSize)
+        {
+        }
     }
 
     public sealed class WeakReference<T> where T : class
