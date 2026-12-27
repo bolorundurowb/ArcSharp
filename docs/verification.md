@@ -1,6 +1,8 @@
 # ArcSharp — Verification Results
 
-Run `pwsh -NoProfile -File tools/verify.ps1` on a supported host. The harness
+Run `pwsh -NoProfile -File tools/verify.ps1` on a supported host. After the
+SDK checks, independent samples compile together; pass `-Jobs 1` to keep the
+old sequential order. The harness
 selects the native target by default. CI passes `-Target` explicitly for each
 runner. `-Clang <path>` overrides the default, which is
 `C:/Program Files/LLVM/bin/clang.exe` on Windows and `clang` on `PATH` elsewhere.
