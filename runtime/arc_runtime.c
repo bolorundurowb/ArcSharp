@@ -17,6 +17,12 @@
 /* getenv is the portable way to read runtime options. The MSVC headers mark it
    deprecated in favour of _dupenv_s, which is not portable. */
 #define _CRT_SECURE_NO_WARNINGS
+#ifdef _WIN32
+#define _CRT_RAND_S
+#endif
+#ifndef _WIN32
+#define _DEFAULT_SOURCE
+#endif
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -1144,6 +1150,7 @@ int arc_identity_hash(void* p) {
 #include "arc_strings.inc"
 #include "arc_io.inc"
 #include "arc_time.inc"
+#include "arc_math.inc"
 
 /* ---- WeakReference<T> ----------------------------------------------- */
 /* A small ARC object whose single 8-byte slot (offset 24) holds a weak ref. */

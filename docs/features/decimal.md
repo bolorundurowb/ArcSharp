@@ -63,9 +63,9 @@ rounded to 15 digits.
 
 ## Limits
 
-- No `decimal.Parse`, `TryParse`, `Round`, `Truncate`, `Floor`, `Ceiling`,
-  `Math` methods, format strings or culture-aware output. `ToString()` writes
-  digits and a point.
+- Format strings and culture-aware output are not supported. `ToString()` writes
+  digits and a point. Parsing and rounding are described in
+  [Numerics and primitive conversions](numerics.md).
 - Calling the five-argument constructor, or any member the reference assembly
   does not declare, is rejected.
 - Operations are not inlined. Each one is a call to a small method.
@@ -78,10 +78,9 @@ rounded to 15 digits.
 
 `samples/decimals.cs` checks the behaviours above and finishes with
 `decimals PASS` and `live=0`. It runs unchanged with the ordinary .NET SDK and
-prints the same line. `decimal_constructor` and `decimal_parse` are must-fail
-samples. The analyser reports the five-argument constructor, and the reference
-surface check confirms that arithmetic, conversions and `decimal?` compile and
-that `decimal.Parse` does not.
+prints the same line. `decimal_constructor` is a must-fail sample. The analyser
+reports the five-argument constructor, and the reference surface check confirms
+that arithmetic, conversions, `decimal?` and `decimal.Parse` compile.
 
 ## Defects fixed on the way
 

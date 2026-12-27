@@ -4,6 +4,7 @@
 
 ### Added
 
+- Support `Math`, `MathF`, `Random`, invariant primitive parsing, `Convert` and decimal rounding (M19.1).
 - Support monotonic asynchronous task delays and external completion without occupying a worker thread (M18.1).
 - Support cancellation tokens and task composition with `WhenAll` and `WhenAny` (M18.2).
 - Support overlapped asynchronous file operations (`ReadAsync`, `WriteAsync`, `FlushAsync`) on a bounded native I/O executor (M18.3).

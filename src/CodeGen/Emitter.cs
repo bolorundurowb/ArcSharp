@@ -188,6 +188,19 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         Declare("arc_str_compare_ex", "i32", "ptr", "ptr", "i32");
         Declare("arc_str_find_ex", "i32", "ptr", "ptr", "i32", "i32", "i32");
         Declare("arc_int_try_parse", "i32", "ptr", "i32", "i32", "ptr");
+        Declare("arc_int_parse_status", "i32", "ptr", "i32", "i32", "ptr");
+        Declare("arc_bool_try_parse", "i32", "ptr", "ptr");
+        Declare("arc_float_try_parse", "i32", "ptr", "ptr");
+        Declare("arc_double_try_parse", "i32", "ptr", "ptr");
+        Declare("arc_dec_parse_status", "i32", "ptr", "ptr");
+        Declare("arc_dec_round", "void", "ptr", "i32", "i32", "ptr");
+        Declare("arc_dec_truncate", "void", "ptr", "ptr");
+        Declare("arc_dec_floor", "void", "ptr", "ptr");
+        Declare("arc_dec_ceiling", "void", "ptr", "ptr");
+        Declare("arc_math_unary", "double", "i32", "double");
+        Declare("arc_math_binary", "double", "i32", "double", "double");
+        Declare("arc_math_round", "double", "double", "i32", "i32");
+        Declare("arc_os_entropy64", "i64");
         Declare("arc_io_submit", "i64", "i64", "ptr", "i32", "i32", "i32");
         Declare("arc_io_cancel", "void", "i64");
         Declare("arc_io_status", "i32", "i64");
@@ -2318,6 +2331,11 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
 
     private string EmitNativeIoCall(BoundNativeIoCall ioCall)
     {
+        if (ioCall.Name.StartsWith("Math_", StringComparison.Ordinal))
+        {
+            return EmitNativeMathCall(ioCall);
+        }
+
         if (ioCall.Name.StartsWith("Interlocked_", StringComparison.Ordinal))
         {
             var pins = BeginPins();
@@ -2386,6 +2404,122 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             "Parallel_CurrentThreadIdI32" => Call("arc_current_thread_id_i32", []),
             _ => throw new InvalidOperationException($"Unknown NativeIO call {ioCall.Name}")
         };
+    }
+
+    private string EmitNativeMathCall(BoundNativeIoCall ioCall)
+    {
+        string Arg(int index) => EmitR(ioCall.Arguments[index] is BoundByRefArg byRef ? byRef.Lvalue : ioCall.Arguments[index]);
+
+        string OutAddress(int index)
+        {
+            var pins = BeginPins();
+            var target = ioCall.Arguments[index] is BoundByRefArg byRef ? byRef.Lvalue : ioCall.Arguments[index];
+            var address = EmitManagedAddress(target, pins);
+            EndPins(pins);
+            return address;
+        }
+
+        string ParseStatus(string runtime, int signed, int bits, string llvmType)
+        {
+            var input = EmitR(ioCall.Arguments[0]);
+            _stmtTemps.Add(input);
+            var slot = Alloca("i64");
+            var status = Call("arc_int_parse_status", [new("ptr", input), new("i32", signed.ToString()), new("i32", bits.ToString()), new("ptr", slot)]);
+            var parsed = Load("i64", slot);
+            var value = bits == 64 ? parsed : Cast(LLVMOpcode.LLVMTrunc, "i64", parsed, llvmType);
+            Store(llvmType, value, OutAddress(1));
+            return status;
+        }
+
+        switch (ioCall.Name)
+        {
+            case "Math_Unary":
+                return Call("arc_math_unary", [new("i32", Arg(0)), new("double", Arg(1))]);
+            case "Math_Binary":
+                return Call("arc_math_binary", [new("i32", Arg(0)), new("double", Arg(1)), new("double", Arg(2))]);
+            case "Math_Round":
+                return Call("arc_math_round", [new("double", Arg(0)), new("i32", Arg(1)), new("i32", Arg(2))]);
+            case "Math_Entropy64":
+                return Call("arc_os_entropy64", []);
+            case "Math_Int32Status":
+                return ParseStatus("arc_int_parse_status", 1, 32, "i32");
+            case "Math_Int64Status":
+                return ParseStatus("arc_int_parse_status", 1, 64, "i64");
+            case "Math_UInt32Status":
+                return ParseStatus("arc_int_parse_status", 0, 32, "i32");
+            case "Math_UInt64Status":
+                return ParseStatus("arc_int_parse_status", 0, 64, "i64");
+            case "Math_Int16Status":
+                return ParseStatus("arc_int_parse_status", 1, 16, "i16");
+            case "Math_UInt16Status":
+                return ParseStatus("arc_int_parse_status", 0, 16, "i16");
+            case "Math_ByteStatus":
+                return ParseStatus("arc_int_parse_status", 0, 8, "i8");
+            case "Math_SByteStatus":
+                return ParseStatus("arc_int_parse_status", 1, 8, "i8");
+            case "Math_Boolean":
+            {
+                var input = EmitR(ioCall.Arguments[0]);
+                _stmtTemps.Add(input);
+                var slot = Alloca("i32");
+                var ok = Call("arc_bool_try_parse", [new("ptr", input), new("ptr", slot)]);
+                var value = Compare(LLVMIntPredicate.LLVMIntNE, "i32", Load("i32", slot), "0");
+                Store("i1", value, OutAddress(1));
+                return Compare(LLVMIntPredicate.LLVMIntNE, "i32", ok, "0");
+            }
+            case "Math_Single":
+            {
+                var input = EmitR(ioCall.Arguments[0]);
+                _stmtTemps.Add(input);
+                var slot = Alloca("float");
+                var ok = Call("arc_float_try_parse", [new("ptr", input), new("ptr", slot)]);
+                Store("float", Load("float", slot), OutAddress(1));
+                return Compare(LLVMIntPredicate.LLVMIntNE, "i32", ok, "0");
+            }
+            case "Math_Double":
+            {
+                var input = EmitR(ioCall.Arguments[0]);
+                _stmtTemps.Add(input);
+                var slot = Alloca("double");
+                var ok = Call("arc_double_try_parse", [new("ptr", input), new("ptr", slot)]);
+                Store("double", Load("double", slot), OutAddress(1));
+                return Compare(LLVMIntPredicate.LLVMIntNE, "i32", ok, "0");
+            }
+            case "Math_DecimalStatus":
+            {
+                var input = EmitR(ioCall.Arguments[0]);
+                _stmtTemps.Add(input);
+                return Call("arc_dec_parse_status", [new("ptr", input), new("ptr", OutAddress(1))]);
+            }
+            case "Math_DecimalRound0":
+            case "Math_DecimalRound1":
+            case "Math_DecimalRoundMode":
+            case "Math_DecimalRound":
+            {
+                var value = EmitR(ioCall.Arguments[0]);
+                var digits = ioCall.Name is "Math_DecimalRound1" or "Math_DecimalRound" ? Arg(1) : "0";
+                var mode = ioCall.Name == "Math_DecimalRound" ? Arg(2)
+                    : ioCall.Name == "Math_DecimalRoundMode" ? Arg(1) : "0";
+                var temp = NewStructTemp(ioCall.Type);
+                Call("arc_dec_round", [new("ptr", value), new("i32", digits), new("i32", mode), new("ptr", temp)]);
+                EmitPendingCheck();
+                return temp;
+            }
+            case "Math_DecimalTruncate":
+            case "Math_DecimalFloor":
+            case "Math_DecimalCeiling":
+            {
+                var value = EmitR(ioCall.Arguments[0]);
+                var temp = NewStructTemp(ioCall.Type);
+                var runtime = ioCall.Name == "Math_DecimalTruncate" ? "arc_dec_truncate"
+                    : ioCall.Name == "Math_DecimalFloor" ? "arc_dec_floor" : "arc_dec_ceiling";
+                Call(runtime, [new("ptr", value), new("ptr", temp)]);
+                EmitPendingCheck();
+                return temp;
+            }
+            default:
+                throw new InvalidOperationException($"Unknown NativeMath call {ioCall.Name}");
+        }
     }
 
     private string EmitVoidNativeCall(string name, Argument[] args)

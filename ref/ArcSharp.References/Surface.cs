@@ -168,6 +168,8 @@ namespace System
     public struct Boolean
     {
         public override string ToString() => null;
+        public static bool TryParse(string s, out bool result) { result = false; return false; }
+        public static bool Parse(string s) => false;
     }
 
     public struct Char
@@ -177,58 +179,82 @@ namespace System
 
     public struct SByte
     {
+        public const sbyte MinValue = -128;
+        public const sbyte MaxValue = 127;
         public override string ToString() => null;
         public string ToString(string format) => null;
         public static bool TryParse(string s, out sbyte result) { result = 0; return false; }
+        public static sbyte Parse(string s) => 0;
     }
 
     public struct Byte
     {
+        public const byte MinValue = 0;
+        public const byte MaxValue = 255;
         public override string ToString() => null;
         public string ToString(string format) => null;
         public static bool TryParse(string s, out byte result) { result = 0; return false; }
+        public static byte Parse(string s) => 0;
     }
 
     public struct Int16
     {
+        public const short MinValue = -32768;
+        public const short MaxValue = 32767;
         public override string ToString() => null;
         public string ToString(string format) => null;
         public static bool TryParse(string s, out short result) { result = 0; return false; }
+        public static short Parse(string s) => 0;
     }
 
     public struct UInt16
     {
+        public const ushort MinValue = 0;
+        public const ushort MaxValue = 65535;
         public override string ToString() => null;
         public string ToString(string format) => null;
         public static bool TryParse(string s, out ushort result) { result = 0; return false; }
+        public static ushort Parse(string s) => 0;
     }
 
     public struct Int32
     {
+        public const int MinValue = -2147483648;
+        public const int MaxValue = 2147483647;
         public override string ToString() => null;
         public string ToString(string format) => null;
         public static bool TryParse(string s, out int result) { result = 0; return false; }
+        public static int Parse(string s) => 0;
     }
 
     public struct UInt32
     {
+        public const uint MinValue = 0;
+        public const uint MaxValue = 4294967295;
         public override string ToString() => null;
         public string ToString(string format) => null;
         public static bool TryParse(string s, out uint result) { result = 0; return false; }
+        public static uint Parse(string s) => 0;
     }
 
     public struct Int64
     {
+        public const long MinValue = -9223372036854775808;
+        public const long MaxValue = 9223372036854775807;
         public override string ToString() => null;
         public string ToString(string format) => null;
         public static bool TryParse(string s, out long result) { result = 0; return false; }
+        public static long Parse(string s) => 0;
     }
 
     public struct UInt64
     {
+        public const ulong MinValue = 0;
+        public const ulong MaxValue = 18446744073709551615;
         public override string ToString() => null;
         public string ToString(string format) => null;
         public static bool TryParse(string s, out ulong result) { result = 0; return false; }
+        public static ulong Parse(string s) => 0;
     }
 
     // Roslyn requires this predefined type when it emits a list pattern.
@@ -240,12 +266,18 @@ namespace System
     {
         public override string ToString() => null;
         public string ToString(string format) => null;
+        public static bool IsNaN(float f) => f != 0.0f && !(f < 0.0f) && !(f > 0.0f);
+        public static bool TryParse(string s, out float result) { result = 0; return false; }
+        public static float Parse(string s) => 0;
     }
 
     public struct Double
     {
         public override string ToString() => null;
         public string ToString(string format) => null;
+        public static bool IsNaN(double d) => d != 0.0 && !(d < 0.0) && !(d > 0.0);
+        public static bool TryParse(string s, out double result) { result = 0; return false; }
+        public static double Parse(string s) => 0;
     }
 
     public enum StringComparison

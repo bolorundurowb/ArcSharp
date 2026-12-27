@@ -37,6 +37,15 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
+## M19.1 numerics (26 December 2026)
+
+The full Windows x64 verification harness reported **360 passed, 0 failed**
+(.NET SDK 11.0.101, Clang 22.1.8). `samples/m19_numerics.cs` printed
+`m19 numerics PASS` with `alloc=51 dead=50 freed=50 live=1`. The surviving
+object is the `Random.Shared` static root. The harness now writes redirected
+standard input without a UTF-8 preamble, so `process-console` stays valid
+under Windows PowerShell 5.1 when the console input code page is 65001.
+
 ## M18.4 & M18.5 closeout (26 December 2026)
 
 Direct `--verify --run` runs with `ARC_CHECK=1` on Windows x64 (.NET SDK

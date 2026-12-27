@@ -190,12 +190,13 @@ static SurfaceCase[] Cases() =>
             static decimal? Test(decimal? a, decimal b) => a * b > 1m ? a : null;
         }
         """),
-    new("decimal parse is absent", """
+    new("decimal parse", """
         class P
         {
             static decimal Test() => decimal.Parse("1");
         }
-        """, "CS0117"),    new("list pattern", """
+        """),
+    new("list pattern", """
         class P
         {
             static bool Test(int[] values) => values is [1, .. var tail] && tail.Length > 0;
@@ -469,14 +470,17 @@ static SurfaceCase[] Cases() =>
         }
         """),
     new("math", """
+        using System;
         class P
         {
             static void M()
             {
                 int n = Math.Abs(1);
+                int parsed = int.Parse("2");
+                string text = Convert.ToString(parsed);
             }
         }
-        """, "CS0103"),
+        """),
     new("attribute-binds", """
         using System;
         [AttributeUsage(AttributeTargets.Class)]

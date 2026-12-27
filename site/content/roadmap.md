@@ -81,7 +81,7 @@ The initial scope is regular files and memory streams. Networking, pipes, async 
 
 M19 will close the practical non-networking gaps in the existing core library, after M18's async I/O is complete.
 
-1. Add `Math`, `MathF`, `Random`, primitive parsing and `Convert`.
+1. **Implemented.** Add `Math`, `MathF`, `Random`, primitive parsing and `Convert`.
 2. Expand strings and text utilities, with `Guid` and a bounded `Regex` surface.
 3. Add array and span operations, `ReadOnlyMemory<T>`, collection interfaces, comparers, bulk operations and remaining LINQ comparer/type operators.
 4. Expand file and path operations, stream copying, resizing and asynchronous memory-buffer overloads.

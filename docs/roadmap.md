@@ -1055,7 +1055,7 @@ guide and keeps the reference assembly, compiler and core library aligned.
 
 **Steps.**
 
-1. **Numerics and primitive conversions.** Add `Math` and `MathF` (constants,
+1. **Implemented.** [Numerics and primitive conversions](features/numerics.md). Add `Math` and `MathF` (constants,
    absolute value, min/max, clamp, powers, roots, logarithms, trigonometry and
    rounding), `Random` (seeded construction, `Next`, `NextInt64`, `NextDouble`,
    `NextSingle`, `NextBytes`, `Shared`), `Parse` for supported integers and

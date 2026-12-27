@@ -1392,6 +1392,11 @@ sealed partial class RoslynLowering
             return text;
         }
 
+        if (LowerNumericCall(call) is { } numeric)
+        {
+            return numeric;
+        }
+
         if (target.ContainingType.SpecialType == SpecialType.System_Object
             || IsStringMember(target) && target.Name != "Length")
         {

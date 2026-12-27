@@ -49,6 +49,16 @@ namespace System
             return null;
         }
 
+        public static decimal Parse(string s) => 0;
+        public static bool TryParse(string s, out decimal result) { result = 0; return false; }
+        public static decimal Round(decimal d) => d;
+        public static decimal Round(decimal d, int decimals) => d;
+        public static decimal Round(decimal d, MidpointRounding mode) => d;
+        public static decimal Round(decimal d, int decimals, MidpointRounding mode) => d;
+        public static decimal Truncate(decimal d) => d;
+        public static decimal Floor(decimal d) => d;
+        public static decimal Ceiling(decimal d) => d;
+
         public static decimal operator +(decimal d1, decimal d2)
         {
             return default;

@@ -652,6 +652,7 @@ collections, LINQ, tasks, reflection, exceptions, files, UTF-8, time and streami
 | `Console.Out`, `Console.Error` | Direct calls to `Write(string)`, `WriteLine(string)` and `WriteLine()` on the corresponding stream. |
 | `Environment.GetEnvironmentVariable(string)` | Read a variable in the current process. Missing variables return null. |
 | `decimal.Zero`, `One`, `MinusOne`, `MaxValue`, `MinValue` | Constants of `decimal`. `Console.Write`, `Console.WriteLine`, string concatenation and `ToString()` print a decimal |
+| `Math`, `MathF`, `Random`, primitive `Parse`, `Convert` | See [Numerics and primitive conversions](features/numerics.md) |
 | `array.Length` | Number of elements |
 | `str.Length`, `str[index]` | Count and access UTF-16 code units |
 | `Substring`, `Equals`, `Contains`, `IndexOf`, `StartsWith`, `EndsWith`, `Replace`, `Trim` | String search and comparison use ordinal code-unit matching |
@@ -723,6 +724,7 @@ says so. The finalisation contract is the runtime's compatibility profile.
 | Numeric formatting | Standard and custom format strings and culture providers | A subset of invariant standard formats |
 | `(decimal)` of a `double` | The exact binary value, rounded to 28 digits, in current .NET | The same. Older .NET versions rounded to 15 digits |
 | Formatting a `decimal` | `ToString` takes formats and a culture | `ToString()` and string concatenation only. The result is digits, an optional minus sign and a point |
+| `Random` sequences | The runtime generator | A documented xoshiro256** generator. Seeded sequences can differ from .NET |
 | Formatting a `double` or `float` | Shortest round-trippable form, such as `0.3333333333333333` | Six significant digits, such as `0.333333` |
 | Null dereference, index out of range, invalid class cast, integer division by zero, array type mismatch | `NullReferenceException`, `IndexOutOfRangeException`, `InvalidCastException`, `DivideByZeroException`, `ArrayTypeMismatchException`, all catchable | The same exceptions, all catchable. See [Exceptions](#exceptions) |
 | Unhandled exception | Prints the type, message, and stack trace, and exits with a non-zero code | Prints `Unhandled exception. Type: message`, then the `[arc]` line in a `--verify` build, and exits with code 70. There is no stack trace |
