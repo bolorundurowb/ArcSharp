@@ -50,6 +50,8 @@ of a file when a self-copy is rejected. Path-dependent allocations may vary.
 The full Windows x64 verification harness reported **364 passed, 0 failed**
 (.NET SDK 11.0.101, Clang 22.1.8). `samples/m19_json.cs` printed
 `m19 json PASS` with `alloc=728 dead=728 freed=728 live=0`.
+A subsequent Windows x64 native run with the duplicate-property regression
+printed the same output with `alloc=796 dead=796 freed=796 live=0`.
 
 ## M19.4 file and stream utilities (26 December 2026)
 

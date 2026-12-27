@@ -17,7 +17,7 @@ clone stays valid after the original document is disposed.
 | Member | Behaviour |
 |---|---|
 | `ValueKind` | `Object`, `Array`, `String`, `Number`, `True`, `False` or `Null`. |
-| `GetProperty` / `TryGetProperty` | Looks up an object property by ordinal name. |
+| `GetProperty` / `TryGetProperty` | Looks up an object property by ordinal name, returning the last occurrence when a name is repeated. |
 | `GetArrayLength` and the indexer | Read an array element. |
 | `EnumerateObject` / `EnumerateArray` | Walk children with `MoveNext` and `Current`. |
 | `GetString`, `GetBoolean`, `GetInt32`, `GetInt64`, `GetDouble` | Convert a matching value. |

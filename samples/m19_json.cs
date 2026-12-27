@@ -56,6 +56,18 @@ class Program
             }
         }
 
+        using (JsonDocument duplicates = JsonDocument.Parse("{\"x\":1,\"y\":5,\"x\":2}"))
+        {
+            JsonElement root = duplicates.RootElement;
+            if (root.GetProperty("x").GetInt32() != 2
+                || !root.TryGetProperty("x", out JsonElement last) || last.GetInt32() != 2
+                || root.TryGetProperty("missing", out JsonElement missing)
+                || root.GetProperty("y").GetInt32() != 5)
+            {
+                return Fail("duplicate property lookup");
+            }
+        }
+
         try
         {
             JsonDocument.Parse("{");

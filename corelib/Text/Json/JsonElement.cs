@@ -63,15 +63,21 @@ namespace System.Text.Json
 
             JsonStore store = _document.Store;
             int child = store.FirstChild[_index];
+            int match = -1;
             while (child >= 0)
             {
                 if (string.Equals(store.Names[child], propertyName, StringComparison.Ordinal))
                 {
-                    value = new JsonElement(_document, child);
-                    return true;
+                    match = child;
                 }
 
                 child = store.NextSibling[child];
+            }
+
+            if (match >= 0)
+            {
+                value = new JsonElement(_document, match);
+                return true;
             }
 
             value = default(JsonElement);
