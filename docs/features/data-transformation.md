@@ -16,5 +16,5 @@ element type to implement `IComparable<T>`, which matches the earlier
 collection contract. The comparer supplied to `Sort` is the order the program
 uses.
 
-The sample deletes its temporary files on both the success path and a failure
-path.
+The sample creates distinct temporary files and deletes them on both the success
+path and a failure path.

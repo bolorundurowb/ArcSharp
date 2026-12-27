@@ -28,7 +28,7 @@ GitHub Actions runs `tools/verify.ps1` on every pull request targeting `master` 
   `m19 regressions PASS` with `alloc=316 dead=316 freed=316 live=0`. The harness
   checks balanced accounting for the Base64, regex, list and file-copy regressions.
 
-- **M19.7 data transformation closeout (26 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **366 passed, 0 failed**, including `m19_transform` (`m19 transform PASS sum=50`, `[arc] alloc=844 dead=844 freed=844 live=0`). Worker timing can change the allocation count; the harness checks that the run is balanced. The same source also ran under .NET. Five-run GC comparison medians are recorded on this page.
+- **M19.7 data transformation closeout (26 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **366 passed, 0 failed**, including `m19_transform` (`m19 transform PASS sum=50`, `[arc] alloc=844 dead=844 freed=844 live=0`). Worker timing can change the allocation count; the harness checks that the run is balanced. The same source also ran under .NET. A subsequent Windows x64 native run using distinct temporary files reported `alloc=1098 dead=1098 freed=1098 live=0`. Five-run GC comparison medians are recorded on this page.
 
 - **M19.6 synchronisation and concurrent collections (26 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **365 passed, 0 failed**, including `m19_sync` (`m19 sync PASS`, `[arc] alloc=254 dead=254 freed=254 live=0`). Worker timing can change the allocation count; the harness checks that the run is balanced. A subsequent Windows x64 run with monitor ownership regressions reported `alloc=267 dead=267 freed=267 live=0`.
 

@@ -53,6 +53,8 @@ The full Windows x64 verification harness reported **366 passed, 0 failed**
 Worker timing can change the allocation count, so the harness checks that
 the run is balanced and `live` is 0. The same source also printed
 `m19 transform PASS sum=50` under the ordinary .NET runtime.
+A subsequent Windows x64 native run using distinct temporary files reported
+`alloc=1098 dead=1098 freed=1098 live=0`.
 
 `tools/compare-gc.ps1 -Runs 5` recorded the medians in
 [GC comparison](features/gc-comparison.md).

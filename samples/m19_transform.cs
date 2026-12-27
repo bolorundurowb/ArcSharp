@@ -40,10 +40,11 @@ class Program
 
     static async Task<int> Main()
     {
-        string input = "arc_m19_7_in.tmp";
-        string output = "arc_m19_7_out.tmp";
+        string input = Path.GetTempFileName();
+        string output = null;
         try
         {
+            output = Path.GetTempFileName();
             await File.WriteAllTextAsync(input, "beta=20\nalpha=10\ngamma=20\n");
             string text = await File.ReadAllTextAsync(input);
             string[] lines = text.Split('\n');
