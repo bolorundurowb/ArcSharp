@@ -223,7 +223,9 @@ ArcSharp provides monotonic timing, UTC timestamps, in-memory streams, and strea
 
 ## Synchronisation
 
-`Interlocked` covers the `int` and `long` overloads of `Increment`, `Decrement`, `Add`, `Exchange` and `CompareExchange`, plus `long` `Read`. `Volatile.Read` and `Volatile.Write` cover `int`, `long` and references. `Monitor` and `lock` are re-entrant. `SemaphoreSlim`, `TaskCompletionSource<T>`, `CancellationToken.Register` and the lock-based `ConcurrentQueue<T>`, `ConcurrentStack<T>` and `ConcurrentDictionary<TKey,TValue>` run on the worker pool. `ConcurrentDictionary.GetOrAdd` may run its factory more than once.
+`Interlocked` covers the `int` and `long` overloads of `Increment`, `Decrement`, `Add`, `Exchange` and `CompareExchange`, plus `long` `Read`. `Volatile.Read` and `Volatile.Write` cover `int`, `long` and references. `Monitor` and `lock` are re-entrant. `SemaphoreSlim`, `TaskCompletionSource<T>`, `CancellationToken.Register` and the lock-based `ConcurrentQueue<T>`, `ConcurrentStack<T>` and `ConcurrentDictionary<TKey,TValue>` in `System.Collections.Concurrent` run on the worker pool. `ConcurrentDictionary.GetOrAdd` may run its factory more than once.
+
+A closeout program parses records, sorts them with `IComparer<T>`, sums them on the worker pool and writes typed JSON. `Array.Sort` still requires the element type to implement `IComparable<T>`.
 
 ## Asynchronous streams
 

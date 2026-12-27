@@ -7,6 +7,10 @@
 - Support `Math`, `MathF`, `Random`, invariant primitive parsing, `Convert` and decimal rounding (M19.1).
 - Support string splitting and editing, invariant character classification, `Guid` and a bounded regular-expression surface (M19.2).
 - Support array utilities, span and memory copying, and collection contracts (M19.3).
+- Support file copy, move and path utilities, and asynchronous memory-buffer stream overloads (M19.4).
+- Support `JsonDocument`, `JsonElement` and typed `JsonSerializer` (M19.5).
+- Support `Monitor`, `lock`, `SemaphoreSlim`, scalar `Volatile` operations, task completion sources, cancellation registration and concurrent collections (M19.6).
+- Verify a data-transformation program that parses, sorts, processes files asynchronously, emits typed JSON and uses concurrent collections (M19.7).
 - Support monotonic asynchronous task delays and external completion without occupying a worker thread (M18.1).
 - Support cancellation tokens and task composition with `WhenAll` and `WhenAny` (M18.2).
 - Support overlapped asynchronous file operations (`ReadAsync`, `WriteAsync`, `FlushAsync`) on a bounded native I/O executor (M18.3).

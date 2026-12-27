@@ -1,6 +1,7 @@
+using System.Collections.Generic;
 using System.Threading;
 
-namespace System.Collections.Generic
+namespace System.Collections.Concurrent
 {
     public class ConcurrentQueue<T>
     {

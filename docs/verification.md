@@ -45,6 +45,20 @@ enabled printed `m19 regressions PASS` and
 empty regular-expression repetitions, self-addition to a list and preservation
 of a file when a self-copy is rejected. Path-dependent allocations may vary.
 
+## M19.7 data transformation closeout (26 December 2026)
+
+The full Windows x64 verification harness reported **366 passed, 0 failed**
+(.NET SDK 11.0.101, Clang 22.1.8). `samples/m19_transform.cs` printed
+`m19 transform PASS sum=50` with `alloc=844 dead=844 freed=844 live=0`.
+Worker timing can change the allocation count, so the harness checks that
+the run is balanced and `live` is 0. The same source also printed
+`m19 transform PASS sum=50` under the ordinary .NET runtime.
+A subsequent Windows x64 native run using distinct temporary files reported
+`alloc=1098 dead=1098 freed=1098 live=0`.
+
+`tools/compare-gc.ps1 -Runs 5` recorded the medians in
+[GC comparison](features/gc-comparison.md).
+
 ## M19.6 synchronisation and concurrent collections (26 December 2026)
 
 The full Windows x64 verification harness reported **365 passed, 0 failed**

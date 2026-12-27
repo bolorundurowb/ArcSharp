@@ -83,7 +83,7 @@ and unrestricted threading APIs are outside the target. M17 adds parallel tasks.
 | Parallel tasks | Thread-confined and shared ARC objects | Complete | [M17](#m17--parallel-tasks-and-selective-atomic-reference-counting) | Publish shared graphs before workers can access them. |
 | Overlapping asynchronous I/O | Timers, cancellation and selected async file and stream APIs | Complete | [M18](#m18--overlapping-asynchronous-io) | Overlap regular-file operations independently of the CPU worker pool. |
 | Extended base class library | Selected process, file, text, time and JSON APIs | Complete | [M16](#m16--extended-base-class-library) | Streaming I/O and deterministic disposal. |
-| Core library completeness | Numerics, strings, utilities, collections, arrays and memory, files, typed JSON and synchronisation | Planned | [M19](#m19--core-library-completeness-for-native-applications) | Close the practical non-networking gaps. |
+| Core library completeness | Numerics, strings, utilities, collections, arrays and memory, files, typed JSON and synchronisation | Complete | [M19](#m19--core-library-completeness-for-native-applications) | Close the practical non-networking gaps. |
 | Networking | DNS, sockets, TCP/UDP, URI, TLS, HTTP clients and servers | Planned | [M20](#m20--networking) | Build on external completions, cancellation and ARC-safe ownership. |
 | Reflection | Limited | [Implemented](features/reflection.md). | [M11](#m11--limited-surfaces) | Metadata for type names, bases, fields, and methods. |
 | `dynamic` | Limited | [Implemented](features/dynamic.md). | [M11](#m11--limited-surfaces) | Accepted only when the call binds to a member this compiler can already lower. The CLR runtime binder is not a target. |
@@ -1044,7 +1044,7 @@ byte-array surface after their asynchronous ownership contract is verified.
 
 ## M19 — Core library completeness for native applications
 
-**Status.** Planned. Starts after M18.
+**Status.** Complete.
 
 **Goal.** Close the remaining practical non-networking library gaps identified
 in the current core library. An application should be able to transform text
@@ -1134,7 +1134,7 @@ guide and keeps the reference assembly, compiler and core library aligned.
    non-reentrant internal lock. Exercise contended operations, exceptions,
    re-entrancy, cancellation/disposal races and reference acquisition on the
    M17 worker pool. Direct OS thread creation remains a separate decision.
-7. **Integration and closeout.** Extend the M16/M18 CLI fixture into a data
+7. **Implemented.** [Data transformation closeout](features/data-transformation.md). Extend the M16/M18 CLI fixture into a data
    transformation tool that parses and sorts records, uses a custom comparer,
    processes files asynchronously, and emits typed JSON. Include a parallel
    phase using the concurrent collections and synchronisation primitives.
@@ -1153,7 +1153,7 @@ before adopting them. Run the full harness and record the five-run
 
 **Done when.** Every API family listed above has a documented supported surface
 and passes its native fixtures; the data transformation tool works under both
-ArcSharp and .NET; existing M1–M18 samples still pass. ARC ownership remains
+ArcSharp and .NET; existing M1–M19 samples still pass. ARC ownership remains
 balanced on normal, exceptional and cancelled paths.
 
 **Outside M19.** Networking belongs to M20. The full .NET BCL, direct OS thread

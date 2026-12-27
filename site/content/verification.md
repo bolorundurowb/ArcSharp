@@ -28,6 +28,8 @@ GitHub Actions runs `tools/verify.ps1` on every pull request targeting `master` 
   `m19 regressions PASS` with `alloc=316 dead=316 freed=316 live=0`. The harness
   checks balanced accounting for the Base64, regex, list and file-copy regressions.
 
+- **M19.7 data transformation closeout (26 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **366 passed, 0 failed**, including `m19_transform` (`m19 transform PASS sum=50`, `[arc] alloc=844 dead=844 freed=844 live=0`). Worker timing can change the allocation count; the harness checks that the run is balanced. The same source also ran under .NET. A subsequent Windows x64 native run using distinct temporary files reported `alloc=1098 dead=1098 freed=1098 live=0`. Five-run GC comparison medians are recorded on this page.
+
 - **M19.6 synchronisation and concurrent collections (26 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **365 passed, 0 failed**, including `m19_sync` (`m19 sync PASS`, `[arc] alloc=254 dead=254 freed=254 live=0`). Worker timing can change the allocation count; the harness checks that the run is balanced. A subsequent Windows x64 run with monitor ownership regressions reported `alloc=267 dead=267 freed=267 live=0`.
 
 - **M19.5 JSON documents and typed serialisation (26 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **364 passed, 0 failed**, including `m19_json` (`m19 json PASS`, `[arc] alloc=728 dead=728 freed=728 live=0`). A subsequent Windows x64 run with the duplicate-property regression reported `alloc=796 dead=796 freed=796 live=0`.
@@ -89,6 +91,19 @@ With `ARC_STATS=1`, the M3 lifetime pass reduced total strong retains across the
 - **`baseline`:** prints a line and exits (startup and empty runtime footprint).
 - **`retained`:** allocates 50 buckets of 8,000 objects (400,000 live objects) and holds them until `Main` returns.
 - **`churn`:** holds the retained set, then allocates and replaces 5 successive batches of 25 buckets × 8,000 objects (1,400,360 total allocations).
+
+### M19 closeout medians (26 December 2026)
+
+Windows x64, .NET SDK 11.0.101, Clang 22.1.8, 5 measured runs after 2 warm-ups (`tools\compare-gc.ps1 -Runs 5`). Checksums matched and all 15 ArcSharp runs reported `live=0`.
+
+| Workload | Runtime | Median elapsed | Peak working set | Peak private commit |
+|---|---|---:|---:|---:|
+| `baseline` | ArcSharp | 18.9 ms | 4.1 MiB | 0.7 MiB |
+| `baseline` | .NET | 59.3 ms | 22.9 MiB | 6.3 MiB |
+| `retained` | ArcSharp | 102.8 ms | 25.2 MiB | 23.4 MiB |
+| `retained` | .NET | 58.9 ms | 35.2 MiB | 18.7 MiB |
+| `churn` | ArcSharp | 275.1 ms | 35.9 MiB | 34.9 MiB |
+| `churn` | .NET | 92.5 ms | 60.8 MiB | 44.2 MiB |
 
 ### M12 closeout medians (9 December 2026)
 

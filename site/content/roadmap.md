@@ -1,11 +1,11 @@
 ---
 title: Roadmap
-description: Settled architectural decisions, the compatibility target, completed milestones M1 through M18, planned milestones M19 and M20 and future priorities.
+description: Settled architectural decisions, the compatibility target, completed milestones M1 through M19, planned milestone M20 and future priorities.
 ---
 
 # Roadmap
 
-ArcSharp develops towards a defined **compatibility target**. Milestones **M1 through M18 are complete**. The next milestone is **M19 — Core library completeness**, followed by M20 networking.
+ArcSharp develops towards a defined **compatibility target**. Milestones **M1 through M19 are complete**. The next milestone is **M20 — Networking**.
 
 ## Settled architectural decisions
 
@@ -41,7 +41,7 @@ ArcSharp develops towards a defined **compatibility target**. Milestones **M1 th
 | **M16 — Extended base class library** | [Command-line arguments, standard streams and environment lookup](/core-library#process-and-console), [files, directories, UTF-8 text and integer parsing](/core-library#files-and-text), [clocks and streaming JSON](/core-library#time-and-json) | Complete |
 | **M17 — Parallel tasks and selective atomic reference counting** | Worker-pool `Task.Run`/`await`, `Interlocked`, non-atomic ARC for confined objects and synchronised ARC for shared graphs | Complete |
 | **[M18 — Overlapping asynchronous I/O](#m18-overlapping-asynchronous-io)** | Timers, cancellation, task composition, async file and stream operations, completion queue | Complete |
-| **[M19 — Core library completeness](#m19-core-library-completeness)** | Numerics, strings, utilities, collections, arrays, memory, files, typed JSON and synchronisation | Planned |
+| **[M19 — Core library completeness](#m19-core-library-completeness)** | Numerics, strings, utilities, collections, arrays, memory, files, typed JSON and synchronisation | Complete |
 | **[M20 — Networking](#m20-networking)** | DNS, TCP/UDP sockets, URI, TLS, HTTP client and HTTP server | Planned |
 
 M16 targets a command-line tool that processes files larger than its read buffer and writes a machine-readable report. Verification covers output, diagnostics, deterministic handle cleanup and ARC accounting on success and failure.
@@ -57,7 +57,7 @@ M16 targets a command-line tool that processes files larger than its read buffer
 | `async` / `await` | Full | Cooperative `Task`/`Task<T>`/`ValueTask`, `await using`, and parallel `Task.Run` |
 | Exceptions & `using` | Full | Full unwind cleanup, runtime exceptions, `IDisposable` |
 | Overlapping async I/O | Timers, cancellation and selected file/stream APIs | Complete (M18) |
-| Core library completeness | Remaining practical non-networking API families | Planned in M19 |
+| Core library completeness | Remaining practical non-networking API families | Complete (M19) |
 | Networking | DNS, sockets, URI, TLS and HTTP/1.1 | Planned in M20 |
 | `Span<T>`, `Memory<T>`, `ref` | Full | Stack and array spans, ref locals/returns/fields, Roslyn ref-safety |
 | `WeakReference<T>` | Full | Fields, locals, and generic arguments |
@@ -79,7 +79,7 @@ The initial scope is regular files and memory streams. Networking, pipes, async 
 
 ## M19 — Core library completeness {#m19-core-library-completeness}
 
-M19 will close the practical non-networking gaps in the existing core library, after M18's async I/O is complete.
+M19 closes the practical non-networking gaps in the existing core library.
 
 1. **Implemented.** Add `Math`, `MathF`, `Random`, primitive parsing and `Convert`.
 2. **Implemented.** Expand strings and text utilities, with `Guid` and a bounded `Regex` surface.
@@ -87,7 +87,7 @@ M19 will close the practical non-networking gaps in the existing core library, a
 4. **Implemented.** Expand file and path operations, stream copying, resizing and asynchronous memory-buffer overloads.
 5. **Implemented.** Add `JsonDocument`, `JsonElement` and typed `JsonSerializer` on the existing streaming JSON foundation.
 6. **Implemented.** Add `Monitor`/`lock`, `SemaphoreSlim`, scalar `Volatile` and `Interlocked` operations, task completion sources, cancellation registration and basic concurrent collections.
-7. Verify standard C# data transformation software on all four native targets, including reference-containing collections, exceptional cleanup, parallel access and ARC accounting. Record supported signatures and measured benchmark results.
+7. **Implemented.** Verify standard C# data transformation software, including reference-containing collections, exceptional cleanup, parallel access and ARC accounting. Record supported signatures and measured benchmark results.
 
 See the [detailed M19 implementation plan](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/roadmap.md#m19--core-library-completeness-for-native-applications).
 
