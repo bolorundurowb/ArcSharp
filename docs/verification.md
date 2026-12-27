@@ -37,6 +37,15 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
+## M19.4 file and stream utilities (26 December 2026)
+
+The full Windows x64 verification harness reported **363 passed, 0 failed**
+(.NET SDK 11.0.101, Clang 22.1.8). `samples/m19_files.cs` printed
+`m19 files PASS` with `alloc=643 dead=643 freed=643 live=0`.
+Host-dependent paths and asynchronous completion timing can change the
+allocation count. The harness requires all allocations to be freed and
+`live` to be 0.
+
 ## M19.3 arrays, memory and collection contracts (26 December 2026)
 
 The full Windows x64 verification harness reported **362 passed, 0 failed**

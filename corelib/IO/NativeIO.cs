@@ -36,6 +36,18 @@ namespace System.IO
 
         internal static string[] ListDirectory(string path, int kind) => null;
 
+        internal static int SetLength(long handle, long length) => -1;
+
+        internal static int MoveFile(string source, string destination, bool overwrite) => -1;
+
+        internal static int MoveDirectory(string source, string destination) => -1;
+
+        internal static string GetCurrentDirectory() => null;
+
+        internal static int SetCurrentDirectory(string path) => -1;
+
+        internal static string GetTempPath() => null;
+
         internal static void ThrowForError(int error, string path)
         {
             if (error == 1)

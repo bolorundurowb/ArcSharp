@@ -1095,7 +1095,7 @@ guide and keeps the reference assembly, compiler and core library aligned.
    array copies, covariance, self-assignment, inline structs containing strong
    references, custom comparers and enumeration during mutation. All reference
    writes must preserve ARC consumption, publication and safe slot acquisition.
-4. **File and stream utilities.** Add `File.Copy`, `File.Move`, append methods,
+4. **Implemented.** [File and stream utilities](features/file-utilities.md). Add `File.Copy`, `File.Move`, append methods,
    `Directory.Move`, `Path.GetFullPath`, `GetTempPath`, `GetTempFileName`,
    `GetRandomFileName`, `ChangeExtension` and `GetRelativePath`, plus current
    directory access. Extend streams with `SetLength`, synchronous `CopyTo`,

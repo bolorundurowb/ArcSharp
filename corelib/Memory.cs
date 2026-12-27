@@ -51,6 +51,10 @@ public readonly struct Memory<T>
         return _start + index;
     }
 
+    internal T[] Buffer => _array;
+
+    internal int Start => _start;
+
     public int Length => _length;
 
     public bool IsEmpty => _length == 0;

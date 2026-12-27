@@ -432,3 +432,162 @@ void* arc_io_dir_list(void* path_str, int32_t kind, const void* identity) {
     free(items);
     return arr;
 }
+
+int32_t arc_io_set_length(int64_t handle, int64_t length) {
+    arc_io_last_error_code = 0;
+    if (length < 0) { arc_io_last_error_code = 4; return -1; }
+#ifdef _WIN32
+    if (_chsize_s((int)handle, length) != 0) {
+        arc_io_last_error_code = arc_io_map_errno(errno);
+        return -1;
+    }
+#else
+    if (ftruncate((int)handle, (off_t)length) != 0) {
+        arc_io_last_error_code = arc_io_map_errno(errno);
+        return -1;
+    }
+#endif
+    return 0;
+}
+
+int32_t arc_io_file_move(void* source_str, void* dest_str, int32_t overwrite) {
+    arc_io_last_error_code = 0;
+#ifdef _WIN32
+    wchar_t* source = arc_io_to_wide(source_str);
+    wchar_t* dest = arc_io_to_wide(dest_str);
+    if (!source || !dest) { free(source); free(dest); arc_io_last_error_code = 4; return -1; }
+    DWORD flags = MOVEFILE_COPY_ALLOWED | (overwrite ? MOVEFILE_REPLACE_EXISTING : 0);
+    BOOL ok = MoveFileExW(source, dest, flags);
+    DWORD err = ok ? 0 : GetLastError();
+    free(source);
+    free(dest);
+    if (!ok) {
+        arc_io_last_error_code = arc_io_map_win32(err);
+        return -1;
+    }
+    return 0;
+#else
+    char* source = arc_io_to_utf8(source_str);
+    char* dest = arc_io_to_utf8(dest_str);
+    if (!source || !dest) { free(source); free(dest); arc_io_last_error_code = 4; return -1; }
+    if (!overwrite && access(dest, F_OK) == 0) {
+        free(source);
+        free(dest);
+        arc_io_last_error_code = 4;
+        return -1;
+    }
+    if (rename(source, dest) != 0) {
+        int saved = errno;
+        free(source);
+        free(dest);
+        if (saved == EXDEV) return -2;
+        arc_io_last_error_code = arc_io_map_errno(saved);
+        return -1;
+    }
+    free(source);
+    free(dest);
+    return 0;
+#endif
+}
+
+int32_t arc_io_dir_move(void* source_str, void* dest_str) {
+    return arc_io_file_move(source_str, dest_str, 0);
+}
+
+void* arc_io_cwd_get(void) {
+    arc_io_last_error_code = 0;
+#ifdef _WIN32
+    DWORD needed = GetCurrentDirectoryW(0, NULL);
+    if (needed == 0) { arc_io_last_error_code = arc_io_map_win32(GetLastError()); return NULL; }
+    wchar_t* buffer = (wchar_t*)malloc(needed * sizeof(wchar_t));
+    if (!buffer) { arc_io_last_error_code = 4; return NULL; }
+    DWORD written = GetCurrentDirectoryW(needed, buffer);
+    if (written == 0 || written >= needed) {
+        DWORD err = GetLastError();
+        free(buffer);
+        arc_io_last_error_code = arc_io_map_win32(err);
+        return NULL;
+    }
+    void* result = arc_io_from_wide(buffer);
+    free(buffer);
+    return result;
+#else
+    size_t size = 256;
+    while (1) {
+        char* buffer = (char*)malloc(size);
+        if (!buffer) { arc_io_last_error_code = 4; return NULL; }
+        if (getcwd(buffer, size)) {
+            void* result = arc_str_new(buffer, (intptr_t)strlen(buffer), "<io>");
+            free(buffer);
+            return result;
+        }
+        int saved = errno;
+        free(buffer);
+        if (saved != ERANGE) {
+            arc_io_last_error_code = arc_io_map_errno(saved);
+            return NULL;
+        }
+        size *= 2;
+    }
+#endif
+}
+
+int32_t arc_io_cwd_set(void* path_str) {
+    arc_io_last_error_code = 0;
+#ifdef _WIN32
+    wchar_t* path = arc_io_to_wide(path_str);
+    if (!path) { arc_io_last_error_code = 4; return -1; }
+    BOOL ok = SetCurrentDirectoryW(path);
+    DWORD err = ok ? 0 : GetLastError();
+    free(path);
+    if (!ok) {
+        arc_io_last_error_code = arc_io_map_win32(err);
+        return -1;
+    }
+    return 0;
+#else
+    char* path = arc_io_to_utf8(path_str);
+    if (!path) { arc_io_last_error_code = 4; return -1; }
+    int rc = chdir(path);
+    int saved = errno;
+    free(path);
+    if (rc != 0) {
+        arc_io_last_error_code = arc_io_map_errno(saved);
+        return -1;
+    }
+    return 0;
+#endif
+}
+
+void* arc_io_temp_path(void) {
+    arc_io_last_error_code = 0;
+#ifdef _WIN32
+    DWORD needed = GetTempPathW(0, NULL);
+    if (needed == 0) { arc_io_last_error_code = arc_io_map_win32(GetLastError()); return NULL; }
+    wchar_t* buffer = (wchar_t*)malloc((needed + 1) * sizeof(wchar_t));
+    if (!buffer) { arc_io_last_error_code = 4; return NULL; }
+    DWORD written = GetTempPathW(needed + 1, buffer);
+    if (written == 0) {
+        DWORD err = GetLastError();
+        free(buffer);
+        arc_io_last_error_code = arc_io_map_win32(err);
+        return NULL;
+    }
+    void* result = arc_io_from_wide(buffer);
+    free(buffer);
+    return result;
+#else
+    const char* tmp = getenv("TMPDIR");
+    if (!tmp || !tmp[0]) tmp = "/tmp";
+    size_t len = strlen(tmp);
+    int slash = len == 0 || tmp[len - 1] != '/';
+    char* buffer = (char*)malloc(len + (slash ? 2 : 1));
+    if (!buffer) { arc_io_last_error_code = 4; return NULL; }
+    memcpy(buffer, tmp, len);
+    if (slash) buffer[len++] = '/';
+    buffer[len] = 0;
+    void* result = arc_str_new(buffer, (intptr_t)len, "<io>");
+    free(buffer);
+    return result;
+#endif
+}

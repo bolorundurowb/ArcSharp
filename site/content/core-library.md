@@ -19,7 +19,7 @@ executable name. An `int` result determines the exit status.
 | Standard input | `Console.ReadLine()` and `Console.In.ReadLine()`. Read a UTF-8 line, or return null at end of input. |
 | Standard output | Existing `Console.Write` and `Console.WriteLine` overloads. `Console.Out` also supports direct calls to `Write(string)`, `WriteLine(string)` and `WriteLine()`. |
 | Standard error | Direct calls to `Console.Error.Write(string)`, `Console.Error.WriteLine(string)` and `Console.Error.WriteLine()`. |
-| Environment | `Environment.GetEnvironmentVariable(string)` reads from the current process. Missing variables return null. A null name raises `ArgumentNullException`. |
+| Environment | `Environment.GetEnvironmentVariable(string)` reads from the current process. Missing variables return null. A null name raises `ArgumentNullException`. `Environment.CurrentDirectory` reads and writes the process current directory. |
 
 Redirect the streams when launching the executable to connect pipes or files.
 The line reader accepts LF, CR and CRLF. The output streams encode text as
@@ -201,9 +201,10 @@ class Program
 
 ArcSharp supports portable file I/O, path composition, directory enumeration, UTF-8 encoding, integer `TryParse`, and ordinal string comparisons:
 
-- `System.IO.Path`: `DirectorySeparatorChar`, `AltDirectorySeparatorChar`, `Combine`, `GetFileName`, `GetFileNameWithoutExtension`, `GetExtension`, `GetDirectoryName`, `IsPathRooted`.
-- `System.IO.Directory`: `Exists`, `CreateDirectory`, `Delete`, `GetFiles`, `GetDirectories`, `GetFileSystemEntries`, `EnumerateFiles`, `EnumerateDirectories`, `EnumerateFileSystemEntries`.
-- `System.IO.Stream`, `FileStream`, `StreamReader`, `StreamWriter`, and `File` (`Exists`, `Open`, `OpenRead`, `OpenWrite`, `Create`, `OpenText`, `CreateText`, `AppendText`, `ReadAllBytes`, `WriteAllBytes`, `ReadAllText`, `WriteAllText`, `ReadAllLines`, `Delete`).
+- `System.IO.Path`: `DirectorySeparatorChar`, `AltDirectorySeparatorChar`, `Combine`, `GetFileName`, `GetFileNameWithoutExtension`, `GetExtension`, `GetDirectoryName`, `IsPathRooted`, `GetFullPath`, `GetTempPath`, `GetRandomFileName`, `GetTempFileName`, `ChangeExtension`, `GetRelativePath`.
+- `System.IO.Directory`: `Exists`, `CreateDirectory`, `Delete`, `Move`, `GetCurrentDirectory`, `SetCurrentDirectory`, `GetFiles`, `GetDirectories`, `GetFileSystemEntries`, `EnumerateFiles`, `EnumerateDirectories`, `EnumerateFileSystemEntries`.
+- `System.IO.Stream`, `FileStream`, `StreamReader`, `StreamWriter`, and `File` (`Exists`, `Open`, `OpenRead`, `OpenWrite`, `Create`, `OpenText`, `CreateText`, `AppendText`, `Copy`, `Move`, `AppendAllText`, `AppendAllBytes`, `ReadAllBytes`, `WriteAllBytes`, `ReadAllText`, `WriteAllText`, `ReadAllLines`, `Delete`). Streams also support `SetLength`, `CopyTo`, and `Memory<byte>` asynchronous read and write overloads.
+- `Environment.CurrentDirectory` reads and writes the process current directory.
 - `System.Text.Encoding` and `UTF8Encoding` (replacement `\uFFFD` mode by default, or `DecoderFallbackException` / `EncoderFallbackException` when `throwOnInvalidBytes` is `true`).
 - Integer `TryParse(string, out T)` for all eight signed and unsigned fixed-width integer types.
 - `StringComparison.Ordinal` and `StringComparison.OrdinalIgnoreCase` with `CompareOrdinal`, `Compare`, `Equals`, `StartsWith`, `EndsWith`, `IndexOf`, and `Contains`.

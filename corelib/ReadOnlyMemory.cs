@@ -19,6 +19,10 @@ public readonly struct ReadOnlyMemory<T>
         _memory = memory;
     }
 
+    internal T[] Buffer => _memory.Buffer;
+
+    internal int Start => _memory.Start;
+
     public int Length => _memory.Length;
 
     public bool IsEmpty => _memory.IsEmpty;

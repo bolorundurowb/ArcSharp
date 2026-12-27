@@ -651,6 +651,7 @@ collections, LINQ, tasks, reflection, exceptions, files, UTF-8, time and streami
 | `Console.ReadLine()`, `Console.In.ReadLine()` | Read UTF-8 from standard input and return a line or null at end of input. |
 | `Console.Out`, `Console.Error` | Direct calls to `Write(string)`, `WriteLine(string)` and `WriteLine()` on the corresponding stream. |
 | `Environment.GetEnvironmentVariable(string)` | Read a variable in the current process. Missing variables return null. |
+| `Environment.CurrentDirectory` | Read or write the process current directory. See [File and stream utilities](features/file-utilities.md). |
 | `decimal.Zero`, `One`, `MinusOne`, `MaxValue`, `MinValue` | Constants of `decimal`. `Console.Write`, `Console.WriteLine`, string concatenation and `ToString()` print a decimal |
 | `Math`, `MathF`, `Random`, primitive `Parse`, `Convert` | See [Numerics and primitive conversions](features/numerics.md) |
 | `array.Length` | Number of elements |
@@ -666,10 +667,11 @@ collections, LINQ, tasks, reflection, exceptions, files, UTF-8, time and streami
 | `List<T>`, `Dictionary<TKey, TValue>`, `HashSet<T>`, `Queue<T>`, `Stack<T>` | Count, indexers, generic enumeration and the other members listed in [Collections](features/collections.md) |
 | `Array.Copy`, `Array.Sort`, collection interfaces, `ReadOnlyMemory<T>` | See [Arrays, memory and collection contracts](features/collection-contracts.md) |
 | `Task.CompletedTask`, `Task.FromResult(value)`, `Task.Yield()`, `Task.Delay(int)`, `Task.Delay(TimeSpan)` | Completed tasks, cooperative suspension and [monotonic delays](features/async-timers.md) |
-| `Task`, `Task<T>`, `ValueTask`, `IAsyncDisposable` | See [Async methods and tasks](features/async.md) |
+| `Task`, `Task<T>`, `ValueTask`, `ValueTask<T>`, `IAsyncDisposable` | See [Async methods and tasks](features/async.md) |
 | `CancellationToken`, `CancellationTokenSource`, `Task.IsCanceled`, `Task.WhenAny`, `Task.WhenAll` | [Cancellation and task composition](features/cancellation-and-task-composition.md) |
 | `typeof(T)`, `object.GetType()`, `Type.Name`, `Type.BaseType`, `Type.GetFields()`, `Type.GetMethods()` | Inspect metadata for supported types and their emitted public members. See [Limited reflection](features/reflection.md). |
 | Files, directories, streams, UTF-8, integer `TryParse`, ordinal comparisons | [Files and text](features/files-and-text.md) |
+| `File.Copy`, `File.Move`, path helpers, `SetLength`, `CopyTo`, `Memory<byte>` stream overloads | [File and stream utilities](features/file-utilities.md) |
 | `Stream.ReadAsync`, `WriteAsync`, `FlushAsync` with byte arrays and cancellation tokens | [Overlapped file operations](features/async-files.md) |
 | `TimeSpan`, `Stopwatch`, `DateTimeOffset`, `MemoryStream`, streaming JSON | [Time and JSON](features/time-and-json.md) |
 | `Task.Run`, `Task.WhenAll`, `Interlocked`, `Environment.CurrentManagedThreadId` | [Parallel tasks](features/parallel-tasks.md) |

@@ -68,7 +68,8 @@ are delivered as part of M16 step 2.
 
 The [asynchronous stream operations](async-files.md) use a separate native
 executor. Conflicting operations on a busy file stream raise
-`InvalidOperationException`.
+`InvalidOperationException`. M19 adds copy, move, append, path helpers and
+extra stream operations. See [File and stream utilities](file-utilities.md).
 
 ## Verification
 

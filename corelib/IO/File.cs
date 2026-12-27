@@ -142,6 +142,95 @@ namespace System.IO
             return result;
         }
 
+        public static void Copy(string sourceFileName, string destFileName)
+        {
+            Copy(sourceFileName, destFileName, false);
+        }
+
+        public static void Copy(string sourceFileName, string destFileName, bool overwrite)
+        {
+            if (sourceFileName == null)
+            {
+                throw new ArgumentNullException("sourceFileName");
+            }
+
+            if (destFileName == null)
+            {
+                throw new ArgumentNullException("destFileName");
+            }
+
+            if (!overwrite && Exists(destFileName))
+            {
+                throw new IOException("The destination file already exists.");
+            }
+
+            using (var source = OpenRead(sourceFileName))
+            using (var destination = new FileStream(destFileName, overwrite ? FileMode.Create : FileMode.CreateNew, FileAccess.Write))
+            {
+                source.CopyTo(destination);
+            }
+        }
+
+        public static void Move(string sourceFileName, string destFileName)
+        {
+            Move(sourceFileName, destFileName, false);
+        }
+
+        public static void Move(string sourceFileName, string destFileName, bool overwrite)
+        {
+            if (sourceFileName == null)
+            {
+                throw new ArgumentNullException("sourceFileName");
+            }
+
+            if (destFileName == null)
+            {
+                throw new ArgumentNullException("destFileName");
+            }
+
+            int rc = NativeIO.MoveFile(sourceFileName, destFileName, overwrite);
+            if (rc == -2)
+            {
+                Copy(sourceFileName, destFileName, overwrite);
+                Delete(sourceFileName);
+                return;
+            }
+
+            if (rc < 0)
+            {
+                NativeIO.ThrowForError(NativeIO.LastError(), sourceFileName);
+            }
+        }
+
+        public static void AppendAllText(string path, string contents)
+        {
+            AppendAllText(path, contents, Encoding.UTF8);
+        }
+
+        public static void AppendAllText(string path, string contents, Encoding encoding)
+        {
+            using (var writer = new StreamWriter(path, true, encoding))
+            {
+                if (contents != null)
+                {
+                    writer.Write(contents);
+                }
+            }
+        }
+
+        public static void AppendAllBytes(string path, byte[] bytes)
+        {
+            if (bytes == null)
+            {
+                throw new ArgumentNullException("bytes");
+            }
+
+            using (var stream = new FileStream(path, FileMode.Append, FileAccess.Write))
+            {
+                stream.Write(bytes, 0, bytes.Length);
+            }
+        }
+
         public static void Delete(string path)
         {
             if (path == null)

@@ -76,6 +76,7 @@ public sealed class UnsupportedConstructTests
         { "await in loop conditions and updates", "using System.Threading.Tasks; class C { static async Task Run(Task<bool> task, Task<int> next) { while (await task) { } for (int i = 0; await task; i = await next) { } } }" },
         { "await on both sides of a binary expression", "using System.Threading.Tasks; class C { static async Task<int> Run(Task<int> a, Task<int> b) => await a + await b; }" },
         { "await ValueTask", "using System.Threading.Tasks; class C { static async Task Run(ValueTask task) { await task; } }" },
+        { "await ValueTask with result", "using System.Threading.Tasks; class C { static async Task<int> Run(ValueTask<int> task) { return await task; } }" },
         { "async ValueTask method", "using System.Threading.Tasks; class C { static async ValueTask Run() { await Task.Yield(); } }" },
         {
             "await in exception handlers",

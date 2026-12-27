@@ -57,6 +57,7 @@ exceptions in those same locals, so `DisposeAsync()` and `finally` can suspend.
 | `Task` | `IsCompleted`, `IsCanceled`, `GetAwaiter()`, `CompletedTask`, `FromResult<T>(T)`, `Yield()`, `Run(Action)`, `Run<T>(Func<T>)`, `WhenAll(Task[])`, `WhenAll(Task, Task)`, `WhenAny(Task[])`, `Delay(int)`, `Delay(TimeSpan)` and cancellation-token delay overloads |
 | `Task<T>` | `IsCompleted`, `GetAwaiter()` |
 | `ValueTask` | `ValueTask(Task)`, `CompletedTask`, `AsTask()`, `GetAwaiter()` |
+| `ValueTask<T>` | `ValueTask(T)`, `ValueTask(Task<T>)`, `AsTask()`, `GetAwaiter()` |
 | `IAsyncDisposable` | `ValueTask DisposeAsync()` |
 
 The task awaiters expose `IsCompleted`, `OnCompleted(Action)` and `GetResult()`.
@@ -87,10 +88,11 @@ See [Cancellation and task composition](cancellation-and-task-composition.md).
 
 ## Limits
 
-The supported awaitables are `Task`, `Task<T>`, `ValueTask` and the value
-returned by `Task.Yield()`. Parallel jobs use the [native worker pool](parallel-tasks-worker-pool.md).
-Custom awaitables, `ValueTask<T>`, async lambdas, async local functions,
+The supported awaitables are `Task`, `Task<T>`, `ValueTask`, `ValueTask<T>`
+and the value returned by `Task.Yield()`. Parallel jobs use the [native worker pool](parallel-tasks-worker-pool.md).
+Custom awaitables, async lambdas, async local functions,
 async iterators, `async void` and async struct methods are outside this subset.
+Async methods still return `Task`, `Task<T>` or `ValueTask`.
 `await using` requires a reference type implementing `IAsyncDisposable`.
 
 An `await` can appear in returns, local initialisers, loop conditions and

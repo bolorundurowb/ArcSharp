@@ -428,6 +428,11 @@ namespace System
         public static string NewLine => null;
         public static int CurrentManagedThreadId => 0;
         public static string GetEnvironmentVariable(string variable) => null;
+        public static string CurrentDirectory
+        {
+            get { return null; }
+            set { }
+        }
     }
 
     public abstract class Array
