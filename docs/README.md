@@ -97,6 +97,7 @@ for supported constructs and known issues.
 - [Verify build mode](features/verify-build-mode.md)
 - [Debug information and allocation stacks](features/debug-information.md)
 - [Native platform targets](features/native-targets.md)
+- [Cancel superseded CI runs](features/cancel-superseded-ci.md)
 - [Checking source libraries](features/library-check.md)
 - [Library diagnostics](features/library-diagnostics.md)
 - [Source library boundaries](features/library-boundaries.md)
