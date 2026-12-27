@@ -175,6 +175,19 @@ namespace System
     public struct Char
     {
         public override string ToString() => null;
+        public static bool IsLetter(char c) => default;
+        public static bool IsDigit(char c) => default;
+        public static bool IsNumber(char c) => default;
+        public static bool IsWhiteSpace(char c) => default;
+        public static bool IsUpper(char c) => default;
+        public static bool IsLower(char c) => default;
+        public static bool IsPunctuation(char c) => default;
+        public static bool IsControl(char c) => default;
+        public static bool IsLetterOrDigit(char c) => default;
+        public static bool IsSeparator(char c) => default;
+        public static bool IsSymbol(char c) => default;
+        public static char ToUpperInvariant(char c) => default;
+        public static char ToLowerInvariant(char c) => default;
     }
 
     public struct SByte
@@ -286,6 +299,13 @@ namespace System
         OrdinalIgnoreCase = 5
     }
 
+    public enum StringSplitOptions
+    {
+        None = 0,
+        RemoveEmptyEntries = 1,
+        TrimEntries = 2
+    }
+
     public sealed class String
     {
         private String()
@@ -321,6 +341,33 @@ namespace System
         public static bool IsNullOrEmpty(string value) => default;
         public static bool IsNullOrWhiteSpace(string value) => default;
         public string Trim() => null;
+        public string Trim(params char[] trimChars) => null;
+        public string TrimStart() => null;
+        public string TrimStart(params char[] trimChars) => null;
+        public string TrimEnd() => null;
+        public string TrimEnd(params char[] trimChars) => null;
+        public string ToUpperInvariant() => null;
+        public string ToLowerInvariant() => null;
+        public string PadLeft(int totalWidth) => null;
+        public string PadLeft(int totalWidth, char paddingChar) => null;
+        public string PadRight(int totalWidth) => null;
+        public string PadRight(int totalWidth, char paddingChar) => null;
+        public string Insert(int startIndex, string value) => null;
+        public string Remove(int startIndex) => null;
+        public string Remove(int startIndex, int count) => null;
+        public int LastIndexOf(char value) => default;
+        public int LastIndexOf(string value) => default;
+        public char[] ToCharArray() => null;
+        public char[] ToCharArray(int startIndex, int length) => null;
+        public string[] Split(char separator) => null;
+        public string[] Split(char separator, StringSplitOptions options) => null;
+        public string[] Split(params char[] separator) => null;
+        public string[] Split(char[] separator, StringSplitOptions options) => null;
+        public string[] Split(string separator) => null;
+        public string[] Split(string separator, StringSplitOptions options) => null;
+        public string[] Split(string[] separator, StringSplitOptions options) => null;
+        public static string Join(string separator, params string[] value) => null;
+        public static string Join(string separator, string[] value, int startIndex, int count) => null;
         public string Replace(char oldChar, char newChar) => null;
         public string Replace(string oldValue, string newValue) => null;
         public static string Format(string format, params object[] args) => null;

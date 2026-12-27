@@ -482,7 +482,7 @@ sealed partial class RoslynLowering
             return reflectionType;
         }
 
-        if (named.ToDisplayString() == "System.StringComparison")
+        if (named.ToDisplayString() is "System.StringComparison" or "System.StringSplitOptions")
         {
             return _int;
         }

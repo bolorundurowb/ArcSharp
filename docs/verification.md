@@ -37,6 +37,13 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
+## M19.2 strings and text (26 December 2026)
+
+The full Windows x64 verification harness reported **361 passed, 0 failed**
+(.NET SDK 11.0.101, Clang 22.1.8). `samples/m19_strings.cs` printed
+`m19 strings PASS` with `alloc=692 dead=689 freed=689 live=3`. The surviving
+objects are the Unicode classification and case tables.
+
 ## M19.1 numerics (26 December 2026)
 
 The full Windows x64 verification harness reported **360 passed, 0 failed**

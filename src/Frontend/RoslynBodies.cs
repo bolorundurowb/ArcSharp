@@ -1392,6 +1392,11 @@ sealed partial class RoslynLowering
             return text;
         }
 
+        if (LowerTextCall(call) is { } extraText)
+        {
+            return extraText;
+        }
+
         if (LowerNumericCall(call) is { } numeric)
         {
             return numeric;

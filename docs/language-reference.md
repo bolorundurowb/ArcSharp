@@ -656,6 +656,7 @@ collections, LINQ, tasks, reflection, exceptions, files, UTF-8, time and streami
 | `array.Length` | Number of elements |
 | `str.Length`, `str[index]` | Count and access UTF-16 code units |
 | `Substring`, `Equals`, `Contains`, `IndexOf`, `StartsWith`, `EndsWith`, `Replace`, `Trim` | String search and comparison use ordinal code-unit matching |
+| `Split`, `Join`, `TrimStart`, `TrimEnd`, invariant case, `PadLeft`, `PadRight`, `Insert`, `Remove`, `LastIndexOf`, `ToCharArray`, `char` classification, `Guid`, `Regex` | See [Strings, characters, Guid and regular expressions](features/text-utilities.md) |
 | `string.Concat`, `string.IsNullOrEmpty`, `string.IsNullOrWhiteSpace` | `Concat` accepts two to four string arguments |
 | `ToString()`, numeric `ToString(format)`, `string.Format` | See the supported formats and argument types in [Strings and formatting](features/strings.md) |
 | `System.Text.StringBuilder` | Constructors with no arguments or a string, `Length`, `Append`, `AppendLine`, `Clear` and `ToString` |

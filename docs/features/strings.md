@@ -8,7 +8,7 @@ pairs to UTF-8.
 | API | Supported forms |
 |---|---|
 | String search and comparison | `Equals`, `Contains`, `IndexOf`, `StartsWith` and `EndsWith`. Matching is ordinal. `Contains` and `IndexOf` accept a string or a character. |
-| String operations | `Substring(start)`, `Substring(start, length)`, `Trim()`, character and string `Replace`, `Concat` with two to four string arguments, `IsNullOrEmpty` and `IsNullOrWhiteSpace`. |
+| String operations | `Substring(start)`, `Substring(start, length)`, `Trim()`, character and string `Replace`, `Concat` with two to four string arguments, `IsNullOrEmpty` and `IsNullOrWhiteSpace`. Splitting, joining, invariant case, padding and the other M19 text members are listed in [Strings, characters, Guid and regular expressions](text-utilities.md). |
 | Primitive text conversion | Parameterless `ToString()` for strings, characters, booleans, integers, floating-point values and decimals. |
 | Numeric formats | Integer `D`, `X` and unqualified `G`. Floating-point `F`, `E` and `G`. The specifiers support either case and accept precision up to 99 where applicable. Formats use invariant text. |
 | Interpolation and composite formatting | Ordinary interpolated strings and `string.Format` support escaped braces, field alignment and the formats above. Composite arguments can be strings, integers, floating-point values, characters, booleans or null. Pass arguments individually or in an inline array initializer. |

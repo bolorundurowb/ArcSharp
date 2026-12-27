@@ -24,6 +24,8 @@ GitHub Actions runs `tools/verify.ps1` on every pull request targeting `master` 
 
 ### Latest recorded runs
 
+- **M19.2 strings and text (26 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **361 passed, 0 failed**, including `m19_strings` (`m19 strings PASS`, `[arc] alloc=692 dead=689 freed=689 live=3`). The surviving objects are the Unicode classification and case tables.
+
 - **M19.1 numerics (26 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **360 passed, 0 failed**, including `m19_numerics` (`m19 numerics PASS`, `[arc] alloc=51 dead=50 freed=50 live=1`). The surviving object is the `Random.Shared` static root.
 
 - **0.4.1 agent skills (22 December 2026, macOS ARM64, .NET SDK 11.0.100):** **354 passed, 0 failed**, including both NuGet skill restoration checks. Separate local installations of the exact 0.4.1 packages verified SDK execution, analyser diagnostics and skill installation.

@@ -1066,7 +1066,7 @@ guide and keeps the reference assembly, compiler and core library aligned.
    NaN, infinities, signed zero and malformed input. Use deterministic seeded
    tests within ArcSharp and document that random sequences can differ from
    the CLR.
-2. **Strings and text utilities.** Add `string.Split`, `Join`, `TrimStart`,
+2. **Implemented.** [Strings, characters, Guid and regular expressions](features/text-utilities.md). Add `string.Split`, `Join`, `TrimStart`,
    `TrimEnd`, `ToUpperInvariant`, `ToLowerInvariant`, `PadLeft`, `PadRight`,
    `Insert`, `Remove`, `LastIndexOf`, `ToCharArray`, `StringSplitOptions`,
    `char` classification and invariant case conversion. Define the Unicode
