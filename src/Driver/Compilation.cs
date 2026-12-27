@@ -144,16 +144,6 @@ public static class Compilation
 
         Console.Error.WriteLine($"[arcsharp] wrote {objPath}");
         var pdbPath = baseName + ".pdb";
-        var runtimeDefines = new List<string>();
-        if (o.Verify)
-        {
-            runtimeDefines.Add("-DARC_VERIFY");
-        }
-
-        if (o.Library)
-        {
-            runtimeDefines.Add("-DARC_LIBRARY");
-        }
         string[] sharedFlags = !o.Library
             ? []
             : o.Target switch
@@ -162,10 +152,16 @@ public static class Compilation
                 "macos-arm64" => ["-dynamiclib", "-fPIC", "-fvisibility=hidden"],
                 _ => ["-shared", "-fPIC", "-fvisibility=hidden"]
             };
+        var runtimeExit = RuntimeObjectCache.TryGetObject(o, triple, windows, out var runtimeObject);
+        if (runtimeExit != 0)
+        {
+            return runtimeExit;
+        }
+
         string[] linkArgs = windows
-            ? [$"--target={triple}", .. runtimeDefines, .. sharedFlags, objPath, o.Runtime, "-g", "-gcodeview", "-o", outputPath,
+            ? [$"--target={triple}", .. sharedFlags, objPath, runtimeObject, "-g", "-gcodeview", "-o", outputPath,
                 "-Xlinker", "/DEBUG:FULL", "-Xlinker", $"/PDB:{Path.GetFullPath(pdbPath)}"]
-            : [$"--target={triple}", .. runtimeDefines, .. sharedFlags, objPath, o.Runtime, "-o", outputPath, .. linkLibraries];
+            : [$"--target={triple}", .. sharedFlags, objPath, runtimeObject, "-o", outputPath, .. linkLibraries];
         var linkExitCode = Exec(o.Clang, linkArgs);
         if (linkExitCode != 0)
         {
@@ -255,7 +251,7 @@ public static class Compilation
         _ => throw new InvalidOperationException($"unsupported C export type '{type.Name}'")
     };
 
-    private static int Exec(string file, string[] args)
+    internal static int Exec(string file, string[] args)
     {
         var psi = new ProcessStartInfo { FileName = file, UseShellExecute = false };
         foreach (var a in args)

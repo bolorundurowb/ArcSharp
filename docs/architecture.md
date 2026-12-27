@@ -100,7 +100,7 @@ What the compiler does today:
                                                 │ LLVM emitter  │ ───────┐
                                                 └───────────────┘        │
                                                                          ▼
-                    arc_runtime.c ──────────────▶ clang ◀──────── program.obj (LLVM C API)
+                    arc_runtime.c ──▶ clang ──▶ cached runtime.obj ──▶ clang ◀── program.obj
                                                     │
                                                     ▼
                                                program.exe
