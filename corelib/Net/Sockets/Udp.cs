@@ -89,18 +89,10 @@ namespace System.Net.Sockets
             return _socket.SendToAsync(datagram, 0, bytes, endPoint, CancellationToken.None);
         }
 
-        public async Task<UdpReceiveResult> ReceiveAsync()
+        public Task<UdpReceiveResult> ReceiveAsync()
         {
             EnsureOpen();
-            byte[] buffer = new byte[65507];
-            int received = await ReceiveFromAsync(buffer);
-            byte[] result = new byte[received];
-            for (int i = 0; i < received; i++)
-            {
-                result[i] = buffer[i];
-            }
-
-            return new UdpReceiveResult(result, Socket.LastEndPoint());
+            return UdpReceiveOperation.Start(_socket);
         }
 
         public void Close()
@@ -121,16 +113,6 @@ namespace System.Net.Sockets
                 _socket.Dispose();
                 _socket = null;
             }
-        }
-
-        private async Task<int> ReceiveFromAsync(byte[] buffer)
-        {
-            EndPoint endpoint = new IPEndPoint(IPAddress.Any, 0);
-            // ReceiveFrom is synchronous at the socket layer for the bound wait;
-            // the async path still yields through a completed task after the datagram arrives.
-            int received = _socket.ReceiveFrom(buffer, ref endpoint);
-            await Task.CompletedTask;
-            return received;
         }
 
         private void EnsureOpen()

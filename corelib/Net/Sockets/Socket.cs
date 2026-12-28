@@ -7,7 +7,7 @@ namespace System.Net.Sockets
 {
     public class Socket : IDisposable
     {
-        private long _handle;
+        private long _handle = -1;
         private readonly AddressFamily _family;
         private readonly SocketType _type;
         private readonly ProtocolType _protocol;
@@ -150,6 +150,8 @@ namespace System.Net.Sockets
                 throw new ArgumentNullException("address");
             }
 
+            ValidatePort(port);
+
             EnsureOpen();
             if (NativeNet.Connect(_handle, (int)address.AddressFamily, address.GetAddressBytes(), port, ScopeOf(address)) != 0)
             {
@@ -171,6 +173,8 @@ namespace System.Net.Sockets
             {
                 throw new ArgumentNullException("address");
             }
+
+            ValidatePort(port);
 
             EnsureOpen();
             return SocketOperation.StartConnect(this, address, port, cancellationToken);
@@ -343,14 +347,27 @@ namespace System.Net.Sockets
 
         private void CloseHandle()
         {
-            if (_handle >= 0)
+            if (_handle < 0)
             {
-                NativeNet.Close(_handle);
-                _handle = -1;
+                return;
+            }
+
+            AsyncScheduler.EnterLock();
+            try
+            {
+                if (_handle >= 0)
+                {
+                    NativeNet.Close(_handle);
+                    _handle = -1;
+                }
+            }
+            finally
+            {
+                AsyncScheduler.Unlock();
             }
         }
 
-        private void EnsureOpen()
+        internal void EnsureOpen()
         {
             if (_disposed || _handle < 0)
             {
@@ -379,16 +396,24 @@ namespace System.Net.Sockets
             return address.AddressFamily == AddressFamily.InterNetworkV6 ? (int)address.ScopeId : 0;
         }
 
-        private static void ValidateBuffer(byte[] buffer, int offset, int count)
+        internal static void ValidateBuffer(byte[] buffer, int offset, int count)
         {
             if (buffer == null)
             {
                 throw new ArgumentNullException("buffer");
             }
 
-            if (offset < 0 || count < 0 || offset + count > buffer.Length)
+            if (offset < 0 || count < 0 || offset > buffer.Length || count > buffer.Length - offset)
             {
                 throw new ArgumentOutOfRangeException("count");
+            }
+        }
+
+        private static void ValidatePort(int port)
+        {
+            if (port < 0 || port > 65535)
+            {
+                throw new ArgumentOutOfRangeException("port");
             }
         }
     }

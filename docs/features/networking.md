@@ -11,7 +11,8 @@ cooperative scheduler or occupy a `Task.Run` worker.
 `IPAddress` parses and formats IPv4 and IPv6 addresses and exposes the
 loopback and any constants. `IPEndPoint` pairs an address with a port.
 `Dns.GetHostAddresses` and `GetHostAddressesAsync` resolve a host name.
-Literal addresses skip DNS. A pre-cancelled token cancels even literal resolution. Resolution runs on a dedicated native thread.
+Literal addresses skip DNS. A pre-cancelled token cancels even literal
+resolution. Resolution runs on a dedicated native thread.
 Failures raise `SocketException` with a `SocketError` value.
 
 Windows sockets use Winsock. Other targets use POSIX sockets. Every socket is
@@ -29,10 +30,19 @@ The supported surface includes `Socket`, `TcpClient`, `TcpListener`,
 `NetworkStream`, `UdpClient` and `UdpReceiveResult`. Bind, listen, accept,
 connect, send, receive, datagram send and receive, shutdown and disposal are
 available, including asynchronous overloads. A remote close returns zero from
-a receive. UDP preserves datagram boundaries.
+a receive. UDP preserves datagram boundaries. `UdpClient.ReceiveAsync` submits
+a datagram receive to the readiness poller and captures the sender endpoint
+when the operation completes.
+
+Pending asynchronous operations retain the socket and buffer until completion.
+Disposal retires pending native requests under the scheduler lock before the
+handle can be reused, and their tasks report a socket error. Cancellation
+tokens can cancel pending TCP operations. One read and one write may be
+pending on a socket at a time.
 
 ## Verification
 
 The samples `m20_net_foundations` and `m20_sockets` cover IPv4 and IPv6
-parsing, DNS, loopback TCP and UDP exchanges, IPv6 loopback TCP and a refused
-connection.
+parsing, DNS, loopback TCP and asynchronous UDP exchanges, IPv6 loopback TCP,
+a refused connection, cancellation, TCP half-close and disposal during a
+pending accept or datagram receive.

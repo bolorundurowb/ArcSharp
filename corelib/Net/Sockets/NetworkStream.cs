@@ -55,10 +55,16 @@ namespace System.Net.Sockets
 
         public Socket Socket => _socket;
 
-        public override int Read(byte[] buffer, int offset, int count) => _socket.Receive(buffer, offset, count);
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            EnsureOpen();
+            return _socket.Receive(buffer, offset, count);
+        }
 
         public override void Write(byte[] buffer, int offset, int count)
         {
+            EnsureOpen();
+            System.Net.Sockets.Socket.ValidateBuffer(buffer, offset, count);
             int written = 0;
             while (written < count)
             {
@@ -78,19 +84,27 @@ namespace System.Net.Sockets
 
         public override void Flush()
         {
+            EnsureOpen();
         }
 
         public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
         {
+            EnsureOpen();
             return _socket.ReceiveAsync(buffer, offset, count, cancellationToken);
         }
 
         public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
         {
+            EnsureOpen();
+            System.Net.Sockets.Socket.ValidateBuffer(buffer, offset, count);
             return WriteAllAsync(buffer, offset, count, cancellationToken);
         }
 
-        public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public override Task FlushAsync(CancellationToken cancellationToken)
+        {
+            EnsureOpen();
+            return Task.CompletedTask;
+        }
 
         public override void Dispose()
         {
@@ -113,6 +127,14 @@ namespace System.Net.Sockets
             {
                 int sent = await _socket.SendAsync(buffer, offset + written, count - written, cancellationToken);
                 written = written + sent;
+            }
+        }
+
+        private void EnsureOpen()
+        {
+            if (_disposed)
+            {
+                throw new ObjectDisposedException("NetworkStream");
             }
         }
     }

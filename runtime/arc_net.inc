@@ -19,6 +19,12 @@ typedef SOCKET arc_socket_t;
 #define ARC_INVALID_SOCKET INVALID_SOCKET
 #endif
 
+#ifdef MSG_NOSIGNAL
+#define ARC_NET_SEND_FLAGS MSG_NOSIGNAL
+#else
+#define ARC_NET_SEND_FLAGS 0
+#endif
+
 enum {
     ARC_NET_CONNECT = 0,
     ARC_NET_ACCEPT = 1,
@@ -104,6 +110,7 @@ static int32_t arc_net_map_posix(int err) {
     if (err == ENETRESET) return 10052;
     if (err == ECONNABORTED) return 10053;
     if (err == ECONNRESET) return 10054;
+    if (err == EPIPE) return 10058;
     if (err == ENOBUFS) return 10055;
     if (err == EISCONN) return 10056;
     if (err == ENOTCONN) return 10057;
@@ -170,6 +177,10 @@ static int arc_net_set_nonblock(arc_socket_t s) {
     u_long mode = 1;
     return ioctlsocket(s, FIONBIO, &mode);
 #else
+#ifdef SO_NOSIGPIPE
+    int no_sigpipe = 1;
+    if (setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &no_sigpipe, sizeof(no_sigpipe)) != 0) return -1;
+#endif
     int flags = fcntl(s, F_GETFL, 0);
     if (flags < 0) return -1;
     return fcntl(s, F_SETFL, flags | O_NONBLOCK);
@@ -434,7 +445,28 @@ int64_t arc_net_socket(int32_t family, int32_t type, int32_t protocol) {
 int32_t arc_net_close(int64_t handle) {
     arc_net_set_error(0);
     if (handle < 0) return 0;
+    /* The caller holds the scheduler lock. Retire pending requests before
+     * releasing a handle that the operating system may immediately reuse. */
+    ArcNetRequest* prev = NULL;
+    ArcNetRequest* r = net_head;
+    while (r) {
+        ArcNetRequest* next = r->next;
+        if (r->handle == handle) {
+            if (prev) prev->next = next;
+            else net_head = next;
+            if (net_tail == r) net_tail = prev;
+            r->next = NULL;
+            r->state = 2;
+            r->error = 10053;
+            r->result = -1;
+        } else {
+            prev = r;
+        }
+        r = next;
+    }
     arc_net_close_os((arc_socket_t)handle);
+    arc_net_wakeup();
+    arc_sched_notify_all();
     return 0;
 }
 
@@ -552,7 +584,11 @@ int64_t arc_net_accept(int64_t handle) {
         arc_socket_t client = accept((int)handle, (struct sockaddr*)&ss, &len);
 #endif
         if (client != ARC_INVALID_SOCKET) {
-            arc_net_set_nonblock(client);
+            if (arc_net_set_nonblock(client) != 0) {
+                arc_net_set_error(arc_net_os_error());
+                arc_net_close_os(client);
+                return -1;
+            }
             arc_net_store_peer(&ss);
             return (int64_t)client;
         }
@@ -597,7 +633,7 @@ int32_t arc_net_send(int64_t handle, void* buffer, int32_t offset, int32_t count
 #ifdef _WIN32
         int n = send((SOCKET)handle, (const char*)tmp + sent, count - sent, 0);
 #else
-        int n = (int)send((int)handle, tmp + sent, (size_t)(count - sent), 0);
+        int n = (int)send((int)handle, tmp + sent, (size_t)(count - sent), ARC_NET_SEND_FLAGS);
 #endif
         if (n > 0) {
             sent += n;
@@ -682,7 +718,7 @@ int32_t arc_net_sendto(int64_t handle, void* buffer, int32_t offset, int32_t cou
 #ifdef _WIN32
         int n = sendto((SOCKET)handle, (const char*)tmp, count, 0, (struct sockaddr*)&ss, len);
 #else
-        int n = (int)sendto((int)handle, tmp, (size_t)count, 0, (struct sockaddr*)&ss, (socklen_t)len);
+        int n = (int)sendto((int)handle, tmp, (size_t)count, ARC_NET_SEND_FLAGS, (struct sockaddr*)&ss, (socklen_t)len);
 #endif
         if (n >= 0) {
             free(tmp);
@@ -873,7 +909,12 @@ static int32_t arc_net_try_complete(ArcNetRequest* r) {
         arc_socket_t client = accept(s, (struct sockaddr*)&ss, &len);
 #endif
         if (client != ARC_INVALID_SOCKET) {
-            arc_net_set_nonblock(client);
+            if (arc_net_set_nonblock(client) != 0) {
+                r->error = arc_net_os_error();
+                r->result = -1;
+                arc_net_close_os(client);
+                return 1;
+            }
             r->result = (int32_t)client;
             r->handle = (int64_t)client;
             r->error = 0;
@@ -901,7 +942,7 @@ static int32_t arc_net_try_complete(ArcNetRequest* r) {
 #ifdef _WIN32
             n = send(s, (const char*)r->bytes + r->offset, r->count - r->offset, 0);
 #else
-            n = (int)send(s, r->bytes + r->offset, (size_t)(r->count - r->offset), 0);
+            n = (int)send(s, r->bytes + r->offset, (size_t)(r->count - r->offset), ARC_NET_SEND_FLAGS);
 #endif
         } else {
             struct sockaddr_storage ss;
@@ -924,7 +965,7 @@ static int32_t arc_net_try_complete(ArcNetRequest* r) {
 #ifdef _WIN32
             n = sendto(s, (const char*)r->bytes, r->count, 0, (struct sockaddr*)&ss, len);
 #else
-            n = (int)sendto(s, r->bytes, (size_t)r->count, 0, (struct sockaddr*)&ss, (socklen_t)len);
+            n = (int)sendto(s, r->bytes, (size_t)r->count, ARC_NET_SEND_FLAGS, (struct sockaddr*)&ss, (socklen_t)len);
 #endif
         }
         if (n >= 0 && (n > 0 || r->count == 0)) {

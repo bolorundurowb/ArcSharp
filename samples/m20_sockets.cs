@@ -2,6 +2,7 @@ using System;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 class Program
@@ -35,6 +36,26 @@ class Program
             return Fail("tcp payload");
         }
 
+        using (var cancellation = new CancellationTokenSource())
+        {
+            Task<int> cancelledRead = serverStream.ReadAsync(received, 0, received.Length, cancellation.Token);
+            cancellation.Cancel();
+            try
+            {
+                await cancelledRead;
+                return Fail("cancelled tcp receive succeeded");
+            }
+            catch (TaskCanceledException)
+            {
+            }
+        }
+
+        client.Client.Shutdown(SocketShutdown.Send);
+        if (await serverStream.ReadAsync(received, 0, received.Length) != 0)
+        {
+            return Fail("tcp half-close did not return EOF");
+        }
+
         client.Close();
         server.Close();
         listener.Stop();
@@ -43,16 +64,39 @@ class Program
         UdpClient udpClient = new UdpClient();
         IPEndPoint udpLocal = (IPEndPoint)udpServer.Client.LocalEndPoint;
         byte[] datagram = Encoding.UTF8.GetBytes("hello-udp");
-        udpClient.Send(datagram, datagram.Length, udpLocal);
-        IPEndPoint remote = new IPEndPoint(IPAddress.Any, 0);
-        byte[] udpBytes = udpServer.Receive(ref remote);
-        if (Encoding.UTF8.GetString(udpBytes) != "hello-udp")
+        Task<UdpReceiveResult> receive = udpServer.ReceiveAsync();
+        await udpClient.SendAsync(datagram, datagram.Length, udpLocal);
+        UdpReceiveResult udpReceived = await receive;
+        if (Encoding.UTF8.GetString(udpReceived.Buffer) != "hello-udp" || udpReceived.RemoteEndPoint.Port != ((IPEndPoint)udpClient.Client.LocalEndPoint).Port)
         {
             return Fail("udp payload");
         }
 
-        udpClient.Close();
+        Task<UdpReceiveResult> pending = udpServer.ReceiveAsync();
         udpServer.Close();
+        try
+        {
+            await pending;
+            return Fail("disposed udp receive succeeded");
+        }
+        catch (SocketException)
+        {
+        }
+
+        udpClient.Close();
+
+        TcpListener stopped = new TcpListener(IPAddress.Loopback, 0);
+        stopped.Start();
+        Task<Socket> pendingAccept = stopped.AcceptSocketAsync();
+        stopped.Stop();
+        try
+        {
+            await pendingAccept;
+            return Fail("disposed accept succeeded");
+        }
+        catch (SocketException)
+        {
+        }
 
         TcpListener v6 = new TcpListener(IPAddress.IPv6Loopback, 0);
         v6.Start();

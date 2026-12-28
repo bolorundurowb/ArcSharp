@@ -121,6 +121,7 @@ namespace System.Net.Sockets
             AsyncScheduler.PollExternalUnlocked();
             try
             {
+                socket.EnsureOpen();
                 if (!AsyncScheduler.FileSubmissionOpenUnlocked)
                 {
                     throw new InvalidOperationException("The network scheduler is closed.");
@@ -156,6 +157,7 @@ namespace System.Net.Sockets
             AsyncScheduler.PollExternalUnlocked();
             try
             {
+                socket.EnsureOpen();
                 if (socket.SendBusy)
                 {
                     throw new InvalidOperationException("A send operation is already pending.");
@@ -197,6 +199,7 @@ namespace System.Net.Sockets
             AsyncScheduler.PollExternalUnlocked();
             try
             {
+                socket.EnsureOpen();
                 bool receive = kind == 3 || kind == 5;
                 if (receive ? socket.ReceiveBusy : socket.SendBusy)
                 {
