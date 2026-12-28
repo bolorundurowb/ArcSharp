@@ -580,6 +580,7 @@ static SurfaceCase[] Cases() =>
     new("networking", """
         using System;
         using System.Net;
+        using System.Net.Security;
         using System.Net.Sockets;
         using System.Threading.Tasks;
 
@@ -591,7 +592,9 @@ static SurfaceCase[] Cases() =>
                 IPEndPoint endpoint = new IPEndPoint(loopback, 80);
                 IPAddress[] addresses = await Dns.GetHostAddressesAsync("127.0.0.1");
                 TcpListener listener = new TcpListener(loopback, 0);
-                return endpoint.ToString() + addresses[0].ToString() + listener.ToString();
+                Uri uri = new Uri("https://example.com/");
+                SslStream ssl = null;
+                return endpoint.ToString() + addresses[0].ToString() + listener.ToString() + uri.Host + (ssl == null ? "" : ssl.ToString());
             }
         }
         """),

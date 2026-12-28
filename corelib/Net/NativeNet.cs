@@ -57,5 +57,9 @@ namespace System.Net
         internal static long FinishHandle(long id) => -1;
 
         internal static void Stop() {}
+
+        internal static long TlsCreate(long socket, string host) => 0;
+
+        internal static void TlsDestroy(long id) {}
     }
 }

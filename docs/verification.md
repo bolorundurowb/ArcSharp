@@ -47,9 +47,9 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
-## M20 sockets (28 December 2026)
+## M20 URI and TLS (28 December 2026)
 
-The full Windows x64 verification harness reported **370 passed, 0 failed**
+The full Windows x64 verification harness reported **374 passed, 0 failed**
 (.NET SDK 11.0.101, Clang 22.1.8). Linux and macOS were not run on this
 machine. The networking samples printed:
 
@@ -57,8 +57,14 @@ machine. The networking samples printed:
 |---|---|---|
 | `m20_net_foundations` | `m20 net foundations PASS` | `alloc=185 dead=175 freed=175 live=10` |
 | `m20_sockets` | `m20 sockets PASS` | `alloc=278 dead=268 freed=268 live=10` |
+| `m20_uri` | `m20 uri PASS` | `alloc=191 dead=188 freed=188 live=3` |
+| `m20_tls` | `m20 tls PASS` | `alloc=292 dead=292 freed=292 live=0` |
+| `m20_tls_reject` | `m20 tls reject PASS` | `alloc=61 dead=61 freed=61 live=0` |
+| `m20_tls_mismatch` | `m20 tls reject PASS` | `alloc=61 dead=61 freed=61 live=0` |
 
-The surviving objects are the `IPAddress` constants and their address buffers.
+The surviving foundation and socket objects are the `IPAddress` constants and
+their address buffers. The URI sample leaves the Unicode tables used by URI
+parsing.
 
 ## M19 correctness regressions
 

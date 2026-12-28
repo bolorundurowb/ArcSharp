@@ -31,7 +31,7 @@ dotnet --list-sdks          # expect at least one 11.x line
 
 ### Linux (x64 and ARM64)
 
-Install the .NET 11 SDK, `clang`, and your distribution's C development toolchain (such as `build-essential` on Ubuntu/Debian). To run the repository verification harness, also install PowerShell 7 (`pwsh`).
+Install the .NET 11 SDK, `clang`, your distribution's C development toolchain (such as `build-essential` on Ubuntu/Debian) and the OpenSSL development package (`libssl-dev` on Ubuntu/Debian). To run the repository verification harness, also install PowerShell 7 (`pwsh`).
 
 ```bash Check tools on Linux
 dotnet --list-sdks
@@ -40,7 +40,7 @@ clang --version
 
 ### macOS ARM64 (Apple silicon)
 
-Install the .NET 11 SDK and Xcode Command Line Tools (`xcode-select --install`). You also need Homebrew's LLVM 22 so the compiler can load its native `libLLVM.dylib`:
+Install the .NET 11 SDK, Xcode Command Line Tools (`xcode-select --install`) and OpenSSL 3 (`brew install openssl@3`). You also need Homebrew's LLVM 22 so the compiler can load its native `libLLVM.dylib`:
 
 ```bash Configure native LLVM on macOS ARM64
 brew install llvm@22

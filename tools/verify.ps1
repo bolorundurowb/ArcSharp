@@ -1228,6 +1228,48 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Invoke-Sample m19_transform "alloc=844 dead=844 freed=844 live=0" "m19 transform PASS sum=50" @("m19_transform") -Balanced -Environment @{ ARC_CHECK = "1" }
     Invoke-Sample m20_net_foundations "live=10" "m20 net foundations PASS" @("m20_net_foundations") -Live 10
     Invoke-Sample m20_sockets "live=10" "m20 sockets PASS" @("m20_sockets") -Live 10
+    Invoke-Sample m20_uri "alloc=191 dead=188 freed=188 live=3" "m20 uri PASS" @("m20_uri")
+    $httpsDir = Join-Path $build "https"
+    New-Item -ItemType Directory -Force -Path $httpsDir | Out-Null
+    $httpsPortFile = Join-Path $httpsDir "port.txt"
+    $httpsCertFile = Join-Path $httpsDir "root.cer"
+    $httpsStopFile = Join-Path $httpsDir "stop"
+    $httpsFixture = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $root "tools/https-fixture.ps1"), "-PortFile", $httpsPortFile, "-CertFile", $httpsCertFile, "-StopFile", $httpsStopFile) -PassThru
+    $httpsDeadline = (Get-Date).AddSeconds(30)
+    while (-not (Test-Path -LiteralPath $httpsPortFile) -and (Get-Date) -lt $httpsDeadline) {
+        Start-Sleep -Milliseconds 100
+    }
+    if (-not (Test-Path -LiteralPath $httpsPortFile)) {
+        throw "The HTTPS fixture did not start."
+    }
+    $httpsPort = [IO.File]::ReadAllText($httpsPortFile).Trim()
+    Invoke-Sample m20_tls "alloc=292 dead=292 freed=292 live=0" "m20 tls PASS" @("m20_tls") -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $httpsPort; ARCSHARP_TLS_TEST_ROOT = $httpsCertFile }
+    Invoke-Sample m20_tls_reject "live=0" "m20 tls reject PASS" @("m20_tls") -Live 0 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $httpsPort; ARCSHARP_HTTPS_EXPECT_FAILURE = "1" }
+    Complete-ParallelWork
+    [IO.File]::WriteAllText($httpsStopFile, "stop")
+    if (-not $httpsFixture.WaitForExit(5000)) {
+        Stop-Process -Id $httpsFixture.Id -Force
+    }
+    $mismatchDir = Join-Path $build "https-mismatch"
+    New-Item -ItemType Directory -Force -Path $mismatchDir | Out-Null
+    $mismatchPortFile = Join-Path $mismatchDir "port.txt"
+    $mismatchCertFile = Join-Path $mismatchDir "root.cer"
+    $mismatchStopFile = Join-Path $mismatchDir "stop"
+    $mismatchFixture = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $root "tools/https-fixture.ps1"), "-PortFile", $mismatchPortFile, "-CertFile", $mismatchCertFile, "-StopFile", $mismatchStopFile, "-Mismatch") -PassThru
+    $mismatchDeadline = (Get-Date).AddSeconds(30)
+    while (-not (Test-Path -LiteralPath $mismatchPortFile) -and (Get-Date) -lt $mismatchDeadline) {
+        Start-Sleep -Milliseconds 100
+    }
+    if (-not (Test-Path -LiteralPath $mismatchPortFile)) {
+        throw "The HTTPS hostname-mismatch fixture did not start."
+    }
+    $mismatchPort = [IO.File]::ReadAllText($mismatchPortFile).Trim()
+    Invoke-Sample m20_tls_mismatch "live=0" "m20 tls reject PASS" @("m20_tls") -Live 0 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $mismatchPort; ARCSHARP_TLS_TEST_ROOT = $mismatchCertFile; ARCSHARP_HTTPS_EXPECT_FAILURE = "1" }
+    Complete-ParallelWork
+    [IO.File]::WriteAllText($mismatchStopFile, "stop")
+    if (-not $mismatchFixture.WaitForExit(5000)) {
+        Stop-Process -Id $mismatchFixture.Id -Force
+    }
     Invoke-Sample async_shutdown "alloc=13 dead=13 freed=13 live=0" "async shutdown PASS" @("async_shutdown")
     Invoke-Sample memory_owner "alloc=6 dead=6 freed=6 live=0" "memory ownership PASS" @("memory_owner")
     Invoke-Sample ref_array_scope "alloc=14 dead=14 freed=14 live=0" "array ref local PASS" @("ref_array_scope")

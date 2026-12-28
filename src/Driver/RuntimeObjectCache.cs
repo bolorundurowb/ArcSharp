@@ -53,6 +53,26 @@ static class RuntimeObjectCache
             compileArgs.Add("-g");
             compileArgs.Add("-gcodeview");
         }
+        else if (options.Target == "macos-arm64")
+        {
+            var openssl = Environment.GetEnvironmentVariable("ARCSHARP_OPENSSL_PREFIX");
+            if (string.IsNullOrEmpty(openssl))
+            {
+                if (Directory.Exists("/opt/homebrew/opt/openssl@3"))
+                {
+                    openssl = "/opt/homebrew/opt/openssl@3";
+                }
+                else if (Directory.Exists("/usr/local/opt/openssl@3"))
+                {
+                    openssl = "/usr/local/opt/openssl@3";
+                }
+            }
+
+            if (!string.IsNullOrEmpty(openssl))
+            {
+                compileArgs.Add("-I" + Path.Combine(openssl, "include"));
+            }
+        }
 
         compileArgs.Add("-c");
         compileArgs.Add(runtimePath);

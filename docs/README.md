@@ -123,6 +123,7 @@ for supported constructs and known issues.
 - [Synchronisation and concurrent collections](features/synchronisation.md)
 - [Data transformation closeout](features/data-transformation.md)
 - [Networking](features/networking.md)
+- [TLS client transport](features/tls.md)
 - [Parallel tasks: publication protocol](features/parallel-tasks-publication.md)
 - [Parallel tasks: safe reference acquisition](features/parallel-tasks-safe-acquisition.md)
 - [Parallel tasks: native worker pool and unwinding](features/parallel-tasks-worker-pool.md)

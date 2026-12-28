@@ -55,18 +55,9 @@ enum {
     ARC_NET_DNS_CANCELLED_CONSUMED = 4,
     ARC_NET_REQUEST_LIMIT = 64
 };
-
-/* TLS lands in a later M20 step. Until then these keep the poller linkable. */
-static int32_t arc_tls_try_complete(ArcNetRequest* r) {
-    r->error = 10022;
-    r->result = -1;
-    return 1;
-}
-
-static int64_t arc_tls_socket(int64_t id) {
-    (void)id;
-    return -1;
-}
+static int32_t arc_tls_try_complete(ArcNetRequest* r);
+static int64_t arc_tls_socket(int64_t id);
+static int32_t arc_tls_want_write(int64_t id);
 
 static _Thread_local int32_t net_last_error;
 static _Thread_local int32_t net_last_family, net_last_port, net_last_scope;
@@ -1096,18 +1087,19 @@ static void* arc_net_poll_thread(void* unused)
         int nfd = 0;
         for (ArcNetRequest* p = net_head; p; p = p->next) {
             int64_t handle = p->handle;
-            if (p->kind == ARC_NET_TLS_HANDSHAKE || p->kind == ARC_NET_TLS_SEND || p->kind == ARC_NET_TLS_RECV)
-                handle = arc_tls_socket(p->handle);
+            int tls = p->kind == ARC_NET_TLS_HANDSHAKE || p->kind == ARC_NET_TLS_SEND || p->kind == ARC_NET_TLS_RECV;
+            if (tls) handle = arc_tls_socket(p->handle);
+            /* A TLS socket stays writable after the last flight is sent. Waiting
+             * on write readiness as well would busy-loop the poller until the
+             * peer answered, so wait on the direction the session still needs. */
+            int want_write = p->kind == ARC_NET_CONNECT || p->kind == ARC_NET_SEND || p->kind == ARC_NET_SENDTO
+                || p->kind == ARC_NET_TLS_SEND || (tls && arc_tls_want_write(p->handle));
 #ifdef _WIN32
             fds[nfd].fd = (SOCKET)handle;
-            if (p->kind == ARC_NET_TLS_HANDSHAKE) fds[nfd].events = POLLRDNORM | POLLWRNORM;
-            else fds[nfd].events = (p->kind == ARC_NET_CONNECT || p->kind == ARC_NET_SEND || p->kind == ARC_NET_SENDTO || p->kind == ARC_NET_TLS_SEND)
-                ? POLLWRNORM : POLLRDNORM;
+            fds[nfd].events = want_write ? POLLWRNORM : POLLRDNORM;
 #else
             fds[nfd].fd = (int)handle;
-            if (p->kind == ARC_NET_TLS_HANDSHAKE) fds[nfd].events = POLLIN | POLLOUT;
-            else fds[nfd].events = (p->kind == ARC_NET_CONNECT || p->kind == ARC_NET_SEND || p->kind == ARC_NET_SENDTO || p->kind == ARC_NET_TLS_SEND)
-                ? POLLOUT : POLLIN;
+            fds[nfd].events = want_write ? POLLOUT : POLLIN;
 #endif
             nfd++;
         }

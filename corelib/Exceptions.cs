@@ -259,6 +259,20 @@ namespace System
     }
 }
 
+namespace System.Security.Authentication
+{
+    public class AuthenticationException : System.SystemException
+    {
+        public AuthenticationException() : base("Authentication failed.")
+        {
+        }
+
+        public AuthenticationException(string message) : base(message)
+        {
+        }
+    }
+}
+
 namespace System.IO
 {
     public class IOException : System.SystemException
