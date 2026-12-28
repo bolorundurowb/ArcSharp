@@ -27,6 +27,7 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 | `--dump-ownership` | Off | Print reference ownership classifications and moves to stderr. |
 | `--no-bounds` | Off | Leave out array bounds checks. An out-of-range index then reads or writes arbitrary memory. |
 | `--verify` | Off | Build the runtime with its accounting, checks and leak report (`-DARC_VERIFY`). The `[arc]` line, the `ARC_CHECK`, `ARC_LEAKS`, `ARC_STATS` and `ARC_SHARED_STATS` options, and the leak report exist only in such a build. The verification harness uses it. See [Verify build mode](features/verify-build-mode.md). |
+| `--lower-all` | Off | Lower every core library type, including unused ones. The default lowers a core library type when the program or the runtime needs it. See [Reachable lowering](features/reachable-lowering.md). |
 | `-O0`, `-O1`, `-O2`, `-O3` | `-O0` | The LLVM optimisation level for the object file. `-O1` and above run the LLVM optimisation pipeline in-process before the object is written. The `.ll` file contains the original IR. See [LLVM optimisation pipeline](features/optimisation-pipeline.md). |
 | `--nowarn <code>` | None | Suppress a warning across all inputs before `-Werror` applies. Repeat for multiple codes. |
 | `-Werror` | Off | Treat warnings as errors. |
@@ -174,7 +175,7 @@ dotnet bin/Release/net11.0/arcsharp.dll app.cs -o app -Werror --emit-llvm
 | Script | Purpose |
 |---|---|
 | `tools/build-windows.ps1 <file.cs> [-Out <base>] [-Run] [-Clang <path>]` | Build the compiler, then compile one file with `clang` |
-| `tools/verify.ps1 [-Clang <path>]` | Build the compiler and run every sample through the test harness |
+| `tools/verify.ps1 [-Clang <path>] [-Jobs <n>]` | Build the compiler and run every sample through the test harness. `-Jobs 1` keeps compiles sequential. |
 | `tools/env.ps1` | Dot-source it (`. tools\env.ps1`) to put the default LLVM folder on `PATH` and turn off .NET telemetry |
 
 ## Reading the generated IR

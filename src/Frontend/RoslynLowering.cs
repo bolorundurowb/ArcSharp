@@ -23,6 +23,7 @@ sealed partial class RoslynLowering
     private readonly Dictionary<TypeSymbol, Location?> _typeLocations = [];
     private readonly CSharpCompilation _compilation;
     private readonly List<(string file, Diagnostic d)> _diags;
+    private readonly bool _lowerAll;
     private readonly HashSet<(SyntaxTree? tree, int line, int column, string id)> _seen = [];
     private readonly Dictionary<ITypeSymbol, TypeSymbol> _substitution = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<INamedTypeSymbol, TypeSymbol> _named = new(SymbolEqualityComparer.Default);
@@ -59,11 +60,12 @@ sealed partial class RoslynLowering
     private readonly Dictionary<ILocalSymbol, LocalSymbol> _locals = new(SymbolEqualityComparer.Default);
 
     internal RoslynLowering(CSharpCompilation compilation, List<(string file, Diagnostic d)> diags,
-        IReadOnlyDictionary<SyntaxTree, string> origins)
+        IReadOnlyDictionary<SyntaxTree, string> origins, bool lowerAll = false)
     {
         _compilation = compilation;
         _diags = diags;
         _origins = origins;
+        _lowerAll = lowerAll;
         _int = Prim("int");
         _long = Prim("long");
         _bool = Prim("bool");
@@ -113,6 +115,7 @@ sealed partial class RoslynLowering
         foreach (var tree in _compilation.SyntaxTrees)
         {
             var model = _compilation.GetSemanticModel(tree);
+            var coreLibrary = tree.FilePath.StartsWith("corelib/", StringComparison.Ordinal);
             foreach (var declaration in tree.GetRoot().DescendantNodes().OfType<TypeDeclarationSyntax>())
             {
                 if (model.GetDeclaredSymbol(declaration) is not INamedTypeSymbol symbol)
@@ -131,7 +134,21 @@ sealed partial class RoslynLowering
                     continue;
                 }
 
-                EnsureFilled(symbol);
+                // User types stay in the program even when unused, so cycle and
+                // definite-assignment checks still see them. Core library types
+                // are filled when a reachable body or the runtime needs them.
+                if (_lowerAll || !coreLibrary)
+                {
+                    EnsureFilled(symbol);
+                }
+            }
+        }
+
+        foreach (var name in RequiredRuntimeTypes)
+        {
+            if (_compilation.GetTypeByMetadataName(name) is { } runtimeType)
+            {
+                EnsureFilled(runtimeType);
             }
         }
 
@@ -352,6 +369,25 @@ sealed partial class RoslynLowering
 
     private static bool IsSupportedExportReturnType(ITypeSymbol type) =>
         type.SpecialType == SpecialType.System_Void || IsSupportedExportParamType(type);
+
+    // The runtime builds these exceptions, and a failed static constructor
+    // wraps its cause in TypeInitializationException, even when user code
+    // never names the types.
+    private static readonly string[] RequiredRuntimeTypes =
+    [
+        "System.Exception",
+        "System.NullReferenceException",
+        "System.IndexOutOfRangeException",
+        "System.InvalidCastException",
+        "System.DivideByZeroException",
+        "System.OverflowException",
+        "System.ArrayTypeMismatchException",
+        "System.ArgumentNullException",
+        "System.ArgumentOutOfRangeException",
+        "System.FormatException",
+        "System.ArgumentException",
+        "System.TypeInitializationException"
+    ];
 
     private readonly List<BoundMethodBody> _readyBodies = [];
 

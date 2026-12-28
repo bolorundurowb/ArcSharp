@@ -28,6 +28,7 @@ public sealed class Options
     public string Clang = "clang";
     public int OptLevel;
     public bool Verify; // build the runtime with ARC_VERIFY: accounting, checks and the [arc] line
+    public bool LowerAll; // lower every core library type, including unused ones
 }
 
 public static class Compilation
@@ -73,7 +74,7 @@ public static class Compilation
             }
         }
 
-        var program = RoslynFrontend.Bind(o.Inputs, diags, o.Check || o.Library);
+        var program = RoslynFrontend.Bind(o.Inputs, diags, o.Check || o.Library, o.LowerAll);
         diags.RemoveAll(x => x.d.Severity == DiagnosticSeverity.Warning && o.SuppressedWarnings.Contains(x.d.Id));
 
         foreach (var (file, d) in diags)

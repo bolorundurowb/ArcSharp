@@ -23,7 +23,7 @@ static class RuntimeObjectCache
         sources.AddRange(Directory.GetFiles(runtimeDirectory, "*.inc").Order(StringComparer.Ordinal));
 
         var key = BuildKey(options, triple, windows, sources);
-        var cacheDirectory = Path.Combine(Path.GetTempPath(), "arcsharp-runtime-cache");
+        var cacheDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create), "arcsharp-runtime-cache");
         Directory.CreateDirectory(cacheDirectory);
         objectPath = Path.Combine(cacheDirectory, key + (windows ? ".obj" : ".o"));
         if (File.Exists(objectPath))
@@ -44,6 +44,7 @@ static class RuntimeObjectCache
             if (!windows)
             {
                 compileArgs.Add("-fPIC");
+                compileArgs.Add("-fvisibility=hidden");
             }
         }
 
@@ -87,7 +88,7 @@ static class RuntimeObjectCache
     private static string BuildKey(Options options, string triple, bool windows, List<string> sources)
     {
         using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        Append(hasher, "runtime-cache-v1");
+        Append(hasher, "runtime-cache-v2");
         Append(hasher, triple);
         Append(hasher, options.Clang);
         AppendClangIdentity(hasher, options.Clang);

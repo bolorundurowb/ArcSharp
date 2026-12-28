@@ -21,8 +21,7 @@ On the first native link, the compiler hashes:
   Windows
 - `--verify` and `--library`
 
-It compiles the runtime to an object in `%TEMP%/arcsharp-runtime-cache` (or
-the platform temporary directory) and links that object with the program.
+It compiles the runtime to an object under `arcsharp-runtime-cache` in the local application data directory for the current user and links that object with the program.
 A later compile with the same inputs reuses the object. Changing the runtime
 sources, the target, or the verify or library flags produces a new object.
 
