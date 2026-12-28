@@ -1,11 +1,9 @@
 # Networking
 
 M20 adds DNS, sockets, TCP, UDP, URI parsing, a TLS client and HTTP/1.1
-clients and servers. This step delivers the address, endpoint and DNS
-foundations, the socket, TCP and UDP APIs, URI parsing, a TLS client,
-an HTTP client and an HTTP listener. Network operations use the M18
-scheduler: a pending socket, DNS or TLS request does not block the
-cooperative scheduler or occupy a `Task.Run` worker.
+clients and servers. The APIs follow the corresponding .NET types. Network
+operations use the M18 scheduler: a pending socket, DNS or TLS request does
+not block the cooperative scheduler or occupy a `Task.Run` worker.
 
 ## Foundations
 
@@ -78,8 +76,13 @@ accept completes.
 ## Verification
 
 The samples `m20_net_foundations`, `m20_sockets`, `m20_uri`, `m20_tls`,
-`m20_http_client`, `m20_https` and `m20_http` cover IPv4 and IPv6 parsing,
-DNS, loopback TCP and UDP exchanges, URI parsing, a TLS client handshake,
-HTTP client requests against `tools/http-client-fixture.ps1`, HTTPS through
-`HttpClient`, and a loopback `HttpListener` exchange. The fixtures use
-loopback and a scoped test root. They do not use the public internet.
+`m20_http_client`, `m20_https`, `m20_http`, `m20_http_json`,
+`m20_dotnet_client` and `m20_arc_server` cover IPv4 and IPv6 parsing, DNS,
+loopback TCP and UDP exchanges, URI parsing, a TLS client handshake, HTTP
+and HTTPS clients, a loopback `HttpListener` exchange, a JSON request
+round trip, and interoperation with .NET. The HTTPS samples use
+`tools/https-fixture.ps1`. The HTTP client sample uses
+`tools/http-client-fixture.ps1`. Interoperation with .NET uses
+`tools/dotnet-net-fixture.ps1` and a .NET client against the ArcSharp
+server sample. The fixtures use loopback and a scoped test root. They do
+not use the public internet.

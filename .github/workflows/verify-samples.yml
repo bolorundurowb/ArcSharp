@@ -26,6 +26,7 @@ on:
             - 'tools/verify.ps1'
             - 'tools/https-fixture.ps1'
             - 'tools/http-client-fixture.ps1'
+            - 'tools/dotnet-net-fixture.ps1'
             - 'tools/test-release-archive.ps1'
             - 'tools/build-installer.ps1'
             - 'tools/test-installer.ps1'

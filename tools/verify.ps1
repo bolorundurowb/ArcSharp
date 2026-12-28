@@ -1244,6 +1244,7 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     $httpPort = [IO.File]::ReadAllText($httpPortFile).Trim()
     Invoke-Sample m20_http_client "live=3" "m20 http client PASS" @("m20_http_client") -Live 3 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTP_PORT = $httpPort }
     Invoke-Sample m20_http "live=3" "m20 http PASS" @("m20_http") -Live 3 -Environment @{ ARC_CHECK = "1" }
+    Invoke-Sample m20_http_json "live=3" "m20 http json PASS" @("m20_http_json") -Live 3 -Environment @{ ARC_CHECK = "1" }
     Complete-ParallelWork
     [IO.File]::WriteAllText($httpStopFile, "stop")
     if (-not $httpFixture.WaitForExit(5000)) {
@@ -1293,6 +1294,114 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     if (-not $mismatchFixture.WaitForExit(5000)) {
         Stop-Process -Id $mismatchFixture.Id -Force
     }
+    $dotnetDir = Join-Path $build "dotnet-net"
+    New-Item -ItemType Directory -Force -Path $dotnetDir | Out-Null
+    $dotnetPortsFile = Join-Path $dotnetDir "ports.txt"
+    $dotnetStopFile = Join-Path $dotnetDir "stop"
+    $dotnetFixture = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $root "tools/dotnet-net-fixture.ps1"), "-PortsFile", $dotnetPortsFile, "-StopFile", $dotnetStopFile) -PassThru
+    $dotnetDeadline = (Get-Date).AddSeconds(30)
+    while (-not (Test-Path -LiteralPath $dotnetPortsFile) -and (Get-Date) -lt $dotnetDeadline) {
+        Start-Sleep -Milliseconds 100
+    }
+    if (-not (Test-Path -LiteralPath $dotnetPortsFile)) {
+        throw "The .NET network fixture did not start."
+    }
+    $dotnetPorts = @{}
+    foreach ($line in [IO.File]::ReadAllLines($dotnetPortsFile)) {
+        $parts = $line.Split("=")
+        if ($parts.Length -eq 2) { $dotnetPorts[$parts[0]] = $parts[1] }
+    }
+    Invoke-Sample m20_dotnet_client "live=13" "m20 dotnet client PASS" @("m20_dotnet_client") -Live 13 -Environment @{
+        ARC_CHECK = "1"
+        ARCSHARP_DOTNET_HTTP_PORT = $dotnetPorts["http"]
+        ARCSHARP_DOTNET_TCP_PORT = $dotnetPorts["tcp"]
+        ARCSHARP_DOTNET_UDP_PORT = $dotnetPorts["udp"]
+    }
+    Complete-ParallelWork
+    [IO.File]::WriteAllText($dotnetStopFile, "stop")
+    if (-not $dotnetFixture.WaitForExit(5000)) {
+        Stop-Process -Id $dotnetFixture.Id -Force
+    }
+    $arcServerBase = Join-Path $build "out/m20_arc_server"
+    $arcServerExe = $arcServerBase + $(if ($Target -eq "windows") { ".exe" } else { "" })
+    $arcServerBuild = Invoke-Captured @($dll, (Join-Path $root "samples/m20_arc_server.cs"), "-o", $arcServerBase,
+        "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--verify", "-O$OptLevel")
+    $arcServerPortFile = Join-Path $build "arc-server-ports.txt"
+    if (Test-Path -LiteralPath $arcServerPortFile) { Remove-Item -LiteralPath $arcServerPortFile -Force }
+    $arcServerOk = $false
+    $arcServerDetail = "compiler exit=$($arcServerBuild.ExitCode)"
+    $arcServerOutput = $arcServerBuild.Out + $arcServerBuild.Err
+    if ($arcServerBuild.ExitCode -eq 0) {
+        $arcStart = New-Object System.Diagnostics.ProcessStartInfo
+        $arcStart.FileName = $arcServerExe
+        $arcStart.WorkingDirectory = $root
+        $arcStart.UseShellExecute = $false
+        $arcStart.RedirectStandardOutput = $true
+        $arcStart.RedirectStandardError = $true
+        $arcStart.CreateNoWindow = $true
+        $arcStart.EnvironmentVariables["ARC_CHECK"] = "1"
+        $arcStart.EnvironmentVariables["ARCSHARP_PORT_FILE"] = $arcServerPortFile
+        $arcServer = New-Object System.Diagnostics.Process
+        $arcServer.StartInfo = $arcStart
+        [void]$arcServer.Start()
+        $arcOut = $arcServer.StandardOutput.ReadToEndAsync()
+        $arcErr = $arcServer.StandardError.ReadToEndAsync()
+        $arcDeadline = (Get-Date).AddSeconds(30)
+        while (-not (Test-Path -LiteralPath $arcServerPortFile) -and -not $arcServer.HasExited -and (Get-Date) -lt $arcDeadline) {
+            Start-Sleep -Milliseconds 50
+        }
+        if (Test-Path -LiteralPath $arcServerPortFile) {
+            $arcPorts = @{}
+            foreach ($line in [IO.File]::ReadAllLines($arcServerPortFile)) {
+                $parts = $line.Split("=")
+                if ($parts.Length -eq 2) { $arcPorts[$parts[0]] = $parts[1] }
+            }
+            try {
+                $httpRequest = [System.Net.HttpWebRequest]::Create("http://127.0.0.1:$($arcPorts['http'])/hello")
+                $httpResponse = $httpRequest.GetResponse()
+                $httpReader = New-Object System.IO.StreamReader($httpResponse.GetResponseStream())
+                $httpBody = $httpReader.ReadToEnd()
+                $httpReader.Close()
+                $httpResponse.Close()
+                $tcpClient = [System.Net.Sockets.TcpClient]::new()
+                $tcpClient.Connect("127.0.0.1", [int]$arcPorts["tcp"])
+                $tcpStream = $tcpClient.GetStream()
+                $tcpPayload = [Text.Encoding]::UTF8.GetBytes("hello-tcp")
+                $tcpStream.Write($tcpPayload, 0, $tcpPayload.Length)
+                $tcpBuffer = New-Object byte[] 32
+                $tcpRead = $tcpStream.Read($tcpBuffer, 0, $tcpBuffer.Length)
+                $tcpText = [Text.Encoding]::UTF8.GetString($tcpBuffer, 0, $tcpRead)
+                $tcpClient.Close()
+                $udpClient = [System.Net.Sockets.UdpClient]::new()
+                $udpPayload = [Text.Encoding]::UTF8.GetBytes("hello-udp")
+                [void]$udpClient.Send($udpPayload, $udpPayload.Length, "127.0.0.1", [int]$arcPorts["udp"])
+                $udpRemote = [System.Net.IPEndPoint]::new([System.Net.IPAddress]::Any, 0)
+                $udpBytes = $udpClient.Receive([ref]$udpRemote)
+                $udpText = [Text.Encoding]::UTF8.GetString($udpBytes)
+                $udpClient.Close()
+                if (-not $arcServer.WaitForExit(15000)) {
+                    $arcServer.Kill()
+                }
+                $arcStdout = $arcOut.GetAwaiter().GetResult()
+                $arcStderr = $arcErr.GetAwaiter().GetResult()
+                $arcLine = ($arcStderr -split "`r?`n" | Where-Object { $_ -match '\[arc\] alloc=' }) -join ""
+                $arcServerOk = ($arcServer.ExitCode -eq 0) -and ($httpBody -eq "hello-from-arcsharp") -and ($tcpText -eq "hello-tcp") -and ($udpText -eq "hello-udp") -and ($arcStdout -match "m20 arc server PASS") -and ($arcLine -cmatch '^\[arc\] alloc=(\d+) dead=(\d+) freed=\2 live=13$') -and ($arcStderr -notmatch '\[arc-check\]')
+                $arcServerDetail = "exit=$($arcServer.ExitCode) $arcLine"
+                $arcServerOutput = $arcStdout + $arcStderr
+            }
+            catch {
+                if (-not $arcServer.HasExited) { $arcServer.Kill() }
+                $arcServerDetail = $_.Exception.Message
+                $arcServerOutput = $arcOut.GetAwaiter().GetResult() + $arcErr.GetAwaiter().GetResult()
+            }
+        }
+        else {
+            if (-not $arcServer.HasExited) { $arcServer.Kill() }
+            $arcServerDetail = "port file missing"
+            $arcServerOutput = $arcOut.GetAwaiter().GetResult() + $arcErr.GetAwaiter().GetResult()
+        }
+    }
+    Write-SdkResult "m20/dotnet-server" $arcServerOk $arcServerDetail $arcServerOutput
     Invoke-Sample async_shutdown "alloc=13 dead=13 freed=13 live=0" "async shutdown PASS" @("async_shutdown")
     Invoke-Sample memory_owner "alloc=6 dead=6 freed=6 live=0" "memory ownership PASS" @("memory_owner")
     Invoke-Sample ref_array_scope "alloc=14 dead=14 freed=14 live=0" "array ref local PASS" @("ref_array_scope")

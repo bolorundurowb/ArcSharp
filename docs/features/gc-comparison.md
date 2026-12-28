@@ -569,6 +569,23 @@ workloads and all 15 ArcSharp runs reported `live=0`.
 | churn | ArcSharp | 275.1 ms | 35.9 MiB | 34.9 MiB |
 | churn | .NET | 92.5 ms | 60.8 MiB | 44.2 MiB |
 
+## M20 closeout medians (28 December 2026)
+
+`tools/compare-gc.ps1 -Runs 5` ran on Windows x64 with .NET SDK 11.0.101
+and Clang 22.1.8. Checksums matched across both runtimes for all three
+workloads and all 15 ArcSharp runs reported `live=0`. The empty process is
+larger than the M19 baseline because every executable now links the socket
+and TLS runtime.
+
+| Workload | Runtime | Median elapsed | Median peak working set | Median peak private commit |
+|---|---|---:|---:|---:|
+| baseline | ArcSharp | 20.5 ms | 5.2 MiB | 0.9 MiB |
+| baseline | .NET | 58.9 ms | 22.9 MiB | 6.3 MiB |
+| retained | ArcSharp | 105.5 ms | 26.3 MiB | 23.8 MiB |
+| retained | .NET | 73.8 ms | 35.2 MiB | 18.7 MiB |
+| churn | ArcSharp | 279.1 ms | 36.9 MiB | 35.1 MiB |
+| churn | .NET | 90.6 ms | 60.9 MiB | 44.2 MiB |
+
 ---
 
 ## What the original numbers support

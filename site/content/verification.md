@@ -24,6 +24,8 @@ GitHub Actions runs `tools/verify.ps1` on every pull request targeting `master` 
 
 ### Latest recorded runs
 
+- **M20 networking integration (28 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **382 passed, 0 failed**, including `m20_http_json` (`m20 http json PASS`, `[arc] alloc=1552 dead=1549 freed=1549 live=3`), `m20_dotnet_client` (`m20 dotnet client PASS`, `[arc] alloc=653 dead=640 freed=640 live=13`) and `m20/dotnet-server` (`m20 arc server PASS`, `[arc] alloc=468 dead=455 freed=455 live=13`). Concurrent HTTP allocation counts can vary, so the harness checks `live` for those samples. Linux and macOS were not run on this machine. Five-run GC comparison medians are recorded on this page. M20 remains in progress until the four native CI targets pass.
+
 - **M20 HTTP server (28 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **379 passed, 0 failed**, including `m20_http` (`m20 http PASS`, `[arc] alloc=5694 dead=5691 freed=5691 live=3`). The surviving objects are the Unicode tables used by URI parsing. Linux and macOS were not run on this machine.
 
 - **M20 HTTP client (28 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **378 passed, 0 failed**, including `m20_http_client` (`m20 http client PASS`, `[arc] alloc=4738 dead=4735 freed=4735 live=3`) and `m20_https` (`m20 https PASS`, `[arc] alloc=535 dead=532 freed=532 live=3`). The surviving objects are the Unicode tables used by URI parsing. Request timing can change the HTTP client allocation count, so the harness checks `live=3`. Linux and macOS were not run on this machine.
@@ -97,6 +99,19 @@ With `ARC_STATS=1`, the M3 lifetime pass reduced total strong retains across the
 - **`baseline`:** prints a line and exits (startup and empty runtime footprint).
 - **`retained`:** allocates 50 buckets of 8,000 objects (400,000 live objects) and holds them until `Main` returns.
 - **`churn`:** holds the retained set, then allocates and replaces 5 successive batches of 25 buckets × 8,000 objects (1,400,360 total allocations).
+
+### M20 closeout medians (28 December 2026)
+
+Windows x64, .NET SDK 11.0.101, Clang 22.1.8, 5 measured runs after 2 warm-ups (`tools\compare-gc.ps1 -Runs 5`). Checksums matched and all 15 ArcSharp runs reported `live=0`. The empty process is larger than the M19 baseline because every executable now links the socket and TLS runtime.
+
+| Workload | Runtime | Median elapsed | Peak working set | Peak private commit |
+|---|---|---:|---:|---:|
+| `baseline` | ArcSharp | 20.5 ms | 5.2 MiB | 0.9 MiB |
+| `baseline` | .NET | 58.9 ms | 22.9 MiB | 6.3 MiB |
+| `retained` | ArcSharp | 105.5 ms | 26.3 MiB | 23.8 MiB |
+| `retained` | .NET | 73.8 ms | 35.2 MiB | 18.7 MiB |
+| `churn` | ArcSharp | 279.1 ms | 36.9 MiB | 35.1 MiB |
+| `churn` | .NET | 90.6 ms | 60.9 MiB | 44.2 MiB |
 
 ### M19 closeout medians (26 December 2026)
 
