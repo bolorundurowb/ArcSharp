@@ -1,7 +1,7 @@
 # ArcSharp — Verification Results
 
 Run `pwsh -NoProfile -File tools/verify.ps1` on a supported host. After the
-SDK checks, independent samples compile together; pass `-Jobs 1` to keep the
+SDK checks, independent samples compile together using a pool of compiler servers; pass `-Jobs 1` to keep the
 old sequential order. The harness
 selects the native target by default. CI passes `-Target` explicitly for each
 runner. `-Clang <path>` overrides the default, which is
@@ -9,7 +9,7 @@ runner. `-Clang <path>` overrides the default, which is
 See [Getting started](getting-started.md) for the prerequisites.
 
 The harness builds the compiler with the .NET 11 SDK selected by `global.json`,
-checks one `--check --lower-all` build so unused core library types still lower,
+starts compiler servers on demand, checks one `--check --lower-all` build so unused core library types still lower,
 builds each sample's LLVM module in memory, writes the object file through the LLVM C API
 after running the [LLVM optimisation pipeline](features/optimisation-pipeline.md)
 (`-O2` by default; pass `-OptLevel 0` for the unoptimised build, which the

@@ -57,6 +57,8 @@ try {
     $runtime = Join-Path $root "runtime/arc_runtime.c"
     $script:pass = 0
     $script:fail = 0
+    $script:idleServers = [System.Collections.Generic.Stack[object]]::new()
+    $script:servers = [System.Collections.Generic.List[object]]::new()
     $script:parallelEnabled = $false
     $script:parallelWork = New-Object System.Collections.Generic.List[object]
     $script:parallelLimit = if ($Jobs -gt 0) { $Jobs } else { [Math]::Max(1, [Environment]::ProcessorCount) }
@@ -65,9 +67,91 @@ try {
     # and PowerShell 7 does the same while ErrorActionPreference is Stop.
     # The compiler writes progress lines such as "[arcsharp] wrote ..." there,
     # so read both streams from the process instead of calling dotnet directly.
+    function ConvertTo-CompilerServerJson {
+        param([string[]] $CompilerArgs, [hashtable] $Environment)
+        $encoded = foreach ($argument in $CompilerArgs) {
+            $escaped = ([string]$argument).Replace('\', '\\').Replace('"', '\"').Replace("`r", '\r').Replace("`n", '\n').Replace("`t", '\t')
+            '"' + $escaped + '"'
+        }
+        $json = '{"args":[' + ($encoded -join ',') + ']'
+        if ($null -ne $Environment) {
+            $pairs = foreach ($key in $Environment.Keys) {
+                $name = ([string]$key).Replace('\', '\\').Replace('"', '\"')
+                if ($null -eq $Environment[$key]) {
+                    '"' + $name + '":null'
+                } else {
+                    $value = ([string]$Environment[$key]).Replace('\', '\\').Replace('"', '\"').Replace("`r", '\r').Replace("`n", '\n').Replace("`t", '\t')
+                    '"' + $name + '":"' + $value + '"'
+                }
+            }
+            $json += ',"environment":{' + ($pairs -join ',') + '}'
+        }
+        return $json + '}'
+    }
+
+    function Start-CompilerServer {
+        $start = New-Object System.Diagnostics.ProcessStartInfo
+        $start.FileName = "dotnet"
+        $start.WorkingDirectory = $root
+        $start.UseShellExecute = $false
+        $start.RedirectStandardInput = $true
+        $start.RedirectStandardOutput = $true
+        $start.RedirectStandardError = $true
+        $start.CreateNoWindow = $true
+        $start.Arguments = '"' + $dll + '" --server'
+        $utf8 = New-Object System.Text.UTF8Encoding $false
+        if ($null -ne $start.PSObject.Properties["StandardInputEncoding"]) {
+            $start.StandardInputEncoding = $utf8
+            $start.StandardOutputEncoding = $utf8
+            $start.StandardErrorEncoding = $utf8
+        }
+        $process = New-Object System.Diagnostics.Process
+        $process.StartInfo = $start
+        [void]$process.Start()
+        $script:servers.Add($process)
+        [void]$process.StandardError.ReadToEndAsync()
+        return $process
+    }
+
+    function Stop-CompilerServer {
+        foreach ($server in $script:servers) {
+            try {
+                $server.StandardInput.Close()
+                if (-not $server.WaitForExit(5000)) { $server.Kill() }
+            } catch {
+                try { $server.Kill() } catch { }
+            } finally {
+                $server.Dispose()
+            }
+        }
+    }
+
+    function Invoke-CompilerServer {
+        param([string[]] $CompilerArgs, [hashtable] $Environment)
+        $work = Start-Captured (@($dll) + $CompilerArgs) $Environment
+        return Wait-Captured $work
+    }
+
+    function Wait-Captured {
+        param($Work)
+        $line = $Work.Response.GetAwaiter().GetResult()
+        if ($null -eq $line) {
+            return @{ Out = ""; Err = "error: compiler server exited"; ExitCode = 1 }
+        }
+
+        $script:idleServers.Push($Work.Server)
+        $response = $line | ConvertFrom-Json
+        return @{ Out = [string]$response.out; Err = [string]$response.err; ExitCode = [int]$response.exitCode }
+    }
+
     function Invoke-Captured {
         param([string[]] $Arguments, [hashtable] $Environment, [string] $Executable = "dotnet",
             [byte[]] $StandardInput)
+        if ($Executable -eq "dotnet" -and $Arguments.Count -ge 1 -and $Arguments[0] -eq $dll -and -not $PSBoundParameters.ContainsKey("StandardInput")) {
+            $compilerArgs = if ($Arguments.Count -gt 1) { $Arguments[1..($Arguments.Count - 1)] } else { @() }
+            return Invoke-CompilerServer $compilerArgs $Environment
+        }
+
         $start = New-Object System.Diagnostics.ProcessStartInfo
         $start.FileName = $Executable
         $start.WorkingDirectory = $root
@@ -130,42 +214,11 @@ try {
     }
 
     function Start-Captured {
-        param([string[]] $Arguments, [hashtable] $Environment, [string] $Executable = "dotnet")
-        $start = New-Object System.Diagnostics.ProcessStartInfo
-        $start.FileName = $Executable
-        $start.WorkingDirectory = $root
-        $start.UseShellExecute = $false
-        $start.RedirectStandardOutput = $true
-        $start.RedirectStandardError = $true
-        $start.CreateNoWindow = $true
-        if ($null -ne $Environment) {
-            foreach ($key in $Environment.Keys) {
-                if ($null -eq $Environment[$key]) {
-                    $start.EnvironmentVariables.Remove($key)
-                } else {
-                    $start.EnvironmentVariables[$key] = [string]$Environment[$key]
-                }
-            }
-        }
-        $start.Arguments = ($Arguments | ForEach-Object {
-            '"' + ($_ -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"'
-        }) -join ' '
-        $process = New-Object System.Diagnostics.Process
-        $process.StartInfo = $start
-        [void]$process.Start()
-        return @{
-            Process = $process
-            Stdout = $process.StandardOutput.ReadToEndAsync()
-            Stderr = $process.StandardError.ReadToEndAsync()
-        }
-    }
-
-    function Wait-Captured {
-        param($Work)
-        [void]$Work.Process.WaitForExit()
-        [void]$Work.Stdout.Wait()
-        [void]$Work.Stderr.Wait()
-        return @{ Out = $Work.Stdout.Result; Err = $Work.Stderr.Result; ExitCode = $Work.Process.ExitCode }
+        param([string[]] $Arguments, [hashtable] $Environment)
+        $server = if ($script:idleServers.Count) { $script:idleServers.Pop() } else { Start-CompilerServer }
+        $compilerArgs = @($Arguments | Select-Object -Skip 1)
+        $server.StandardInput.WriteLine((ConvertTo-CompilerServerJson $compilerArgs $Environment))
+        return @{ Server = $server; Response = $server.StandardOutput.ReadLineAsync() }
     }
 
     function Complete-ParallelWork {
@@ -1451,8 +1504,8 @@ Invoke-MustFail lambda_ref_parameter "ARC3001" @("lambda_ref_parameter")
     if ($script:fail -ne 0) { exit 1 }
 }
 finally {
-    if (Get-Command Complete-ParallelWork -ErrorAction SilentlyContinue) {
-        Complete-ParallelWork
+    if (Get-Command Stop-CompilerServer -ErrorAction SilentlyContinue) {
+        Stop-CompilerServer
     }
     Pop-Location
 }

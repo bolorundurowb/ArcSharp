@@ -96,6 +96,7 @@ for supported constructs and known issues.
 - [LLVM C API object writer](features/llvm-c-api.md)
 - [LLVM optimisation pipeline](features/optimisation-pipeline.md)
 - [Verify build mode](features/verify-build-mode.md)
+- [Compiler server](features/compiler-server.md)
 - [Shared CI checks](features/shared-ci-checks.md)
 - [Runtime object cache](features/runtime-object-cache.md)
 - [Parallel verification](features/parallel-verify.md)

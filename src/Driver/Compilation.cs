@@ -33,6 +33,11 @@ public sealed class Options
 
 public static class Compilation
 {
+    // The compiler server redirects child output so --run stays inside one
+    // request and does not mix with the JSON protocol on stdout.
+    internal static bool CaptureChildOutput;
+    internal static Dictionary<string, string?>? ChildEnvironment;
+
     public static int Run(Options o)
     {
         if (o.Inputs.Count == 0)
@@ -260,6 +265,28 @@ public static class Compilation
             psi.ArgumentList.Add(a);
         }
 
+        if (CaptureChildOutput)
+        {
+            psi.RedirectStandardInput = true;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+        }
+
+        if (ChildEnvironment != null)
+        {
+            foreach (var pair in ChildEnvironment)
+            {
+                if (pair.Value is null)
+                {
+                    psi.Environment.Remove(pair.Key);
+                }
+                else
+                {
+                    psi.Environment[pair.Key] = pair.Value;
+                }
+            }
+        }
+
         try
         {
             using var process = Process.Start(psi);
@@ -267,6 +294,17 @@ public static class Compilation
             {
                 Console.Error.WriteLine($"error: could not run '{file}'");
                 return 2;
+            }
+
+            if (CaptureChildOutput)
+            {
+                process.StandardInput.Close();
+                var stdout = process.StandardOutput.ReadToEndAsync();
+                var stderr = process.StandardError.ReadToEndAsync();
+                process.WaitForExit();
+                Console.Out.Write(stdout.Result);
+                Console.Error.Write(stderr.Result);
+                return process.ExitCode;
             }
 
             process.WaitForExit();

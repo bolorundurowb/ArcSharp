@@ -31,6 +31,7 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 | `-O0`, `-O1`, `-O2`, `-O3` | `-O0` | The LLVM optimisation level for the object file. `-O1` and above run the LLVM optimisation pipeline in-process before the object is written. The `.ll` file contains the original IR. See [LLVM optimisation pipeline](features/optimisation-pipeline.md). |
 | `--nowarn <code>` | None | Suppress a warning across all inputs before `-Werror` applies. Repeat for multiple codes. |
 | `-Werror` | Off | Treat warnings as errors. |
+| `--server` | Off | Keep the compiler process alive and accept JSON compile requests on standard input. See [Compiler server](features/compiler-server.md). |
 | `-h`, `--help` | | Print a one-line usage summary. |
 
 The options `-o`, `--target`, `--runtime`, `--clang`, `--nowarn` and `--origin` require values. A
