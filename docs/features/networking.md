@@ -2,10 +2,10 @@
 
 M20 adds DNS, sockets, TCP, UDP, URI parsing, a TLS client and HTTP/1.1
 clients and servers. This step delivers the address, endpoint and DNS
-foundations, the socket, TCP and UDP APIs, URI parsing and a TLS client.
-Network operations use the M18 scheduler: a pending socket, DNS or TLS
-request does not block the cooperative scheduler or occupy a `Task.Run`
-worker.
+foundations, the socket, TCP and UDP APIs, URI parsing, a TLS client and
+an HTTP client. Network operations use the M18 scheduler: a pending
+socket, DNS or TLS request does not block the cooperative scheduler or
+occupy a `Task.Run` worker.
 
 ## Foundations
 
@@ -45,12 +45,26 @@ that constructs a `Uri` reports those objects as live at exit.
 
 See [TLS client transport](tls.md). Certificate-chain and hostname validation
 stay enabled. A fixture may set `ARCSHARP_TLS_TEST_ROOT` to an extra trust
-root for that process.
+root for that process. `HttpClient` uses `SslStream` for an `https` URI and
+wraps a handshake failure in `HttpRequestException`.
+
+## HTTP client
+
+`HttpClient` supports GET, POST, PUT and DELETE through `SendAsync` and the
+convenience methods, request and response headers, `StringContent`,
+`ByteArrayContent` and `StreamContent`, content-length and chunked responses,
+bounded redirects, a size limit and a timeout. Connections close after each
+response.
+
+HTTP reads and writes use asynchronous socket operations. A synchronous
+`NetworkStream` read waits on the calling thread and can stall the scheduler
+if the peer has not yet written.
 
 ## Verification
 
-The samples `m20_net_foundations`, `m20_sockets`, `m20_uri` and `m20_tls`
-cover IPv4 and IPv6 parsing, DNS, loopback TCP and UDP exchanges, URI
-parsing, a TLS client handshake against `tools/https-fixture.ps1`, and
-rejected certificates. The HTTPS fixture uses a scoped test root and does
-not use the public internet.
+The samples `m20_net_foundations`, `m20_sockets`, `m20_uri`, `m20_tls`,
+`m20_http_client` and `m20_https` cover IPv4 and IPv6 parsing, DNS, loopback
+TCP and UDP exchanges, URI parsing, a TLS client handshake, HTTP client
+requests against `tools/http-client-fixture.ps1`, and HTTPS through
+`HttpClient`. The fixtures use loopback and a scoped test root. They do not
+use the public internet.

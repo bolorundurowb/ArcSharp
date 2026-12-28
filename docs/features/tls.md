@@ -25,7 +25,8 @@ certificate. The platform trust store is the default. A fixture may set
 `ARCSHARP_TLS_TEST_ROOT` to a PEM or DER file that holds an extra trust root
 for that process only. The environment variable does not disable validation.
 
-Handshake failure raises `AuthenticationException`.
+Handshake failure raises `AuthenticationException`. The HTTPS client wraps
+that failure in `HttpRequestException`.
 
 ## Ownership
 

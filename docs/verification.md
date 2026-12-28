@@ -47,6 +47,23 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
+## M20 HTTP client (28 December 2026)
+
+The full Windows x64 verification harness reported **378 passed, 0 failed**
+(.NET SDK 11.0.101, Clang 22.1.8). Linux and macOS were not run on this
+machine. The HTTP client samples printed:
+
+| Sample | Output | Accounting |
+|---|---|---|
+| `m20_http_client` | `m20 http client PASS` | `alloc=4738 dead=4735 freed=4735 live=3` |
+| `m20_https` | `m20 https PASS` | `alloc=535 dead=532 freed=532 live=3` |
+| `m20_https_reject` | `m20 https reject PASS` | `alloc=125 dead=122 freed=122 live=3` |
+| `m20_https_mismatch` | `m20 https reject PASS` | `alloc=125 dead=122 freed=122 live=3` |
+
+The surviving objects are the Unicode tables used by URI parsing. Request
+timing can change the HTTP client allocation count, so the harness checks
+`live=3` for `m20_http_client`.
+
 ## M20 URI and TLS (28 December 2026)
 
 The full Windows x64 verification harness reported **374 passed, 0 failed**
