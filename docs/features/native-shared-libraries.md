@@ -27,7 +27,7 @@ The output extension depends on `--target`:
 Set `<OutputType>Library</OutputType>` in an `ArcSharp.Sdk` project:
 
 ```xml
-<Project Sdk="ArcSharp.Sdk/0.4.0">
+<Project Sdk="ArcSharp.Sdk/0.4.2">
   <PropertyGroup>
     <OutputType>Library</OutputType>
   </PropertyGroup>
