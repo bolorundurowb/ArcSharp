@@ -129,7 +129,7 @@ succeeds. The library prints `library state finalised` and reports
 ## Implementation decisions
 
 - **No `main` function in library mode.** When `--library` is set, Roslyn binds with `OutputKind.DynamicallyLinkedLibrary` so `Main` is not required, and the LLVM emitter omits the executable `main` wrapper.
-- **Position-independent code.** `LlvmObjectWriter` already emits PIC object files, and Clang compiles `runtime/arc_runtime.c` with `-fPIC` on Linux and macOS targets.
+- **Position-independent code.** `LlvmObjectWriter` already emits PIC object files, and Clang compiles `runtime/arc_runtime.c` with `-fPIC` on Linux and macOS targets. That runtime object is cached and reused; see [Runtime object cache](runtime-object-cache.md).
 - **Incremental SDK builds.** `OutputType` is included in the SDK's build settings fingerprint so switching between `Exe` and `Library` triggers a rebuild.
 
 ## Verification

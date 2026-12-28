@@ -4,11 +4,6 @@ static class CommandLine
 {
     public static int Run(string[] args)
     {
-        if (args.Length == 1 && args[0] == "--server")
-        {
-            return CompilerServer.Run();
-        }
-
         if (!TryExpandResponseFiles(args, out var arguments))
         {
             return 2;
@@ -79,6 +74,7 @@ static class CommandLine
                 case "--dump-ownership": o.DumpOwnership = true; break;
                 case "--run": o.Run = true; break;
                 case "--no-bounds": o.BoundsChecks = false; break;
+                case "--lower-all": o.LowerAll = true; break;
                 case "--verify": o.Verify = true; break;
                 case "-Werror": o.WarnAsError = true; break;
                 case "--runtime":
@@ -108,7 +104,7 @@ static class CommandLine
                 case "-h":
                 case "--help":
                     Console.WriteLine(
-                        "usage: arcsharp <input.cs> [input2.cs ...] [@file] [--origin label] [-o name] [--target windows|linux-x64|linux-arm64|macos-arm64] [--library] [--check] [--emit-llvm] [--dump-ownership] [--run] [--no-bounds] [--verify] [-O0|-O1|-O2|-O3] [-Werror] [--nowarn code] [--runtime path] [--clang path] [--server]");
+                        "usage: arcsharp <input.cs> [input2.cs ...] [@file] [--origin label] [-o name] [--target windows|linux-x64|linux-arm64|macos-arm64] [--library] [--check] [--emit-llvm] [--dump-ownership] [--run] [--no-bounds] [--verify] [--lower-all] [-O0|-O1|-O2|-O3] [-Werror] [--nowarn code] [--runtime path] [--clang path] [--server]");
                     return 0;
                 default:
                     if (a.StartsWith('-'))

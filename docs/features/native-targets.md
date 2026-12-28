@@ -22,7 +22,10 @@ layout and ARC rules.
 
 The CI jobs compile and run every sample with ARC checking enabled. They check
 output, exit codes and ARC accounting, then report failures independently for
-each architecture. See [Verification](../verification.md) for recorded results
+each architecture. Platform-independent checks run once on Linux x64. A new push to a pull request cancels the previous
+`Verify samples` run for that pull request, so superseded four-platform
+matrices do not keep occupying runners. Tagged release runs are not cancelled.
+See [Verification](../verification.md) for recorded results
 and [Getting started](../getting-started.md) for native toolchain setup. The
 [GitHub-hosted runner reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
 lists the runner architectures.

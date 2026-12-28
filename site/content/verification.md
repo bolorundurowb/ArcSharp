@@ -5,7 +5,7 @@ description: The end-to-end verification harness, four-platform native CI matrix
 
 # Verification and benchmarks
 
-ArcSharp's single test gate is `tools/verify.ps1`, which builds the compiler, starts `arcsharp --server`, and sends each compiler invocation through that process. It compiles and executes every sample natively, checks exact stdout, exit codes, and `[arc]` accounting, verifies must-fail diagnostics, runs the Roslyn analyser and language server xUnit suites, checks `ref/ArcSharp.References.Check`, and tests `ArcSharp.Sdk` (including incremental builds and release builds).
+ArcSharp's single test gate is `tools/verify.ps1`, which builds the compiler, compiles and executes every sample natively, checks exact stdout, exit codes, and `[arc]` accounting, verifies must-fail diagnostics, runs the Roslyn analyser and language server xUnit suites, checks `ref/ArcSharp.References.Check`, and tests `ArcSharp.Sdk` (including incremental builds and release builds). It also runs one `--check --lower-all` build so unused core library types still lower. After the SDK checks, independent samples compile together using a pool of compiler servers. Native links reuse a cached runtime object when the C sources, target and defines match.
 
 Library checks cover [diagnostic origins](/diagnostics), duplicate types, cross-library cycles and warning suppression under `-Werror`. The harness checks `ARC2018` on labelled declarations and runs a multi-file program that calls an `internal` library method.
 
@@ -13,7 +13,7 @@ The [local source reference](/projects-and-tooling#local-source-references) chec
 
 ## Verification harness and CI matrix
 
-GitHub Actions runs `tools/verify.ps1` on every pull request targeting `master` across all four native targets:
+GitHub Actions runs `tools/verify.ps1` on every pull request targeting `master` across all four native targets. Platform-independent checks run once on Linux x64. A later push to the same pull request cancels the previous matrix run.
 
 | Platform | Target flag | Runner |
 |---|---|---|

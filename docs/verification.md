@@ -1,19 +1,22 @@
 # ArcSharp — Verification Results
 
-Run `pwsh -NoProfile -File tools/verify.ps1` on a supported host. The harness
+Run `pwsh -NoProfile -File tools/verify.ps1` on a supported host. After the
+SDK checks, independent samples compile together using a pool of compiler servers; pass `-Jobs 1` to keep the
+old sequential order. The harness
 selects the native target by default. CI passes `-Target` explicitly for each
 runner. `-Clang <path>` overrides the default, which is
 `C:/Program Files/LLVM/bin/clang.exe` on Windows and `clang` on `PATH` elsewhere.
 See [Getting started](getting-started.md) for the prerequisites.
 
 The harness builds the compiler with the .NET 11 SDK selected by `global.json`,
-starts `arcsharp --server`, and sends each compiler invocation through that
-process. It builds each sample's LLVM module in memory, writes the object file through the LLVM C API
+starts compiler servers on demand, checks one `--check --lower-all` build so unused core library types still lower,
+builds each sample's LLVM module in memory, writes the object file through the LLVM C API
 after running the [LLVM optimisation pipeline](features/optimisation-pipeline.md)
 (`-O2` by default; pass `-OptLevel 0` for the unoptimised build, which the
 harness also exercises by omitting the optimisation flag for two samples each
 run), and uses `clang` to link it
-with `runtime/arc_runtime.c` into a native executable,
+with `runtime/arc_runtime.c` into a native executable. The compiler reuses a
+cached runtime object when the sources, target and defines match,
 runs it, and checks program output, exit status,
 and ARC accounting. It checks that native sample builds leave no `.ll` file
 and that the emit-only warning checks produce one. It runs every sample with [ARC checking](features/arc-checking-mode.md)
@@ -22,6 +25,12 @@ warnings, runs the analyser and [language server](features/language-server.md)
 unit tests, and checks the reference assembly
 surface, including the exception, delegate and task APIs from `corelib/`. The
 CI matrix includes Windows x64, Linux x64, Linux ARM64 and macOS ARM64.
+A separate Linux x64 job runs the platform-independent checks once: analyser
+and language-server tests, the reference surface, must-fail diagnostics,
+command-line errors, and cycle warnings. Each native job still compiles and
+runs every sample. Local `tools/verify.ps1` runs both sets by default.
+Pass `-Scope Shared` or `-Scope Native` to run one set.
+A later push to the same pull request cancels the previous matrix run.
 All four jobs passed for the M13 closeout on
 [PR #66](https://github.com/bolorundurowb/ArcSharp/actions/runs/48599624389).
 The tables below record the earlier Windows x64 baseline.

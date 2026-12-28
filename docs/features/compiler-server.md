@@ -37,5 +37,7 @@ core library, and writes its own output files. A failed compile does not
 change the next request. `--emit-llvm`, `--check`, `--library` and `--verify`
 behave as they do on the ordinary command line.
 
-`tools/verify.ps1` starts the server after it builds the compiler, sends every
-compiler invocation through it, and stops the server when the harness ends.
+`tools/verify.ps1` starts servers on demand and reuses idle servers across
+samples. Each server processes one request at a time. The harness stops all
+servers on exit. Child processes receive end of input so they cannot consume
+protocol messages.
