@@ -590,7 +590,8 @@ static SurfaceCase[] Cases() =>
                 IPAddress loopback = IPAddress.Loopback;
                 IPEndPoint endpoint = new IPEndPoint(loopback, 80);
                 IPAddress[] addresses = await Dns.GetHostAddressesAsync("127.0.0.1");
-                return endpoint.ToString() + addresses[0].ToString();
+                TcpListener listener = new TcpListener(loopback, 0);
+                return endpoint.ToString() + addresses[0].ToString() + listener.ToString();
             }
         }
         """),

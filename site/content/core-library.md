@@ -229,7 +229,7 @@ A closeout program parses records, sorts them with `IComparer<T>`, sums them on 
 
 ## Networking
 
-M20 starts with `IPAddress`, `IPEndPoint` and `Dns`. See the repository networking guide for the supported members and limits.
+M20 adds `IPAddress`, `IPEndPoint`, `Dns`, sockets, `TcpClient`, `TcpListener` and `UdpClient`. See the repository networking guide for the supported members and limits.
 
 ## Asynchronous streams
 
