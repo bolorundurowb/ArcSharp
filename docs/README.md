@@ -96,6 +96,8 @@ for supported constructs and known issues.
 - [LLVM C API object writer](features/llvm-c-api.md)
 - [LLVM optimisation pipeline](features/optimisation-pipeline.md)
 - [Verify build mode](features/verify-build-mode.md)
+- [Runtime object cache](features/runtime-object-cache.md)
+- [Parallel verification](features/parallel-verify.md)
 - [Debug information and allocation stacks](features/debug-information.md)
 - [Native platform targets](features/native-targets.md)
 - [Cancel superseded CI runs](features/cancel-superseded-ci.md)

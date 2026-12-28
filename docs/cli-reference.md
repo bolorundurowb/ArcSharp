@@ -16,7 +16,7 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 | `-o <base>` | The first input's name, in the current directory | Output path **without** an extension. The compiler adds `.ll`, `.exe`, `.pdb`, `.obj`, or `.o` as appropriate. |
 | `--clang <path>` | `clang` on `PATH` | Select the Clang driver that compiles the C runtime and links the native executable. |
 | `--run` | Off | Run the executable after building it. |
-| `--runtime <path>` | `runtime/arc_runtime.c` | The C runtime source to compile into the program. When copying the bundled runtime, keep its two `.inc` files beside `arc_runtime.c`. The compiler first looks in the current directory, then beside the compiler. |
+| `--runtime <path>` | `runtime/arc_runtime.c` | The C runtime source to compile into the program. When copying the bundled runtime, keep the `.inc` files beside `arc_runtime.c`. The compiler first looks in the current directory, then beside the compiler. Clang compiles that translation unit once for each target and set of defines, then later links reuse the object. See [Runtime object cache](features/runtime-object-cache.md). |
 | `--target windows` | Yes | Emit IR for `x86_64-pc-windows-msvc`. |
 | `--target linux-x64` | | Emit IR for `x86_64-pc-linux-gnu`. |
 | `--target linux-arm64` | | Emit IR for `aarch64-unknown-linux-gnu`. |
@@ -175,7 +175,7 @@ dotnet bin/Release/net11.0/arcsharp.dll app.cs -o app -Werror --emit-llvm
 | Script | Purpose |
 |---|---|
 | `tools/build-windows.ps1 <file.cs> [-Out <base>] [-Run] [-Clang <path>]` | Build the compiler, then compile one file with `clang` |
-| `tools/verify.ps1 [-Clang <path>]` | Build the compiler and run every sample through the test harness |
+| `tools/verify.ps1 [-Clang <path>] [-Jobs <n>]` | Build the compiler and run every sample through the test harness. `-Jobs 1` keeps compiles sequential. |
 | `tools/env.ps1` | Dot-source it (`. tools\env.ps1`) to put the default LLVM folder on `PATH` and turn off .NET telemetry |
 
 ## Reading the generated IR

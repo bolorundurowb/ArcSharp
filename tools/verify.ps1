@@ -18,7 +18,8 @@ param(
   [ValidateSet("0", "1", "2", "3")]
   [string] $OptLevel = "2",
   [string] $CompilerVersion,
-  [string] $SdkFeed
+  [string] $SdkFeed,
+  [int] $Jobs = 0
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -52,6 +53,9 @@ try {
     $runtime = Join-Path $root "runtime/arc_runtime.c"
     $script:pass = 0
     $script:fail = 0
+    $script:parallelEnabled = $false
+    $script:parallelWork = New-Object System.Collections.Generic.List[object]
+    $script:parallelLimit = if ($Jobs -gt 0) { $Jobs } else { [Math]::Max(1, [Environment]::ProcessorCount) }
 
     # Windows PowerShell turns a native command's stderr into an error record,
     # and PowerShell 7 does the same while ErrorActionPreference is Stop.
@@ -121,6 +125,77 @@ try {
         }
     }
 
+    function Start-Captured {
+        param([string[]] $Arguments, [hashtable] $Environment, [string] $Executable = "dotnet")
+        $start = New-Object System.Diagnostics.ProcessStartInfo
+        $start.FileName = $Executable
+        $start.WorkingDirectory = $root
+        $start.UseShellExecute = $false
+        $start.RedirectStandardOutput = $true
+        $start.RedirectStandardError = $true
+        $start.CreateNoWindow = $true
+        if ($null -ne $Environment) {
+            foreach ($key in $Environment.Keys) {
+                if ($null -eq $Environment[$key]) {
+                    $start.EnvironmentVariables.Remove($key)
+                } else {
+                    $start.EnvironmentVariables[$key] = [string]$Environment[$key]
+                }
+            }
+        }
+        $start.Arguments = ($Arguments | ForEach-Object {
+            '"' + ($_ -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"'
+        }) -join ' '
+        $process = New-Object System.Diagnostics.Process
+        $process.StartInfo = $start
+        [void]$process.Start()
+        return @{
+            Process = $process
+            Stdout = $process.StandardOutput.ReadToEndAsync()
+            Stderr = $process.StandardError.ReadToEndAsync()
+        }
+    }
+
+    function Wait-Captured {
+        param($Work)
+        [void]$Work.Process.WaitForExit()
+        [void]$Work.Stdout.Wait()
+        [void]$Work.Stderr.Wait()
+        return @{ Out = $Work.Stdout.Result; Err = $Work.Stderr.Result; ExitCode = $Work.Process.ExitCode }
+    }
+
+    function Complete-ParallelWork {
+        foreach ($item in $script:parallelWork) {
+            $run = Wait-Captured $item.Work
+            & $item.Complete $run $item.Context
+        }
+        $script:parallelWork.Clear()
+    }
+
+    function Wait-ParallelSlot {
+        if (-not $script:parallelEnabled -or $script:parallelLimit -le 1) {
+            return
+        }
+
+        while ($script:parallelWork.Count -ge $script:parallelLimit) {
+            $item = $script:parallelWork[0]
+            $script:parallelWork.RemoveAt(0)
+            $run = Wait-Captured $item.Work
+            & $item.Complete $run $item.Context
+        }
+    }
+
+    function Submit-ParallelWork {
+        param($Work, $Context, [scriptblock] $Complete)
+        if (-not $script:parallelEnabled -or $script:parallelLimit -le 1) {
+            $run = Wait-Captured $Work
+            & $Complete $run $Context
+            return
+        }
+
+        $script:parallelWork.Add(@{ Work = $Work; Context = $Context; Complete = $Complete })
+    }
+
     function Invoke-Sample {
         param(
             [string]   $Name,
@@ -153,29 +228,40 @@ try {
             [IO.File]::WriteAllLines($responsePath, [string[]]$lines)
             $a = @($srcs[0], "@$responsePath")
         }
-        $run = Invoke-Captured -Arguments (@($dll) + $a) -Environment $Environment
-        $out = $run.Out
-        $err = $run.Err
-        $arc = ($err -split "`r?`n" | Where-Object { $_ -match '\[arc\] alloc=' }) -join ""
-        $wroteIr = Test-Path -LiteralPath "$outBase.ll"
-        # Native completion timing and host-dependent paths can change allocation counts.
-        $accountingOk = $arc -ceq "[arc] $Accounting"
-        if ($Balanced) {
-            $accountingOk = $arc -cmatch '^\[arc\] alloc=(\d+) dead=\1 freed=\1 live=0$'
-        }
-        $ok = ($run.ExitCode -eq $ExpectedExitCode) -and $accountingOk -and ($out -match [regex]::Escape($Want)) -and ($err -notmatch '\[arc-check\]') -and -not $wroteIr
-        if ($ok) {
-            Write-Host "PASS  $Name  ($arc; output ok)"
-            $err -split "`r?`n" | Where-Object { $_ -match '^\[arc-stats\]' } | ForEach-Object {
-                Write-Host "      $Name  $_"
+        Wait-ParallelSlot
+        $work = Start-Captured -Arguments (@($dll) + $a) -Environment $Environment
+        Submit-ParallelWork $work @{
+            Name = $Name
+            Accounting = $Accounting
+            Want = $Want
+            Exit = $ExpectedExitCode
+            OutBase = $outBase
+            Balanced = [bool]$Balanced
+        } {
+            param($run, $ctx)
+            $out = $run.Out
+            $err = $run.Err
+            $arc = ($err -split "`r?`n" | Where-Object { $_ -match '\[arc\] alloc=' }) -join ""
+            $wroteIr = Test-Path -LiteralPath "$($ctx.OutBase).ll"
+            # Native completion timing and host-dependent paths can change allocation counts.
+            $accountingOk = $arc -ceq "[arc] $($ctx.Accounting)"
+            if ($ctx.Balanced) {
+                $accountingOk = $arc -cmatch '^\[arc\] alloc=(\d+) dead=\1 freed=\1 live=0$'
             }
-            $script:pass++
-        }
-        else {
-            Write-Host "FAIL  $Name  want_exit=$ExpectedExitCode got_exit=$($run.ExitCode) want='[arc] $Accounting' got='$arc' want_out='$Want' got_out='$out'"
-            if ($wroteIr) { Write-Host "Native build unexpectedly wrote $outBase.ll" }
-            Write-Host $err
-            $script:fail++
+            $ok = ($run.ExitCode -eq $ctx.Exit) -and $accountingOk -and ($out -match [regex]::Escape($ctx.Want)) -and ($err -notmatch '\[arc-check\]') -and -not $wroteIr
+            if ($ok) {
+                Write-Host "PASS  $($ctx.Name)  ($arc; output ok)"
+                $err -split "`r?`n" | Where-Object { $_ -match '^\[arc-stats\]' } | ForEach-Object {
+                    Write-Host "      $($ctx.Name)  $_"
+                }
+                $script:pass++
+            }
+            else {
+                Write-Host "FAIL  $($ctx.Name)  want_exit=$($ctx.Exit) got_exit=$($run.ExitCode) want='[arc] $($ctx.Accounting)' got='$arc' want_out='$($ctx.Want)' got_out='$out'"
+                if ($wroteIr) { Write-Host "Native build unexpectedly wrote $($ctx.OutBase).ll" }
+                Write-Host $err
+                $script:fail++
+            }
         }
     }
 
@@ -193,25 +279,37 @@ try {
         $srcs = @($Sources | ForEach-Object { Join-Path $root "samples/$_.cs" })
         $outBase = Join-Path $build "out/leak_$Name"
         $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--verify", "--run", "-O$OptLevel")
-        $run = Invoke-Captured -Arguments (@($dll) + $a) -Environment @{ ARC_LEAKS = "1"; ARC_CHECK = "1" }
-        $out = $run.Out
-        $err = $run.Err
-        $arc = ($err -split "`r?`n" | Where-Object { $_ -match '\[arc\] alloc=' }) -join ""
-        $gotLive = if ($arc -match 'live=(\d+)') { [int]$Matches[1] } else { -1 }
-        $missing = @($Patterns | Where-Object { $err -notmatch $_ })
-        $present = @($Absent | Where-Object { $err -match $_ })
-        if ($Target -eq "windows" -and -not (Test-Path -LiteralPath "$outBase.pdb" -PathType Leaf)) {
-            $missing += "$outBase.pdb"
-        }
-        $ok = ($run.ExitCode -eq 0) -and ($gotLive -eq $Live) -and ($out -match [regex]::Escape($Want)) -and ($err -notmatch '\[arc-check\]') -and ($missing.Count -eq 0) -and ($present.Count -eq 0)
-        if ($ok) {
-            Write-Host "PASS  leak/$Name  ($arc)"
-            $script:pass++
-        }
-        else {
-            Write-Host "FAIL  leak/$Name  want_live=$Live got='$arc' missing='$($missing -join ' | ')' unexpected='$($present -join ' | ')'"
-            Write-Host $err
-            $script:fail++
+        Wait-ParallelSlot
+        $work = Start-Captured -Arguments (@($dll) + $a) -Environment @{ ARC_LEAKS = "1"; ARC_CHECK = "1" }
+        Submit-ParallelWork $work @{
+            Name = $Name
+            Live = $Live
+            Want = $Want
+            Patterns = $Patterns
+            Absent = $Absent
+            OutBase = $outBase
+            Target = $Target
+        } {
+            param($run, $ctx)
+            $out = $run.Out
+            $err = $run.Err
+            $arc = ($err -split "`r?`n" | Where-Object { $_ -match '\[arc\] alloc=' }) -join ""
+            $gotLive = if ($arc -match 'live=(\d+)') { [int]$Matches[1] } else { -1 }
+            $missing = @($ctx.Patterns | Where-Object { $err -notmatch $_ })
+            $present = @($ctx.Absent | Where-Object { $err -match $_ })
+            if ($ctx.Target -eq "windows" -and -not (Test-Path -LiteralPath "$($ctx.OutBase).pdb" -PathType Leaf)) {
+                $missing += "$($ctx.OutBase).pdb"
+            }
+            $ok = ($run.ExitCode -eq 0) -and ($gotLive -eq $ctx.Live) -and ($out -match [regex]::Escape($ctx.Want)) -and ($err -notmatch '\[arc-check\]') -and ($missing.Count -eq 0) -and ($present.Count -eq 0)
+            if ($ok) {
+                Write-Host "PASS  leak/$($ctx.Name)  ($arc)"
+                $script:pass++
+            }
+            else {
+                Write-Host "FAIL  leak/$($ctx.Name)  want_live=$($ctx.Live) got='$arc' missing='$($missing -join ' | ')' unexpected='$($present -join ' | ')'"
+                Write-Host $err
+                $script:fail++
+            }
         }
     }
 
@@ -226,16 +324,20 @@ try {
         $srcs = @($Sources | ForEach-Object { Join-Path $root "samples/negative/$_.cs" })
         $outBase = Join-Path $build "out/neg_$Name"
         $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--emit-llvm")
-        $run = Invoke-Captured (@($dll) + $a)
-        $text = $run.Out + $run.Err
-        $ok = ($run.ExitCode -ne 0) -and ($text -match [regex]::Escape($Code))
-        if ($ok) {
-            Write-Host "PASS  neg/$Name  ($Code)"
-            $script:pass++
-        }
-        else {
-            Write-Host "FAIL  neg/$Name  want_code=$Code exit=$($run.ExitCode) output='$text'"
-            $script:fail++
+        Wait-ParallelSlot
+        $work = Start-Captured (@($dll) + $a)
+        Submit-ParallelWork $work @{ Name = $Name; Code = $Code } {
+            param($run, $ctx)
+            $text = $run.Out + $run.Err
+            $ok = ($run.ExitCode -ne 0) -and ($text -match [regex]::Escape($ctx.Code))
+            if ($ok) {
+                Write-Host "PASS  neg/$($ctx.Name)  ($($ctx.Code))"
+                $script:pass++
+            }
+            else {
+                Write-Host "FAIL  neg/$($ctx.Name)  want_code=$($ctx.Code) exit=$($run.ExitCode) output='$text'"
+                $script:fail++
+            }
         }
     }
 
@@ -252,20 +354,24 @@ try {
         $srcs = @($Sources | ForEach-Object { Join-Path $root "samples/negative/$_.cs" })
         $outBase = Join-Path $build "out/abort_$Name"
         $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--verify", "--run", "-O$OptLevel")
-        $run = Invoke-Captured -Arguments (@($dll) + $a) -Environment @{ ARC_CHECK = "1" }
-        $ok = ($run.ExitCode -eq 70) -and ($run.Err -match [regex]::Escape($Want)) -and ($run.Out -notmatch "not reached")
-        if ($ok -and $Accounting -ne "") {
-            $arc = ($run.Err -split "`r?`n" | Where-Object { $_ -match '\[arc\] alloc=' }) -join ""
-            $ok = ($arc -ceq "[arc] $Accounting")
-        }
+        Wait-ParallelSlot
+        $work = Start-Captured -Arguments (@($dll) + $a) -Environment @{ ARC_CHECK = "1" }
+        Submit-ParallelWork $work @{ Name = $Name; Want = $Want; Accounting = $Accounting } {
+            param($run, $ctx)
+            $ok = ($run.ExitCode -eq 70) -and ($run.Err -match [regex]::Escape($ctx.Want)) -and ($run.Out -notmatch "not reached")
+            if ($ok -and $ctx.Accounting -ne "") {
+                $arc = ($run.Err -split "`r?`n" | Where-Object { $_ -match '\[arc\] alloc=' }) -join ""
+                $ok = ($arc -ceq "[arc] $($ctx.Accounting)")
+            }
 
-        if ($ok) {
-            Write-Host "PASS  abort/$Name  ($Want)"
-            $script:pass++
-        }
-        else {
-            Write-Host "FAIL  abort/$Name  want='$Want' exit=$($run.ExitCode) output='$($run.Out)' errors='$($run.Err)'"
-            $script:fail++
+            if ($ok) {
+                Write-Host "PASS  abort/$($ctx.Name)  ($($ctx.Want))"
+                $script:pass++
+            }
+            else {
+                Write-Host "FAIL  abort/$($ctx.Name)  want='$($ctx.Want)' exit=$($run.ExitCode) output='$($run.Out)' errors='$($run.Err)'"
+                $script:fail++
+            }
         }
     }
 
@@ -283,16 +389,25 @@ try {
         $src = Join-Path $root "samples/$Source.cs"
         $outBase = Join-Path $build "out/release_$Name"
         $a = @($src, "-o", $outBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--run", "-O$OptLevel")
-        $run = Invoke-Captured -Arguments (@($dll) + $a) -Environment @{ ARC_CHECK = "1"; ARC_LEAKS = "1"; ARC_STATS = "1" }
-        $accounting = '\[arc\] (alloc|survivor|cycle|allocation stack)|\[arc-'
-        $ok = ($run.ExitCode -eq $ExpectedExitCode) -and ($run.Out -match [regex]::Escape($Want)) -and ($run.Err -notmatch $accounting) -and ($Stderr -eq "" -or $run.Err -match [regex]::Escape($Stderr))
-        if ($ok) {
-            Write-Host "PASS  release/$Name  (exit $ExpectedExitCode; no accounting output)"
-            $script:pass++
-        }
-        else {
-            Write-Host "FAIL  release/$Name  want_exit=$ExpectedExitCode got_exit=$($run.ExitCode) want_out='$Want' got_out='$($run.Out)' err='$($run.Err)'"
-            $script:fail++
+        Wait-ParallelSlot
+        $work = Start-Captured -Arguments (@($dll) + $a) -Environment @{ ARC_CHECK = "1"; ARC_LEAKS = "1"; ARC_STATS = "1" }
+        Submit-ParallelWork $work @{
+            Name = $Name
+            Exit = $ExpectedExitCode
+            Want = $Want
+            Stderr = $Stderr
+        } {
+            param($run, $ctx)
+            $accounting = '\[arc\] (alloc|survivor|cycle|allocation stack)|\[arc-'
+            $ok = ($run.ExitCode -eq $ctx.Exit) -and ($run.Out -match [regex]::Escape($ctx.Want)) -and ($run.Err -notmatch $accounting) -and ($ctx.Stderr -eq "" -or $run.Err -match [regex]::Escape($ctx.Stderr))
+            if ($ok) {
+                Write-Host "PASS  release/$($ctx.Name)  (exit $($ctx.Exit); no accounting output)"
+                $script:pass++
+            }
+            else {
+                Write-Host "FAIL  release/$($ctx.Name)  want_exit=$($ctx.Exit) got_exit=$($run.ExitCode) want_out='$($ctx.Want)' got_out='$($run.Out)' err='$($run.Err)'"
+                $script:fail++
+            }
         }
     }
 
@@ -327,18 +442,27 @@ try {
         $srcs = @($Sources | ForEach-Object { Join-Path $root "samples/$_.cs" })
         $outBase = Join-Path $build "out/warn_$Name"
         $a = @() + $srcs + @("-o", $outBase, "--target", $Target, "--emit-llvm")
-        $run = Invoke-Captured (@($dll) + $a)
-        $text = $run.Out + $run.Err
-        $found = $text -match [regex]::Escape($Code)
-        $ok = ($run.ExitCode -eq 0) -and ($found -eq $Expected) -and (Test-Path -LiteralPath "$outBase.ll" -PathType Leaf)
-        if ($ok) {
-            $want = if ($Expected) { "warns" } else { "clean" }
-            Write-Host "PASS  warn/$Name  ($Code $want)"
-            $script:pass++
-        }
-        else {
-            Write-Host "FAIL  warn/$Name  want_code=$Code expected=$Expected exit=$($run.ExitCode) output='$text'"
-            $script:fail++
+        Wait-ParallelSlot
+        $work = Start-Captured (@($dll) + $a)
+        Submit-ParallelWork $work @{
+            Name = $Name
+            Code = $Code
+            Expected = $Expected
+            OutBase = $outBase
+        } {
+            param($run, $ctx)
+            $text = $run.Out + $run.Err
+            $found = $text -match [regex]::Escape($ctx.Code)
+            $ok = ($run.ExitCode -eq 0) -and ($found -eq $ctx.Expected) -and (Test-Path -LiteralPath "$($ctx.OutBase).ll" -PathType Leaf)
+            if ($ok) {
+                $want = if ($ctx.Expected) { "warns" } else { "clean" }
+                Write-Host "PASS  warn/$($ctx.Name)  ($($ctx.Code) $want)"
+                $script:pass++
+            }
+            else {
+                Write-Host "FAIL  warn/$($ctx.Name)  want_code=$($ctx.Code) expected=$($ctx.Expected) exit=$($run.ExitCode) output='$text'"
+                $script:fail++
+            }
         }
     }
 
@@ -835,6 +959,7 @@ try {
         Write-SdkResult "process-console" $false "compiler exit=$($processBuild.ExitCode)" ($processBuild.Out + $processBuild.Err)
     }
 
+    $script:parallelEnabled = $true
     Invoke-Sample process_async_args "alloc=7 dead=7 freed=7 live=0" "async arguments=0" @("process_async_args")
     Invoke-Sample files_and_text "alloc=642 dead=642 freed=642 live=0" "lines=12 sum=66 replaced=3 strict=True parse=True cmp=True ex=True" @("files_and_text")
     Invoke-Sample time_and_json "alloc=666 dead=666 freed=666 live=0" "time_and_json PASS sum=1249975000" @("time_and_json")
@@ -1051,6 +1176,7 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Invoke-Sample inherit_no_opt "alloc=5 dead=5 freed=5 live=0" "sum=42" @("inherit") -UseDefaultOptimisation
     Invoke-Sample finaliser_release_point_no_opt "alloc=17 dead=17 freed=17 live=0" "finaliser release points PASS" @("finaliser_release_point") -UseDefaultOptimisation
 
+    Complete-ParallelWork
     Write-Host "--- leak detector (ARC_LEAKS=1) ---"
     Invoke-LeakCheck leaks 6 "leaks reported" @("leaks") @(
         "type=Node .*root=static",
@@ -1080,6 +1206,7 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
         "\[arc\] cycle Ring -> Ring"
     ) @("type=Link .*root=unreachable", "type=Ring .*root=static")
 
+    Complete-ParallelWork
     Write-Host "--- unsupported constructs must be rejected (ARC3001 / CS / ARC2011 / ARC2012 / ARC2013 / ARC2015 / ARC2016) ---"
     Invoke-MustFail pointer_escape "ARC3001" @("pointer_escape")
     Invoke-MustFail pointer_cast "ARC3001" @("pointer_cast")
@@ -1192,6 +1319,7 @@ Invoke-MustFail lambda_ref_parameter "ARC3001" @("lambda_ref_parameter")
     Invoke-MustFail linq_float_distinct "collection element type 'double' is not supported" @("linq_float_distinct")
     Invoke-MustFail anonymous_generic "an anonymous type that uses a type parameter is not supported" @("anonymous_generic")
 
+    Complete-ParallelWork
     Write-Host "--- a finaliser that resurrects its object aborts the process ---"
     Invoke-RuntimeAbort finaliser_resurrect_call "ResurrectionException" @("finaliser_resurrect_call")
 
@@ -1206,6 +1334,8 @@ Invoke-MustFail lambda_ref_parameter "ARC3001" @("lambda_ref_parameter")
     Invoke-Release finaliser_resurrect_call 70 "" "negative/finaliser_resurrect_call" "ResurrectionException"
     Invoke-Release exceptions_finaliser 0 "exceptions finaliser PASS" "exceptions_finaliser" "exception in finaliser of"
 
+    Complete-ParallelWork
+    $script:parallelEnabled = $false
     Write-Host "--- command line must report an error instead of crashing ---"
     Invoke-Usage missing_option "requires a value" @((Join-Path $root "samples/fib.cs"), "-o")
     Invoke-Usage missing_nowarn "option --nowarn requires a value" @("--nowarn")
@@ -1283,6 +1413,7 @@ Invoke-MustFail lambda_ref_parameter "ARC3001" @("lambda_ref_parameter")
         "--clang", $missingTool,
         "--runtime", $runtime)
 
+    $script:parallelEnabled = $true
     Write-Host "--- cycle analysis (ARC3100) ---"
     Invoke-Warns cycle_strong  "ARC3100" $true  @("cycle_strong")
     Invoke-Warns event_cycle "ARC3100" $true  @("event_cycle")
@@ -1299,7 +1430,13 @@ Invoke-MustFail lambda_ref_parameter "ARC3001" @("lambda_ref_parameter")
     Invoke-Warns finaliser_suppress "ARC3200" $true  @("finaliser_suppress")
     Invoke-Warns finaliser_order    "ARC3200" $false @("finaliser_order")
 
+    Complete-ParallelWork
     Write-Host "=== $($script:pass) passed, $($script:fail) failed ==="
     if ($script:fail -ne 0) { exit 1 }
 }
-finally { Pop-Location }
+finally {
+    if (Get-Command Complete-ParallelWork -ErrorAction SilentlyContinue) {
+        Complete-ParallelWork
+    }
+    Pop-Location
+}

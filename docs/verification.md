@@ -1,6 +1,8 @@
 # ArcSharp — Verification Results
 
-Run `pwsh -NoProfile -File tools/verify.ps1` on a supported host. The harness
+Run `pwsh -NoProfile -File tools/verify.ps1` on a supported host. After the
+SDK checks, independent samples compile together; pass `-Jobs 1` to keep the
+old sequential order. The harness
 selects the native target by default. CI passes `-Target` explicitly for each
 runner. `-Clang <path>` overrides the default, which is
 `C:/Program Files/LLVM/bin/clang.exe` on Windows and `clang` on `PATH` elsewhere.
@@ -13,7 +15,8 @@ after running the [LLVM optimisation pipeline](features/optimisation-pipeline.md
 (`-O2` by default; pass `-OptLevel 0` for the unoptimised build, which the
 harness also exercises by omitting the optimisation flag for two samples each
 run), and uses `clang` to link it
-with `runtime/arc_runtime.c` into a native executable,
+with `runtime/arc_runtime.c` into a native executable. The compiler reuses a
+cached runtime object when the sources, target and defines match,
 runs it, and checks program output, exit status,
 and ARC accounting. It checks that native sample builds leave no `.ll` file
 and that the emit-only warning checks produce one. It runs every sample with [ARC checking](features/arc-checking-mode.md)
