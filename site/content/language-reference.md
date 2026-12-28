@@ -176,7 +176,7 @@ Most differences are deliberate consequences of deterministic ARC:
 
 ## Library and parallel task surface
 
-See [Core library](/core-library) for the supported process, console, file, text, time and JSON APIs, and [Parallel tasks](/delegates-and-async#parallel-tasks) for worker-pool jobs and integer synchronisation.
+See [Core library](/core-library) for the supported process, console, file, text, time, JSON and networking APIs, and [Parallel tasks](/delegates-and-async#parallel-tasks) for worker-pool jobs and integer synchronisation.
 
 ## Known issues
 

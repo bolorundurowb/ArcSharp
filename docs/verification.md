@@ -47,6 +47,18 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
+## M20 network foundations (28 December 2026)
+
+The full Windows x64 verification harness reported **369 passed, 0 failed**
+(.NET SDK 11.0.101, Clang 22.1.8). Linux and macOS were not run on this
+machine. The foundations sample printed:
+
+| Sample | Output | Accounting |
+|---|---|---|
+| `m20_net_foundations` | `m20 net foundations PASS` | `alloc=180 dead=170 freed=170 live=10` |
+
+The surviving objects are the `IPAddress` constants and their address buffers.
+
 ## M19 correctness regressions
 
 A native Windows x64 run of `samples/m19_regressions.cs` with ARC checking

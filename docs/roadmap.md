@@ -84,7 +84,7 @@ and unrestricted threading APIs are outside the target. M17 adds parallel tasks.
 | Overlapping asynchronous I/O | Timers, cancellation and selected async file and stream APIs | Complete | [M18](#m18--overlapping-asynchronous-io) | Overlap regular-file operations independently of the CPU worker pool. |
 | Extended base class library | Selected process, file, text, time and JSON APIs | Complete | [M16](#m16--extended-base-class-library) | Streaming I/O and deterministic disposal. |
 | Core library completeness | Numerics, strings, utilities, collections, arrays and memory, files, typed JSON and synchronisation | Complete | [M19](#m19--core-library-completeness-for-native-applications) | Close the practical non-networking gaps. |
-| Networking | DNS, sockets, TCP/UDP, URI, TLS, HTTP clients and servers | Planned | [M20](#m20--networking) | Build on external completions, cancellation and ARC-safe ownership. |
+| Networking | DNS, sockets, TCP/UDP, URI, TLS, HTTP clients and servers | In progress | [M20](#m20--networking) | Build on external completions, cancellation and ARC-safe ownership. |
 | Reflection | Limited | [Implemented](features/reflection.md). | [M11](#m11--limited-surfaces) | Metadata for type names, bases, fields, and methods. |
 | `dynamic` | Limited | [Implemented](features/dynamic.md). | [M11](#m11--limited-surfaces) | Accepted only when the call binds to a member this compiler can already lower. The CLR runtime binder is not a target. |
 | `unsafe` / pointers | Limited | [Implemented](features/unsafe-pointers.md). | [M11](#m11--limited-surfaces) | A pointer into an ARC object must not outlive the lifetime the compiler has proved for that object. Pointer arithmetic does not bypass a retain, a release, or a finaliser. |
@@ -1165,9 +1165,9 @@ milestone. The compatibility target expands only by the above API families.
 
 ## M20 — Networking
 
-**Status.** Planned. Starts after M19 and builds on M18's external completion
+**Status.** In progress. Starts after M19 and builds on M18's external completion
 and cancellation machinery, with M19's memory, text, JSON and synchronisation
-APIs available.
+APIs available. See [Networking](features/networking.md).
 
 **Goal.** Build native network clients and small servers using standard .NET
 networking interfaces. Deliver DNS resolution, TCP and UDP, HTTP and HTTPS

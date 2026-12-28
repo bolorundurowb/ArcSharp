@@ -201,6 +201,33 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         Declare("arc_math_binary", "double", "i32", "double", "double");
         Declare("arc_math_round", "double", "double", "i32", "i32");
         Declare("arc_os_entropy64", "i64");
+        Declare("arc_net_startup", "i32");
+        Declare("arc_net_last_error", "i32");
+        Declare("arc_net_resolve", "ptr", "ptr");
+        Declare("arc_net_socket", "i64", "i32", "i32", "i32");
+        Declare("arc_net_close", "i32", "i64");
+        Declare("arc_net_bind", "i32", "i64", "i32", "ptr", "i32", "i32");
+        Declare("arc_net_listen", "i32", "i64", "i32");
+        Declare("arc_net_shutdown", "i32", "i64", "i32");
+        Declare("arc_net_connect", "i32", "i64", "i32", "ptr", "i32", "i32");
+        Declare("arc_net_accept", "i64", "i64");
+        Declare("arc_net_send", "i32", "i64", "ptr", "i32", "i32");
+        Declare("arc_net_recv", "i32", "i64", "ptr", "i32", "i32");
+        Declare("arc_net_sendto", "i32", "i64", "ptr", "i32", "i32", "i32", "ptr", "i32", "i32");
+        Declare("arc_net_recvfrom", "i32", "i64", "ptr", "i32", "i32");
+        Declare("arc_net_getsockname", "i32", "i64");
+        Declare("arc_net_getpeername", "i32", "i64");
+        Declare("arc_net_last_family", "i32");
+        Declare("arc_net_last_port", "i32");
+        Declare("arc_net_last_scope", "i32");
+        Declare("arc_net_last_address", "void", "ptr");
+        Declare("arc_net_submit", "i64", "i64", "i32", "ptr", "i32", "i32", "i32", "ptr", "i32", "i32");
+        Declare("arc_net_cancel", "void", "i64");
+        Declare("arc_net_status", "i32", "i64");
+        Declare("arc_net_finish", "i32", "i64", "ptr", "i32");
+        Declare("arc_net_finish_text", "ptr", "i64");
+        Declare("arc_net_finish_handle", "i64", "i64");
+        Declare("arc_net_stop", "void");
         Declare("arc_io_submit", "i64", "i64", "ptr", "i32", "i32", "i32");
         Declare("arc_io_cancel", "void", "i64");
         Declare("arc_io_status", "i32", "i64");
@@ -2420,6 +2447,34 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             "GetCurrentDirectory" => Call("arc_io_cwd_get", []),
             "SetCurrentDirectory" => Call("arc_io_cwd_set", [new("ptr", args[0])]),
             "GetTempPath" => Call("arc_io_temp_path", []),
+            "Net_Startup" => Call("arc_net_startup", []),
+            "Net_LastError" => Call("arc_net_last_error", []),
+            "Net_Resolve" => Call("arc_net_resolve", [new("ptr", args[0])]),
+            "Net_Socket" => Call("arc_net_socket", [new("i32", args[0]), new("i32", args[1]), new("i32", args[2])]),
+            "Net_Close" => Call("arc_net_close", [new("i64", args[0])]),
+            "Net_Bind" => Call("arc_net_bind", [new("i64", args[0]), new("i32", args[1]), new("ptr", args[2]), new("i32", args[3]), new("i32", args[4])]),
+            "Net_Listen" => Call("arc_net_listen", [new("i64", args[0]), new("i32", args[1])]),
+            "Net_Shutdown" => Call("arc_net_shutdown", [new("i64", args[0]), new("i32", args[1])]),
+            "Net_Connect" => Call("arc_net_connect", [new("i64", args[0]), new("i32", args[1]), new("ptr", args[2]), new("i32", args[3]), new("i32", args[4])]),
+            "Net_Accept" => Call("arc_net_accept", [new("i64", args[0])]),
+            "Net_Send" => Call("arc_net_send", [new("i64", args[0]), new("ptr", args[1]), new("i32", args[2]), new("i32", args[3])]),
+            "Net_Receive" => Call("arc_net_recv", [new("i64", args[0]), new("ptr", args[1]), new("i32", args[2]), new("i32", args[3])]),
+            "Net_SendTo" => Call("arc_net_sendto", [new("i64", args[0]), new("ptr", args[1]), new("i32", args[2]), new("i32", args[3]), new("i32", args[4]), new("ptr", args[5]), new("i32", args[6]), new("i32", args[7])]),
+            "Net_ReceiveFrom" => Call("arc_net_recvfrom", [new("i64", args[0]), new("ptr", args[1]), new("i32", args[2]), new("i32", args[3])]),
+            "Net_GetSockName" => Call("arc_net_getsockname", [new("i64", args[0])]),
+            "Net_GetPeerName" => Call("arc_net_getpeername", [new("i64", args[0])]),
+            "Net_LastFamily" => Call("arc_net_last_family", []),
+            "Net_LastPort" => Call("arc_net_last_port", []),
+            "Net_LastScope" => Call("arc_net_last_scope", []),
+            "Net_LastAddress" => EmitVoidNativeCall("arc_net_last_address", [new("ptr", args[0])]),
+            "Net_Submit" => Call("arc_net_submit", [new("i64", args[0]), new("i32", args[1]), new("ptr", args[2]), new("i32", args[3]), new("i32", args[4]), new("i32", args[5]), new("ptr", args[6]), new("i32", args[7]), new("i32", args[8])]),
+            "Net_SubmitDns" => Call("arc_net_submit", [new("i64", "0"), new("i32", "6"), new("ptr", args[0]), new("i32", "0"), new("i32", "0"), new("i32", "0"), new("ptr", "null"), new("i32", "0"), new("i32", "0")]),
+            "Net_Cancel" => EmitVoidNativeCall("arc_net_cancel", [new("i64", args[0])]),
+            "Net_Status" => Call("arc_net_status", [new("i64", args[0])]),
+            "Net_Finish" => Call("arc_net_finish", [new("i64", args[0]), new("ptr", args[1]), new("i32", args[2])]),
+            "Net_FinishText" => Call("arc_net_finish_text", [new("i64", args[0])]),
+            "Net_FinishHandle" => Call("arc_net_finish_handle", [new("i64", args[0])]),
+            "Net_Stop" => EmitVoidNativeCall("arc_net_stop", []),
             "Time_StopwatchTimestamp" => Call("arc_time_stopwatch_timestamp", []),
             "Time_StopwatchFrequency" => Call("arc_time_stopwatch_frequency", []),
             "Time_UtcNowTicks" => Call("arc_time_utc_now_ticks", []),

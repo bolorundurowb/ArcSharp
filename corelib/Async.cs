@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -154,6 +155,8 @@ internal static class AsyncScheduler
     private static bool _closed;
     private static List<FileOperation> _files;
     private static List<FileOperation> _retiredFiles;
+    private static List<NetPendingOperation> _net;
+    private static List<NetPendingOperation> _retiredNet;
     private static List<CancellationCallback> _cancelCallbacks;
     private static int _lockDepth;
     private static bool _drainingCallbacks;
@@ -200,6 +203,43 @@ internal static class AsyncScheduler
             }
             _retiredFiles.Add(operation);
             _files.RemoveAt(i);
+        }
+    }
+
+    internal static void RegisterNetUnlocked(NetPendingOperation operation)
+    {
+        if (_net == null)
+        {
+            _net = new List<NetPendingOperation>();
+        }
+        _net.Add(operation);
+    }
+
+    private static void PollNetUnlocked()
+    {
+        if (_net == null)
+        {
+            return;
+        }
+        int i = 0;
+        while (i < _net.Count)
+        {
+            NetPendingOperation operation = _net[i];
+            if (operation.Token.Source != null && operation.Token.Source.Cancelled)
+            {
+                operation.Cancel();
+            }
+            if (!operation.TryComplete())
+            {
+                i++;
+                continue;
+            }
+            if (_retiredNet == null)
+            {
+                _retiredNet = new List<NetPendingOperation>();
+            }
+            _retiredNet.Add(operation);
+            _net.RemoveAt(i);
         }
     }
 
@@ -381,6 +421,7 @@ internal static class AsyncScheduler
     internal static void PollExternalUnlocked()
     {
         PollFilesUnlocked();
+        PollNetUnlocked();
         DrainExternalUnlocked();
         if ((_external == null || _external.Count == 0) && (_cancelTimers == null || _cancelTimers.Count == 0))
         {
@@ -502,7 +543,9 @@ internal static class AsyncScheduler
         List<AsyncExternalOperation> external = _retiredExternal;
         List<AsyncWhenAny> any = _retiredAny;
         List<FileOperation> files = _retiredFiles;
+        List<NetPendingOperation> net = _retiredNet;
         _retiredFiles = null;
+        _retiredNet = null;
         _retiredExternal = null;
         _retiredAny = null;
         _lockDepth--;
@@ -510,6 +553,7 @@ internal static class AsyncScheduler
         external = null;
         any = null;
         files = null;
+        net = null;
         DrainCancelCallbacks();
     }
 
@@ -669,7 +713,7 @@ internal static class AsyncScheduler
                 continue;
             }
 
-            if ((_external != null && _external.Count != 0) || (_files != null && _files.Count != 0) || NativeParallel.PendingWorkCount() > 0)
+            if ((_external != null && _external.Count != 0) || (_files != null && _files.Count != 0) || (_net != null && _net.Count != 0) || NativeParallel.PendingWorkCount() > 0)
             {
                 NativeParallel.Wait();
                 Unlock();
@@ -797,6 +841,12 @@ internal static class AsyncScheduler
             FileOperation.Stop();
             PollFilesUnlocked();
             _files = null;
+        }
+        if (_net != null)
+        {
+            DnsOperation.Stop();
+            PollNetUnlocked();
+            _net = null;
         }
         Queue<AsyncContinuation> waiting = _waiting;
         Queue<Action> ready = _ready;

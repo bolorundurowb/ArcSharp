@@ -31,7 +31,7 @@ for supported constructs and known issues.
 | Document | What it covers |
 |---|---|
 | [Architecture](architecture.md) | The pipeline as it is today, the object layout, the ARC rules, and the decisions that bound the direction |
-| [Roadmap](roadmap.md) | M1–M17 are complete; M18–M20 plan overlapping asynchronous I/O, core library completeness and networking. |
+| [Roadmap](roadmap.md) | M1–M19 are complete; M20 networking is in progress. |
 | [Verification](verification.md) | The test harness and the results of the latest recorded run |
 | [`analyzers/`](../analyzers/) | The Roslyn analyser, the shared `ARC3xxx` catalogue, and their xUnit tests |
 | [`AGENTS.md`](../AGENTS.md) | Contributor guide: the invariants you must preserve and the change checklist |
@@ -122,6 +122,7 @@ for supported constructs and known issues.
 - [JSON documents and typed serialisation](features/json-documents.md)
 - [Synchronisation and concurrent collections](features/synchronisation.md)
 - [Data transformation closeout](features/data-transformation.md)
+- [Networking](features/networking.md)
 - [Parallel tasks: publication protocol](features/parallel-tasks-publication.md)
 - [Parallel tasks: safe reference acquisition](features/parallel-tasks-safe-acquisition.md)
 - [Parallel tasks: native worker pool and unwinding](features/parallel-tasks-worker-pool.md)

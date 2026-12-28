@@ -68,6 +68,10 @@ public static class Compilation
 
         var windows = o.Target == "windows";
         string[] linkLibraries = o.Target is "linux-x64" or "linux-arm64" ? ["-lm", "-lpthread"] : [];
+        if (windows)
+        {
+            linkLibraries = ["-lws2_32"];
+        }
         var diags = new List<(string file, Diagnostic d)>();
         foreach (var input in o.Inputs)
         {
@@ -166,7 +170,7 @@ public static class Compilation
 
         string[] linkArgs = windows
             ? [$"--target={triple}", .. sharedFlags, objPath, runtimeObject, "-g", "-gcodeview", "-o", outputPath,
-                "-Xlinker", "/DEBUG:FULL", "-Xlinker", $"/PDB:{Path.GetFullPath(pdbPath)}"]
+                "-Xlinker", "/DEBUG:FULL", "-Xlinker", $"/PDB:{Path.GetFullPath(pdbPath)}", .. linkLibraries]
             : [$"--target={triple}", .. sharedFlags, objPath, runtimeObject, "-o", outputPath, .. linkLibraries];
         var linkExitCode = Exec(o.Clang, linkArgs);
         if (linkExitCode != 0)

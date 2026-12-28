@@ -1310,6 +1310,23 @@ sealed partial class RoslynLowering
             return new BoundArrayExactTypeCheck { Array = array, ElementType = array.Type.ElementType!, Type = _void };
         }
 
+        if (target.ContainingType.ToDisplayString() == "System.Net.NativeNet"
+            && call.Syntax.SyntaxTree.FilePath.StartsWith("corelib/Net/", StringComparison.Ordinal))
+        {
+            var args = new List<BoundExpr>(call.Arguments.Length);
+            foreach (var arg in call.Arguments)
+            {
+                args.Add(LowerExpr(arg.Value));
+            }
+
+            return new BoundNativeIoCall
+            {
+                Name = "Net_" + target.Name,
+                Arguments = args,
+                Type = MapType(target.ReturnType)
+            };
+        }
+
         if (target.ContainingType.ToDisplayString() == "System.IO.NativeIO"
             && target.Name != "ThrowForError"
             && call.Syntax.SyntaxTree.FilePath.StartsWith("corelib/IO/", StringComparison.Ordinal))

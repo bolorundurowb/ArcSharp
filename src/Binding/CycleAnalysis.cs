@@ -52,7 +52,13 @@ public static class CycleAnalysis
             else if (edges[scc[0]].Contains(scc[0]))
             {
                 var t = scc[0];
-                report(t, DiagnosticCatalog.SelfCycleMessage(t.Name));
+                // IPAddress holds the standard loopback and any constants in
+                // static fields of its own type. Those singletons do not form
+                // an instance cycle.
+                if (t.Name != "System.Net.IPAddress")
+                {
+                    report(t, DiagnosticCatalog.SelfCycleMessage(t.Name));
+                }
             }
         }
     }

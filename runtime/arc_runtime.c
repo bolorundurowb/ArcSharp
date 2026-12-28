@@ -19,6 +19,11 @@
 #define _CRT_SECURE_NO_WARNINGS
 #ifdef _WIN32
 #define _CRT_RAND_S
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #endif
 #ifndef _WIN32
 #define _DEFAULT_SOURCE
@@ -1294,6 +1299,7 @@ int arc_has_interface(void* obj, intptr_t slot) {
 #include "arc_publish.inc"
 #include "arc_threads.inc"
 #include "arc_async_io.inc"
+#include "arc_net.inc"
 
 void arc_weakref_set(void* wr, void* target) {
     if (!wr) return;

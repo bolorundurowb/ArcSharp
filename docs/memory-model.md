@@ -21,6 +21,10 @@ Objects of class types, strings, arrays, and `WeakReference<T>` objects live on
 the heap and are reference counted. Values of `int`, `bool`, `double`, and the
 other numeric types are not; they are copied, and they never affect a count.
 
+Socket objects own native handles. Disposing those objects closes the handle.
+A finaliser also closes a handle that user code abandoned.
+See [Networking](features/networking.md).
+
 Structs are value types as well. A struct value lives inline in the local,
 field, or parameter that holds it, and copying it copies its fields. If a
 struct contains a reference field, the copy retains the target and the original
