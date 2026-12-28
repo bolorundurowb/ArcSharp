@@ -228,6 +228,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         Declare("arc_net_finish_text", "ptr", "i64");
         Declare("arc_net_finish_handle", "i64", "i64");
         Declare("arc_net_stop", "void");
+        Declare("arc_tls_create", "i64", "i64", "ptr");
+        Declare("arc_tls_destroy", "void", "i64");
         Declare("arc_io_submit", "i64", "i64", "ptr", "i32", "i32", "i32");
         Declare("arc_io_cancel", "void", "i64");
         Declare("arc_io_status", "i32", "i64");
@@ -2475,6 +2477,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             "Net_FinishText" => Call("arc_net_finish_text", [new("i64", args[0])]),
             "Net_FinishHandle" => Call("arc_net_finish_handle", [new("i64", args[0])]),
             "Net_Stop" => EmitVoidNativeCall("arc_net_stop", []),
+            "Net_TlsCreate" => Call("arc_tls_create", [new("i64", args[0]), new("ptr", args[1])]),
+            "Net_TlsDestroy" => EmitVoidNativeCall("arc_tls_destroy", [new("i64", args[0])]),
             "Time_StopwatchTimestamp" => Call("arc_time_stopwatch_timestamp", []),
             "Time_StopwatchFrequency" => Call("arc_time_stopwatch_frequency", []),
             "Time_UtcNowTicks" => Call("arc_time_utc_now_ticks", []),

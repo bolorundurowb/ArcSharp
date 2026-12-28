@@ -8,8 +8,10 @@ published compiler and SDK in a project, see
 
 ArcSharp targets Windows x64, Linux x64, Linux ARM64 and macOS ARM64.
 Install the native .NET 11 SDK and `clang` for your platform. On Linux, install
-`clang` and the C development toolchain from your distribution. On macOS, install
-the Xcode Command Line Tools with `xcode-select --install`. Use PowerShell 7
+`clang`, the C development toolchain and the OpenSSL development package
+(`libssl-dev` on Debian and Ubuntu) from your distribution. On macOS, install
+the Xcode Command Line Tools with `xcode-select --install` and OpenSSL 3
+(`brew install openssl@3`). Use PowerShell 7
 (`pwsh`) to run the verification harness on Linux and macOS.
 
 On macOS ARM64, install Homebrew's LLVM 22 and select its native library before

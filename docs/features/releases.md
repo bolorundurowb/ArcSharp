@@ -10,8 +10,9 @@ version. From 1.0 onwards, give them a new major version.
 ## Install a release
 
 Choose a version from [GitHub Releases](https://github.com/bolorundurowb/ArcSharp/releases).
-Install the .NET 11 SDK, Clang and the native linker for your platform. macOS
-ARM64 also requires the [LLVM setup for macOS](native-targets.md#native-llvm-on-macos-arm64).
+Install the .NET 11 SDK, Clang and the native linker for your platform. Linux
+and macOS also need OpenSSL. macOS ARM64 also requires the
+[LLVM setup for macOS](native-targets.md#native-llvm-on-macos-arm64).
 Run the [per-user setup binary](installer.md) for Windows x64, Linux x64 or
 macOS ARM64, then open a new terminal. Portable compiler ZIPs are available
 for those hosts and Linux ARM64. Extract the entire ZIP if you use that

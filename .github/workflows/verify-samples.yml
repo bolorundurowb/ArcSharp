@@ -24,6 +24,7 @@ on:
             - 'docs/features/analyser-package.md'
             - 'tools/env.ps1'
             - 'tools/verify.ps1'
+            - 'tools/https-fixture.ps1'
             - 'tools/test-release-archive.ps1'
             - 'tools/build-installer.ps1'
             - 'tools/test-installer.ps1'
@@ -97,6 +98,18 @@ jobs:
                   llvm_prefix="$(brew --prefix llvm@22)"
                   test -f "$llvm_prefix/lib/libLLVM.dylib"
                   echo "ARCSHARP_LLVM_LIBRARY=$llvm_prefix/lib/libLLVM.dylib" >> "$GITHUB_ENV"
+
+            - name: Install OpenSSL development files on Linux
+              if: matrix.target == 'linux-x64' || matrix.target == 'linux-arm64'
+              shell: bash
+              run: sudo apt-get update && sudo apt-get install -y libssl-dev
+
+            - name: Install OpenSSL on macOS
+              if: matrix.target == 'macos-arm64'
+              shell: bash
+              run: |
+                  brew install openssl@3
+                  echo "ARCSHARP_OPENSSL_PREFIX=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
 
             - name: Select the local SDK package for PR installer verification
               if: inputs.version == '' && (matrix.rid == 'win-x64' || matrix.rid == 'linux-x64')

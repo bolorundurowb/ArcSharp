@@ -679,7 +679,7 @@ collections, LINQ, tasks, reflection, exceptions, files, UTF-8, time, streaming 
 | `Monitor`, `lock`, `Volatile`, `SemaphoreSlim`, `TaskCompletionSource<T>`, concurrent collections | [Synchronisation](features/synchronisation.md) |
 | Typed JSON, async files, custom sort and parallel collections together | [Data transformation](features/data-transformation.md) |
 | `dynamic` | Calls, field and property reads and writes, and conversions that bind at compile time to a class the program declares. A member that no class can satisfy is `ARC2017`, and a receiver of another class raises `RuntimeBinderException`. See [Limited `dynamic`](features/dynamic.md). |
-| `IPAddress`, `IPEndPoint`, `Dns`, sockets, TCP and UDP | [Networking](features/networking.md) |
+| `IPAddress`, `IPEndPoint`, `Dns`, sockets, TCP, UDP, `Uri` and `SslStream` | [Networking](features/networking.md) |
 
 The reference assembly provides these types under their standard `System`
 names.
