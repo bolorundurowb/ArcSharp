@@ -48,6 +48,14 @@ typedef struct ArcNetRequest {
     unsigned char bytes[];
 } ArcNetRequest;
 
+/* A running DNS request belongs to the resolver until getaddrinfo returns.
+ * Cancellation may complete the managed task before that happens. */
+enum {
+    ARC_NET_DNS_CANCELLED_RUNNING = 3,
+    ARC_NET_DNS_CANCELLED_CONSUMED = 4,
+    ARC_NET_REQUEST_LIMIT = 64
+};
+
 /* TLS lands in a later M20 step. Until then these keep the poller linkable. */
 static int32_t arc_tls_try_complete(ArcNetRequest* r) {
     r->error = 10022;
@@ -64,6 +72,7 @@ static _Thread_local int32_t net_last_error;
 static _Thread_local int32_t net_last_family, net_last_port, net_last_scope;
 static _Thread_local unsigned char net_last_addr[16];
 static int net_started, net_stopping, net_count;
+static arc_mutex_t net_startup_mutex = ARC_MUTEX_INIT;
 static ArcNetRequest* net_head;
 static ArcNetRequest* net_tail;
 static ArcNetRequest* dns_head;
@@ -240,15 +249,22 @@ static void arc_net_drain_wake(void) {
 }
 
 int32_t arc_net_startup(void) {
-    if (net_started) return 0;
+    arc_mutex_lock(&net_startup_mutex);
+    if (net_started) {
+        arc_mutex_unlock(&net_startup_mutex);
+        return 0;
+    }
 #ifdef _WIN32
     WSADATA data;
-    if (WSAStartup(MAKEWORD(2, 2), &data) != 0) {
-        arc_net_set_error(WSAGetLastError());
+    int error = WSAStartup(MAKEWORD(2, 2), &data);
+    if (error != 0) {
+        arc_net_set_error(error);
+        arc_mutex_unlock(&net_startup_mutex);
         return -1;
     }
 #endif
     net_started = 1;
+    arc_mutex_unlock(&net_startup_mutex);
     arc_net_set_error(0);
     return 0;
 }
@@ -1072,17 +1088,13 @@ static void* arc_net_poll_thread(void* unused)
             arc_sched_unlock();
             break;
         }
-        int count = 0;
-        for (ArcNetRequest* p = net_head; p; p = p->next) count++;
 #ifdef _WIN32
-        WSAPOLLFD* fds = (WSAPOLLFD*)calloc((size_t)count + 1, sizeof(WSAPOLLFD));
+        WSAPOLLFD fds[ARC_NET_REQUEST_LIMIT + 1] = {0};
 #else
-        struct pollfd* fds = (struct pollfd*)calloc((size_t)count + 1, sizeof(struct pollfd));
+        struct pollfd fds[ARC_NET_REQUEST_LIMIT + 1] = {0};
 #endif
-        ArcNetRequest** map = (ArcNetRequest**)calloc((size_t)count, sizeof(ArcNetRequest*));
         int nfd = 0;
         for (ArcNetRequest* p = net_head; p; p = p->next) {
-            map[nfd] = p;
             int64_t handle = p->handle;
             if (p->kind == ARC_NET_TLS_HANDSHAKE || p->kind == ARC_NET_TLS_SEND || p->kind == ARC_NET_TLS_RECV)
                 handle = arc_tls_socket(p->handle);
@@ -1129,12 +1141,8 @@ static void* arc_net_poll_thread(void* unused)
             }
             p = next;
         }
-        int progressed = 1;
-        (void)progressed;
         arc_sched_notify_all();
         arc_sched_unlock();
-        free(fds);
-        free(map);
     }
     return 0;
 }
@@ -1166,10 +1174,21 @@ static void* arc_net_dns_thread(void* unused)
         char* text = host ? arc_net_resolve_utf8(host, &error) : NULL;
         free(host);
         arc_sched_lock();
-        r->text = text;
-        r->error = text ? 0 : error;
-        r->result = text ? 0 : -1;
-        r->state = 2;
+        if (r->state == ARC_NET_DNS_CANCELLED_CONSUMED) {
+            free(text);
+            free(r);
+            net_count--;
+        } else if (r->state == ARC_NET_DNS_CANCELLED_RUNNING || net_stopping) {
+            free(text);
+            r->error = -1;
+            r->result = -1;
+            r->state = 2;
+        } else {
+            r->text = text;
+            r->error = text ? 0 : error;
+            r->result = text ? 0 : -1;
+            r->state = 2;
+        }
         arc_sched_notify_all();
         arc_sched_unlock();
     }
@@ -1201,7 +1220,7 @@ static int arc_net_ensure_workers(void) {
 
 int64_t arc_net_submit(int64_t handle, int32_t kind, void* buffer, int32_t offset, int32_t count,
                        int32_t family, void* addr_arr, int32_t port, int32_t scope) {
-    if (net_stopping || net_count >= 64) return 0;
+    if (net_stopping || net_count >= ARC_NET_REQUEST_LIMIT) return 0;
     if (arc_net_startup() != 0) return 0;
     if (arc_net_ensure_workers() != 0) return 0;
     size_t bytes = 0;
@@ -1253,6 +1272,12 @@ int64_t arc_net_submit(int64_t handle, int32_t kind, void* buffer, int32_t offse
 
 void arc_net_cancel(int64_t id) {
     ArcNetRequest* r = (ArcNetRequest*)(intptr_t)id;
+    if (r && r->kind == ARC_NET_DNS && r->state == 1) {
+        r->state = ARC_NET_DNS_CANCELLED_RUNNING;
+        r->error = -1;
+        arc_sched_notify_all();
+        return;
+    }
     if (!r || r->state != 0) return;
     if (r->kind == ARC_NET_DNS) {
         ArcNetRequest* prev = NULL;
@@ -1284,7 +1309,7 @@ void arc_net_cancel(int64_t id) {
 
 int32_t arc_net_status(int64_t id) {
     ArcNetRequest* r = (ArcNetRequest*)(intptr_t)id;
-    return r->state == 2 ? r->error : -2;
+    return r->state == 2 || r->state == ARC_NET_DNS_CANCELLED_RUNNING ? r->error : -2;
 }
 
 int32_t arc_net_finish(int64_t id, void* buffer, int32_t offset) {
@@ -1307,8 +1332,12 @@ int32_t arc_net_finish(int64_t id, void* buffer, int32_t offset) {
 
 void* arc_net_finish_text(int64_t id) {
     ArcNetRequest* r = (ArcNetRequest*)(intptr_t)id;
+    if (r->state == ARC_NET_DNS_CANCELLED_RUNNING) {
+        r->state = ARC_NET_DNS_CANCELLED_CONSUMED;
+        return NULL;
+    }
     void* text = NULL;
-    if (r->text) text = arc_str_new(r->text, (intptr_t)strlen(r->text), "<net>");
+    if (r->error == 0 && r->text) text = arc_str_new(r->text, (intptr_t)strlen(r->text), "<net>");
     free(r->text);
     free(r);
     net_count--;
@@ -1358,6 +1387,7 @@ void arc_net_stop(void) {
 #endif
     }
     arc_sched_lock();
+    arc_mutex_lock(&net_startup_mutex);
 #ifdef _WIN32
     if (net_wake != ARC_INVALID_SOCKET) {
         closesocket(net_wake);
@@ -1372,6 +1402,7 @@ void arc_net_stop(void) {
     net_poller_started = 0;
     net_dns_started = 0;
     net_started = 0;
+    arc_mutex_unlock(&net_startup_mutex);
     net_stopping = 0;
 }
 
