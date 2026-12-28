@@ -586,7 +586,7 @@ static void arc_net_copy_to_array(void* array, int32_t offset, int32_t count, co
 
 int32_t arc_net_send(int64_t handle, void* buffer, int32_t offset, int32_t count) {
     arc_net_set_error(0);
-    unsigned char* tmp = (unsigned char*)malloc((size_t)count);
+    unsigned char* tmp = (unsigned char*)malloc(count > 0 ? (size_t)count : 1);
     if (!tmp) {
         arc_net_set_error(10055);
         return -1;
@@ -627,7 +627,7 @@ int32_t arc_net_send(int64_t handle, void* buffer, int32_t offset, int32_t count
 
 int32_t arc_net_recv(int64_t handle, void* buffer, int32_t offset, int32_t count) {
     arc_net_set_error(0);
-    unsigned char* tmp = (unsigned char*)malloc((size_t)count);
+    unsigned char* tmp = (unsigned char*)malloc(count > 0 ? (size_t)count : 1);
     if (!tmp) {
         arc_net_set_error(10055);
         return -1;
@@ -672,7 +672,7 @@ int32_t arc_net_sendto(int64_t handle, void* buffer, int32_t offset, int32_t cou
         arc_net_set_error(10047);
         return -1;
     }
-    unsigned char* tmp = (unsigned char*)malloc((size_t)count);
+    unsigned char* tmp = (unsigned char*)malloc(count > 0 ? (size_t)count : 1);
     if (!tmp) {
         arc_net_set_error(10055);
         return -1;
@@ -710,7 +710,7 @@ int32_t arc_net_sendto(int64_t handle, void* buffer, int32_t offset, int32_t cou
 
 int32_t arc_net_recvfrom(int64_t handle, void* buffer, int32_t offset, int32_t count) {
     arc_net_set_error(0);
-    unsigned char* tmp = (unsigned char*)malloc((size_t)count);
+    unsigned char* tmp = (unsigned char*)malloc(count > 0 ? (size_t)count : 1);
     if (!tmp) {
         arc_net_set_error(10055);
         return -1;
@@ -811,14 +811,27 @@ static int32_t arc_net_try_complete(ArcNetRequest* r) {
             len = (int)sizeof(*in6);
         }
         if (r->started) {
+#ifdef _WIN32
+            WSAPOLLFD fd = { s, POLLWRNORM, 0 };
+            int ready = WSAPoll(&fd, 1, 0);
+#else
+            struct pollfd fd = { s, POLLOUT, 0 };
+            int ready = poll(&fd, 1, 0);
+#endif
+            if (ready == 0) return 0;
+            if (ready < 0) {
+                r->error = arc_net_os_error();
+                r->result = -1;
+                return 1;
+            }
             int soerr = 0;
 #ifdef _WIN32
             int slen = sizeof(soerr);
-            getsockopt(s, SOL_SOCKET, SO_ERROR, (char*)&soerr, &slen);
+            if (getsockopt(s, SOL_SOCKET, SO_ERROR, (char*)&soerr, &slen) != 0) soerr = arc_net_os_error();
 #else
             socklen_t slen = sizeof(soerr);
-            getsockopt(s, SOL_SOCKET, SO_ERROR, &soerr, &slen);
-            soerr = arc_net_map_posix(soerr);
+            if (getsockopt(s, SOL_SOCKET, SO_ERROR, &soerr, &slen) != 0) soerr = arc_net_os_error();
+            else soerr = arc_net_map_posix(soerr);
 #endif
             if (soerr == 0) {
                 r->result = 0;
@@ -914,7 +927,7 @@ static int32_t arc_net_try_complete(ArcNetRequest* r) {
             n = (int)sendto(s, r->bytes, (size_t)r->count, 0, (struct sockaddr*)&ss, (socklen_t)len);
 #endif
         }
-        if (n > 0) {
+        if (n >= 0 && (n > 0 || r->count == 0)) {
             if (r->kind == ARC_NET_SENDTO) {
                 r->result = n;
                 r->error = 0;

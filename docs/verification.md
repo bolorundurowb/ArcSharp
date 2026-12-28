@@ -55,7 +55,7 @@ machine. The networking samples printed:
 
 | Sample | Output | Accounting |
 |---|---|---|
-| `m20_net_foundations` | `m20 net foundations PASS` | `alloc=180 dead=170 freed=170 live=10` |
+| `m20_net_foundations` | `m20 net foundations PASS` | `alloc=185 dead=175 freed=175 live=10` |
 | `m20_sockets` | `m20 sockets PASS` | `alloc=233 dead=223 freed=223 live=10` |
 
 The surviving objects are the `IPAddress` constants and their address buffers.
