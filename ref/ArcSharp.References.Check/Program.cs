@@ -577,6 +577,23 @@ static SurfaceCase[] Cases() =>
             }
         }
         """),
+    new("networking", """
+        using System;
+        using System.Net;
+        using System.Net.Sockets;
+        using System.Threading.Tasks;
+
+        class P
+        {
+            static async Task<string> Resolve()
+            {
+                IPAddress loopback = IPAddress.Loopback;
+                IPEndPoint endpoint = new IPEndPoint(loopback, 80);
+                IPAddress[] addresses = await Dns.GetHostAddressesAsync("127.0.0.1");
+                return endpoint.ToString() + addresses[0].ToString();
+            }
+        }
+        """),
     new("gc-keep-alive", """
         class P
         {

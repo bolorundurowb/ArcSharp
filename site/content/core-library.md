@@ -227,6 +227,10 @@ ArcSharp provides monotonic timing, UTC timestamps, in-memory streams, and strea
 
 A closeout program parses records, sorts them with `IComparer<T>`, sums them on the worker pool and writes typed JSON. `Array.Sort` still requires the element type to implement `IComparable<T>`.
 
+## Networking
+
+M20 starts with `IPAddress`, `IPEndPoint` and `Dns`. See the repository networking guide for the supported members and limits.
+
 ## Asynchronous streams
 
 `Stream.ReadAsync(byte[], int, int)`, `WriteAsync(byte[], int, int)` and
