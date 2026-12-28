@@ -24,7 +24,7 @@ GitHub Actions runs `tools/verify.ps1` on every pull request targeting `master` 
 
 ### Latest recorded runs
 
-- **M20 network foundations (28 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **369 passed, 0 failed**, including `m20_net_foundations` (`m20 net foundations PASS`, `[arc] alloc=185 dead=175 freed=175 live=10`). The surviving objects are the `IPAddress` constants and their address buffers. Linux and macOS were not run on this machine.
+- **M20 sockets (28 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **370 passed, 0 failed**, including `m20_sockets` (`m20 sockets PASS`, `[arc] alloc=278 dead=268 freed=268 live=10`). The surviving objects are the `IPAddress` constants and their address buffers. Linux and macOS were not run on this machine.
 
 - **M19 correctness regressions (Windows x64):** `m19_regressions` printed
   `m19 regressions PASS` with `alloc=316 dead=316 freed=316 live=0`. The harness
