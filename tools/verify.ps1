@@ -1243,6 +1243,7 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     }
     $httpPort = [IO.File]::ReadAllText($httpPortFile).Trim()
     Invoke-Sample m20_http_client "live=3" "m20 http client PASS" @("m20_http_client") -Live 3 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTP_PORT = $httpPort }
+    Invoke-Sample m20_http "live=3" "m20 http PASS" @("m20_http") -Live 3 -Environment @{ ARC_CHECK = "1" }
     Complete-ParallelWork
     [IO.File]::WriteAllText($httpStopFile, "stop")
     if (-not $httpFixture.WaitForExit(5000)) {

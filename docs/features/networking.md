@@ -2,10 +2,10 @@
 
 M20 adds DNS, sockets, TCP, UDP, URI parsing, a TLS client and HTTP/1.1
 clients and servers. This step delivers the address, endpoint and DNS
-foundations, the socket, TCP and UDP APIs, URI parsing, a TLS client and
-an HTTP client. Network operations use the M18 scheduler: a pending
-socket, DNS or TLS request does not block the cooperative scheduler or
-occupy a `Task.Run` worker.
+foundations, the socket, TCP and UDP APIs, URI parsing, a TLS client,
+an HTTP client and an HTTP listener. Network operations use the M18
+scheduler: a pending socket, DNS or TLS request does not block the
+cooperative scheduler or occupy a `Task.Run` worker.
 
 ## Foundations
 
@@ -60,11 +60,26 @@ HTTP reads and writes use asynchronous socket operations. A synchronous
 `NetworkStream` read waits on the calling thread and can stall the scheduler
 if the peer has not yet written.
 
+## HTTP server
+
+`HttpListener` accepts HTTP/1.1 requests on one prefix. `Start`, `Stop`,
+`GetContextAsync`, the request method, raw URL, headers and body, and a
+response with a status code, content type, redirect location, content-length
+or chunked body, and `Close` are supported. Port `0` in the prefix binds an
+ephemeral port, which `Port` then reports. HTTPS listeners stay outside this
+surface.
+
+The listener reads one request per accepted connection and closes the
+connection after the response. Ambiguous `Content-Length` and chunked
+framing is rejected. Header and body size limits apply. `GetContextAsync`
+accepts the next connection; overlapping clients wait until the previous
+accept completes.
+
 ## Verification
 
 The samples `m20_net_foundations`, `m20_sockets`, `m20_uri`, `m20_tls`,
-`m20_http_client` and `m20_https` cover IPv4 and IPv6 parsing, DNS, loopback
-TCP and UDP exchanges, URI parsing, a TLS client handshake, HTTP client
-requests against `tools/http-client-fixture.ps1`, and HTTPS through
-`HttpClient`. The fixtures use loopback and a scoped test root. They do not
-use the public internet.
+`m20_http_client`, `m20_https` and `m20_http` cover IPv4 and IPv6 parsing,
+DNS, loopback TCP and UDP exchanges, URI parsing, a TLS client handshake,
+HTTP client requests against `tools/http-client-fixture.ps1`, HTTPS through
+`HttpClient`, and a loopback `HttpListener` exchange. The fixtures use
+loopback and a scoped test root. They do not use the public internet.
