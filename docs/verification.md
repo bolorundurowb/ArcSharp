@@ -47,6 +47,37 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
+## M20 networking integration (28 December 2026)
+
+The full Windows x64 verification harness reported **382 passed, 0 failed**
+(.NET SDK 11.0.101, Clang 22.1.8). Linux and macOS were not run on this
+machine. The M20 samples printed:
+
+| Sample | Output | Accounting |
+|---|---|---|
+| `m20_net_foundations` | `m20 net foundations PASS` | `alloc=180 dead=170 freed=170 live=10` |
+| `m20_sockets` | `m20 sockets PASS` | `alloc=233 dead=223 freed=223 live=10` |
+| `m20_uri` | `m20 uri PASS` | `alloc=191 dead=188 freed=188 live=3` |
+| `m20_http_client` | `m20 http client PASS` | `alloc=4716 dead=4713 freed=4713 live=3` |
+| `m20_http` | `m20 http PASS` | `alloc=5700 dead=5697 freed=5697 live=3` |
+| `m20_http_json` | `m20 http json PASS` | `alloc=1552 dead=1549 freed=1549 live=3` |
+| `m20_tls` | `m20 tls PASS` | `alloc=292 dead=292 freed=292 live=0` |
+| `m20_tls_reject` | `m20 tls reject PASS` | `alloc=61 dead=61 freed=61 live=0` |
+| `m20_https` | `m20 https PASS` | `alloc=535 dead=532 freed=532 live=3` |
+| `m20_https_reject` | `m20 https reject PASS` | `alloc=125 dead=122 freed=122 live=3` |
+| `m20_tls_mismatch` | `m20 tls reject PASS` | `alloc=61 dead=61 freed=61 live=0` |
+| `m20_https_mismatch` | `m20 https reject PASS` | `alloc=125 dead=122 freed=122 live=3` |
+| `m20_dotnet_client` | `m20 dotnet client PASS` | `alloc=653 dead=640 freed=640 live=13` |
+| `m20/dotnet-server` | `m20 arc server PASS` | `alloc=468 dead=455 freed=455 live=13` |
+
+The surviving objects are the `IPAddress` constants, their address buffers,
+and the Unicode tables used by URI parsing. Concurrent HTTP allocation
+counts can vary, so the harness checks `live` for those samples.
+
+`tools/compare-gc.ps1 -Runs 5` recorded the medians in
+[GC comparison](features/gc-comparison.md). M20 remains in progress until
+the four native CI targets pass.
+
 ## M20 HTTP server (28 December 2026)
 
 The full Windows x64 verification harness reported **379 passed, 0 failed**
