@@ -10,7 +10,10 @@ does not block the cooperative scheduler or occupy a `Task.Run` worker.
 `IPAddress` parses and formats IPv4 and IPv6 addresses and exposes the
 loopback and any constants. `IPEndPoint` pairs an address with a port.
 `Dns.GetHostAddresses` and `GetHostAddressesAsync` resolve a host name.
-Literal addresses skip DNS. A pre-cancelled token cancels even literal resolution. Resolution runs on a dedicated native thread.
+Literal addresses skip DNS. A pre-cancelled token cancels even literal
+resolution. Resolution runs on a dedicated native thread. Cancelling an
+in-flight resolution completes its task while the native resolver retains the
+request until the platform DNS call returns.
 Failures raise `SocketException` with a `SocketError` value.
 
 Windows sockets use Winsock. Other targets use POSIX sockets. Every socket is
