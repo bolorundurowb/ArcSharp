@@ -14,8 +14,9 @@ to standard error. The second prints only the program output.
 ## What changed
 
 - `arcsharp` accepts `--verify`. It passes `-DARC_VERIFY` to `clang` when it
-  links the program with the runtime, so the runtime is compiled in verify mode.
-  Without the flag the runtime is compiled as a release build.
+  compiles the runtime, so the runtime is compiled in verify mode.
+  Without the flag the runtime is compiled as a release build. Verify and
+  release builds keep separate cached runtime objects.
 - `runtime/arc_runtime.c` wraps the accounting, the checks, the leak report,
   and the statistics in `#ifdef ARC_VERIFY`. Each counter increment goes through
   `ARC_ACCOUNT`, which compiles to nothing in a release build.

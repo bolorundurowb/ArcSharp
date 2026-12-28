@@ -34,6 +34,10 @@ on:
 permissions:
     contents: read
 
+concurrency:
+    group: verify-samples-${{ github.event.pull_request.number || github.sha }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
     shared-checks:
         name: Shared checks

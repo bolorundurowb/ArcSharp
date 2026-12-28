@@ -2,7 +2,8 @@
 
 ArcSharp embeds the C# files under `corelib/` and compiles them with every
 program. This gives their types the same lowering and ARC ownership rules as
-user code. Resource names preserve paths relative to `corelib/`, so library
+user code. A normal compile type-checks the whole library and lowers the
+types the program or the runtime needs. See [Reachable lowering](reachable-lowering.md). Resource names preserve paths relative to `corelib/`, so library
 files in different directories can share a filename.
 
 `ArcSharp.References.dll` builds those same files so Roslyn clients using the

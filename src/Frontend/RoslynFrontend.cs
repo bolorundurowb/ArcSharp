@@ -8,7 +8,7 @@ namespace ArcSharp.Frontend;
 
 public static class RoslynFrontend
 {
-    public static BoundProgram Bind(IReadOnlyList<SourceInput> inputs, List<(string file, Diagnostic d)> diags, bool library = false)
+    public static BoundProgram Bind(IReadOnlyList<SourceInput> inputs, List<(string file, Diagnostic d)> diags, bool library = false, bool lowerAll = false)
     {
         var program = new BoundProgram();
         var reference = ReferenceAssembly();
@@ -56,7 +56,7 @@ public static class RoslynFrontend
             [MetadataReference.CreateFromFile(reference)],
             options);
 
-        var lowering = new RoslynLowering(compilation, diags, origins);
+        var lowering = new RoslynLowering(compilation, diags, origins, lowerAll);
         lowering.CopyRoslynDiagnostics();
         lowering.ReportUnsupportedSyntax();
         lowering.ReportLifetimeRules();
