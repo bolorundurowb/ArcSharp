@@ -71,6 +71,7 @@ for (var i = 0; i < arguments.Count; i++)
         case "--run": o.Run = true; break;
         case "--no-bounds": o.BoundsChecks = false; break;
         case "--verify": o.Verify = true; break;
+        case "--lower-all": o.LowerAll = true; break;
         case "-Werror": o.WarnAsError = true; break;
         case "--runtime":
         {
@@ -99,7 +100,7 @@ for (var i = 0; i < arguments.Count; i++)
         case "-h":
         case "--help":
             Console.WriteLine(
-                "usage: arcsharp <input.cs> [input2.cs ...] [@file] [--origin label] [-o name] [--target windows|linux-x64|linux-arm64|macos-arm64] [--library] [--check] [--emit-llvm] [--dump-ownership] [--run] [--no-bounds] [--verify] [-O0|-O1|-O2|-O3] [-Werror] [--nowarn code] [--runtime path] [--clang path]");
+                "usage: arcsharp <input.cs> [input2.cs ...] [@file] [--origin label] [-o name] [--target windows|linux-x64|linux-arm64|macos-arm64] [--library] [--check] [--emit-llvm] [--dump-ownership] [--run] [--no-bounds] [--verify] [--lower-all] [-O0|-O1|-O2|-O3] [-Werror] [--nowarn code] [--runtime path] [--clang path]");
             return 0;
         default:
             if (a.StartsWith('-'))

@@ -76,6 +76,7 @@ for supported constructs and known issues.
 - [Delegates](features/delegates.md)
 - [Events](features/events.md)
 - [Core library sources](features/core-library.md)
+- [Reachable lowering](features/reachable-lowering.md)
 - [Strings and formatting](features/strings.md)
 - [Collections](features/collections.md)
 - [Collection enumeration](features/collection-enumeration.md)
