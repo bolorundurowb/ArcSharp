@@ -21,7 +21,7 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 | `-o <base>` | First input's stem in current directory | Output path **without** extension (`.ll`, `.obj`/`.o`, `.exe`, `.pdb` added automatically) |
 | `--target <name>` | `windows` | Target triple: `windows` (`x86_64-pc-windows-msvc`), `linux-x64` (`x86_64-pc-linux-gnu`), `linux-arm64` (`aarch64-unknown-linux-gnu`), or `macos-arm64` (`arm64-apple-macosx11.0.0`) |
 | `--clang <path>` | `clang` on `PATH` | Clang driver used to compile the C runtime and link the native executable |
-| `--runtime <path>` | `runtime/arc_runtime.c` | Path to `arc_runtime.c` (keep `arc_decimal.inc` and `arc_strings.inc` beside it) |
+| `--runtime <path>` | `runtime/arc_runtime.c` | Path to `arc_runtime.c` (keep the `.inc` files beside it). Clang compiles the runtime once for each target and set of defines, then later links reuse the object. |
 | `--run` | Off | Execute the native binary immediately after linking |
 | `--verify` | Off | Compile the runtime with `-DARC_VERIFY`: enables the `[arc]` line, `ARC_CHECK`, `ARC_LEAKS`, `ARC_STATS`, and `ARC_SHARED_STATS` |
 | `--lower-all` | Off | Lower every core library type, including unused ones |
