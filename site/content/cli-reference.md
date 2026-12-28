@@ -127,7 +127,7 @@ Scripts invoking the compiler must check the process exit code rather than treat
 
 | Script | Purpose |
 |---|---|
-| `tools/verify.ps1 [-Target <t>] [-Clang <path>] [-OptLevel <0..3>] [-Jobs <n>]` | Build the compiler and run the full verification suite. `-Jobs 1` keeps compiles sequential. |
+| `tools/verify.ps1 [-Target <t>] [-Clang <path>] [-OptLevel <0..3>] [-Jobs <n>] [-Scope Full\|Shared\|Native]` | Build the compiler and run the verification suite. The default `Full` scope runs every check. |
 | `tools/build-windows.ps1 <file.cs> [-Out <base>] [-Run] [-Clang <path>]` | Build the compiler and compile one C# file on Windows |
 | `tools/compare-gc.ps1 [-Runs 5] [-Workload <name>]` | Benchmark ArcSharp against the .NET GC on `bench/` workloads |
 | `tools/env.ps1` | Dot-source (`. tools\env.ps1`) on Windows to add default LLVM to `PATH` |

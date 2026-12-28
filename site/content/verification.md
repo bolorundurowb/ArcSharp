@@ -13,7 +13,7 @@ The [local source reference](/projects-and-tooling#local-source-references) chec
 
 ## Verification harness and CI matrix
 
-GitHub Actions runs `tools/verify.ps1` on every pull request targeting `master` across all four native targets. A later push to the same pull request cancels the previous matrix run.
+GitHub Actions runs `tools/verify.ps1` on every pull request targeting `master` across all four native targets. Platform-independent checks run once on Linux x64. A later push to the same pull request cancels the previous matrix run.
 
 | Platform | Target flag | Runner |
 |---|---|---|
