@@ -21,6 +21,11 @@ warnings, runs the analyser and [language server](features/language-server.md)
 unit tests, and checks the reference assembly
 surface, including the exception, delegate and task APIs from `corelib/`. The
 CI matrix includes Windows x64, Linux x64, Linux ARM64 and macOS ARM64.
+A separate Linux x64 job runs the platform-independent checks once: analyser
+and language-server tests, the reference surface, must-fail diagnostics,
+command-line errors, and cycle warnings. Each native job still compiles and
+runs every sample. Local `tools/verify.ps1` runs both sets by default.
+Pass `-Scope Shared` or `-Scope Native` to run one set.
 All four jobs passed for the M13 closeout on
 [PR #66](https://github.com/bolorundurowb/ArcSharp/actions/runs/48599624389).
 The tables below record the earlier Windows x64 baseline.

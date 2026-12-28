@@ -35,6 +35,22 @@ permissions:
     contents: read
 
 jobs:
+    shared-checks:
+        name: Shared checks
+        runs-on: ubuntu-24.04
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+
+            - uses: actions/setup-dotnet@v6
+              with:
+                  global-json-file: global.json
+
+            - name: Run platform-independent checks
+              shell: pwsh
+              run: ./tools/verify.ps1 -Target linux-x64 -Scope Shared
+
     verify-samples:
         name: Verify samples (${{ matrix.platform }})
         strategy:
@@ -88,7 +104,7 @@ jobs:
 
             - name: Run verification harness
               shell: pwsh
-              run: ./tools/verify.ps1 -Target ${{ matrix.target }} -CompilerVersion $env:PACKAGE_VERSION -SdkFeed $env:VERIFY_SDK_FEED
+              run: ./tools/verify.ps1 -Target ${{ matrix.target }} -Scope Native -CompilerVersion $env:PACKAGE_VERSION -SdkFeed $env:VERIFY_SDK_FEED
 
             - uses: actions/download-artifact@v4
               if: inputs.version != ''

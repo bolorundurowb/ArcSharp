@@ -10,6 +10,8 @@
     powershell -ExecutionPolicy Bypass -File tools\verify.ps1
     powershell -ExecutionPolicy Bypass -File tools\verify.ps1 -Clang "C:/Program Files/LLVM/bin/clang.exe"
     powershell -ExecutionPolicy Bypass -File tools\verify.ps1 -OptLevel 0
+    powershell -ExecutionPolicy Bypass -File tools\verify.ps1 -Scope Shared
+    powershell -ExecutionPolicy Bypass -File tools\verify.ps1 -Scope Native
 #>
 param(
   [string] $Clang,
@@ -18,7 +20,9 @@ param(
   [ValidateSet("0", "1", "2", "3")]
   [string] $OptLevel = "2",
   [string] $CompilerVersion,
-  [string] $SdkFeed
+  [string] $SdkFeed,
+  [ValidateSet("Full", "Shared", "Native")]
+  [string] $Scope = "Full"
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -342,10 +346,26 @@ try {
         }
     }
 
-    Write-Host "=== ArcSharp verification ($Target) ==="
+    function Write-SdkResult {
+        param([string] $Name, [bool] $Ok, [string] $Detail, [string] $Output = "")
+        if ($Ok) {
+            Write-Host "PASS  $Name  ($Detail)"
+            $script:pass++
+        }
+        else {
+            Write-Host "FAIL  $Name  ($Detail)"
+            if ($Output) { Write-Host $Output }
+            $script:fail++
+        }
+    }
+
+    Write-Host "=== ArcSharp verification ($Target, $Scope) ==="
+    $runShared = $Scope -in "Full", "Shared"
+    $runNative = $Scope -in "Full", "Native"
 
     # The analyser ships with its own Roslyn tests. They run here so the
     # harness stays the single gate; the samples below do the end-to-end work.
+    if ($runShared) {
     Write-Host "--- analyser unit tests ---"
     $testProject = Join-Path $root "analyzers/ArcSharp.Analyzers.Tests/ArcSharp.Analyzers.Tests.csproj"
     $tests = Invoke-Captured @("test", $testProject, "-c", "Release", "--nologo", "-v", "q")
@@ -385,7 +405,9 @@ try {
         Write-Host ($surface.Out + $surface.Err)
         $script:fail++
     }
+    }
 
+    if ($runNative) {
     Write-Host "--- ArcSharp.Sdk (dotnet build and dotnet run) ---"
     # The SDK is packed into a local feed. The sample's nuget.config names that feed alone,
     # because the SDK resolver ignores -p:RestoreSources. The cache is private to this run,
@@ -408,19 +430,6 @@ try {
   </packageSources>
 </configuration>
 "@
-
-    function Write-SdkResult {
-        param([string] $Name, [bool] $Ok, [string] $Detail, [string] $Output = "")
-        if ($Ok) {
-            Write-Host "PASS  $Name  ($Detail)"
-            $script:pass++
-        }
-        else {
-            Write-Host "FAIL  $Name  ($Detail)"
-            if ($Output) { Write-Host $Output }
-            $script:fail++
-        }
-    }
 
     # A project folder with the sample project file, a nuget.config for the local feed,
     # and the given program. Each project gets its own folder under the build directory.
@@ -1067,7 +1076,9 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
         "type=Ring .*root=unreachable",
         "\[arc\] cycle Ring -> Ring"
     ) @("type=Link .*root=unreachable", "type=Ring .*root=static")
+    }
 
+    if ($runShared) {
     Write-Host "--- unsupported constructs must be rejected (ARC3001 / CS / ARC2011 / ARC2012 / ARC2013 / ARC2015 / ARC2016) ---"
     Invoke-MustFail pointer_escape "ARC3001" @("pointer_escape")
     Invoke-MustFail pointer_cast "ARC3001" @("pointer_cast")
@@ -1179,7 +1190,9 @@ Invoke-MustFail lambda_ref_parameter "ARC3001" @("lambda_ref_parameter")
     Invoke-MustFail linq_order_key "declare CompareTo(Plain)" @("linq_order_key")
     Invoke-MustFail linq_float_distinct "collection element type 'double' is not supported" @("linq_float_distinct")
     Invoke-MustFail anonymous_generic "an anonymous type that uses a type parameter is not supported" @("anonymous_generic")
+    }
 
+    if ($runNative) {
     Write-Host "--- a finaliser that resurrects its object aborts the process ---"
     Invoke-RuntimeAbort finaliser_resurrect_call "ResurrectionException" @("finaliser_resurrect_call")
 
@@ -1193,7 +1206,9 @@ Invoke-MustFail lambda_ref_parameter "ARC3001" @("lambda_ref_parameter")
     Invoke-Release exception_unhandled 70 "" "negative/exception_unhandled" "Unhandled exception. System.InvalidOperationException: nobody catches this"
     Invoke-Release finaliser_resurrect_call 70 "" "negative/finaliser_resurrect_call" "ResurrectionException"
     Invoke-Release exceptions_finaliser 0 "exceptions finaliser PASS" "exceptions_finaliser" "exception in finaliser of"
+    }
 
+    if ($runShared) {
     Write-Host "--- command line must report an error instead of crashing ---"
     Invoke-Usage missing_option "requires a value" @((Join-Path $root "samples/fib.cs"), "-o")
     Invoke-Usage missing_nowarn "option --nowarn requires a value" @("--nowarn")
@@ -1286,6 +1301,7 @@ Invoke-MustFail lambda_ref_parameter "ARC3001" @("lambda_ref_parameter")
     Write-Host "--- GC calls that do nothing (ARC3200) ---"
     Invoke-Warns finaliser_suppress "ARC3200" $true  @("finaliser_suppress")
     Invoke-Warns finaliser_order    "ARC3200" $false @("finaliser_order")
+    }
 
     Write-Host "=== $($script:pass) passed, $($script:fail) failed ==="
     if ($script:fail -ne 0) { exit 1 }

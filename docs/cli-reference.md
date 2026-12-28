@@ -174,7 +174,7 @@ dotnet bin/Release/net11.0/arcsharp.dll app.cs -o app -Werror --emit-llvm
 | Script | Purpose |
 |---|---|
 | `tools/build-windows.ps1 <file.cs> [-Out <base>] [-Run] [-Clang <path>]` | Build the compiler, then compile one file with `clang` |
-| `tools/verify.ps1 [-Clang <path>]` | Build the compiler and run every sample through the test harness |
+| `tools/verify.ps1 [-Clang <path>] [-Scope Full\|Shared\|Native]` | Build the compiler and run the verification harness. The default `Full` scope runs every check. |
 | `tools/env.ps1` | Dot-source it (`. tools\env.ps1`) to put the default LLVM folder on `PATH` and turn off .NET telemetry |
 
 ## Reading the generated IR
