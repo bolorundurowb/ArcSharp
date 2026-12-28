@@ -468,6 +468,18 @@ try {
 
     Write-Host "=== ArcSharp verification ($Target) ==="
 
+    Write-Host "--- lower every core library type ---"
+    $lowerAll = Invoke-Captured @($dll, (Join-Path $root "samples/inherit.cs"), "--check", "--lower-all", "--target", $Target)
+    if ($lowerAll.ExitCode -eq 0) {
+        Write-Host "PASS  lower-all  (core library lowered)"
+        $script:pass++
+    }
+    else {
+        Write-Host "FAIL  lower-all  exit=$($lowerAll.ExitCode)"
+        Write-Host ($lowerAll.Out + $lowerAll.Err)
+        $script:fail++
+    }
+
     # The analyser ships with its own Roslyn tests. They run here so the
     # harness stays the single gate; the samples below do the end-to-end work.
     Write-Host "--- analyser unit tests ---"

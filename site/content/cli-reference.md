@@ -24,6 +24,7 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 | `--runtime <path>` | `runtime/arc_runtime.c` | Path to `arc_runtime.c` (keep `arc_decimal.inc` and `arc_strings.inc` beside it) |
 | `--run` | Off | Execute the native binary immediately after linking |
 | `--verify` | Off | Compile the runtime with `-DARC_VERIFY`: enables the `[arc]` line, `ARC_CHECK`, `ARC_LEAKS`, `ARC_STATS`, and `ARC_SHARED_STATS` |
+| `--lower-all` | Off | Lower every core library type, including unused ones |
 | `-O0`, `-O1`, `-O2`, `-O3` | `-O0` | LLVM optimisation level run in-process before writing the object file |
 | `--no-bounds` | Off | Omit ordinary array bounds checks (pinned array pointer offsets still check bounds) |
 | `--library` | Off | Compile a native shared library (`.dll`, `.so`, or `.dylib`) without requiring `Main` |
