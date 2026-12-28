@@ -1,6 +1,7 @@
 using System;
 using System.Net;
 using System.Net.Sockets;
+using System.Threading;
 using System.Threading.Tasks;
 
 class Program
@@ -58,6 +59,19 @@ class Program
         }
         catch (SocketException)
         {
+        }
+
+        using (var cancellation = new CancellationTokenSource())
+        {
+            cancellation.Cancel();
+            try
+            {
+                await Dns.GetHostAddressesAsync("127.0.0.1", cancellation.Token);
+                return Fail("cancelled literal resolve succeeded");
+            }
+            catch (TaskCanceledException)
+            {
+            }
         }
 
         IPAddress[] asyncResolved = await Dns.GetHostAddressesAsync("localhost");

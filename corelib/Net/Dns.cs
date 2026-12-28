@@ -58,6 +58,11 @@ namespace System.Net
             }
 
             Task<IPAddress[]> task = new Task<IPAddress[]>();
+            if (cancellationToken.IsCancellationRequested)
+            {
+                task.SetException(new TaskCanceledException(cancellationToken));
+                return task;
+            }
             if (IPAddress.TryParse(hostNameOrAddress, out IPAddress literal))
             {
                 IPAddress[] one = new IPAddress[1];
