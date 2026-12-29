@@ -1698,7 +1698,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             case BoundLocal { Symbol.ManagedOwner: not null } alias:
             {
                 var address = AliasAddress(alias);
-                return alias.Type.Kind == TypeKind.Struct ? address : EmitLoadSlot(address, alias.Type);
+                return EmitManagedSlotRead(address, alias.Type, Load("ptr", _localSlot[alias.Symbol.ManagedOwner!.Id]));
             }
             case BoundLocal lo:
                 // A struct local is its own storage: it evaluates to the
@@ -1852,6 +1852,20 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         return v;
     }
 
+    // A managed address may alias a static or heap slot, even when it has no
+    // associated heap owner. Use the synchronised path while workers are active.
+    private string EmitManagedSlotRead(string address, TypeSymbol type, string owner = "null")
+    {
+        if (type.Kind == TypeKind.Struct)
+        {
+            return address;
+        }
+
+        return type.IsReferenceType
+            ? Call("arc_load_strong_container", [new("ptr", owner), new("ptr", address)])
+            : Load(type.LlvmType, address);
+    }
+
     private string EmitLoadParam(BoundParam p)
     {
         if (p.Type.Kind == TypeKind.Struct)
@@ -1873,13 +1887,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         }
 
         var ptr = Load("ptr", $"%arg{p.Symbol.Index}");
-        var v = Load(p.Type.LlvmType, ptr);
-        if (p.Type.IsReferenceType)
-        {
-            Call("arc_retain", [new("ptr", v)]);
-        }
-
-        return v;
+        return EmitManagedSlotRead(ptr, p.Type, $"%a{p.Symbol.Index}.owner");
     }
 
     // Address a ref/out/in slot. When the slot lives inside a heap object, that
@@ -2042,10 +2050,11 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         {
             var pins = BeginPins();
             var address = EmitManagedAddress(fa, pins);
+            var owner = pins.Count == 0 ? "null" : pins[0];
             _stmtTemps.AddRange(pins);
             pins.Clear();
             EndPins(pins);
-            return fa.Type.Kind == TypeKind.Struct ? address : EmitLoadSlot(address, fa.Type);
+            return EmitManagedSlotRead(address, fa.Type, owner);
         }
 
         // A struct-typed field is addressed, not loaded: its value lives
@@ -2806,7 +2815,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             }
 
             _stmtTemps.Add(owner);
-            return m.ReturnType.Kind == TypeKind.Struct ? address : EmitLoadSlot(address, m.ReturnType);
+            return EmitManagedSlotRead(address, m.ReturnType, owner);
         }
 
         return structResult ?? result;
@@ -3461,7 +3470,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         }
         else
         {
-            before = EmitLoadSlot(address, type);
+            before = EmitManagedSlotRead(address, type, pins.Count == 0 ? "null" : pins[0]);
             if (type.IsReferenceType)
             {
                 _stmtTemps.Add(before);
@@ -3483,8 +3492,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 UntrackInFlight(pending);
             }
 
-            Call("arc_assign_take", [new("ptr", address), new("ptr", after)]);
             Call("arc_retain", [new("ptr", result)]);
+            Call("arc_assign_take_container", [new("ptr", pins.Count == 0 ? "null" : pins[0]), new("ptr", address), new("ptr", after)]);
         }
         else if (type.Kind == TypeKind.Struct)
         {
@@ -3503,13 +3512,13 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     {
         var pins = BeginPins();
         var address = EmitManagedAddress(compound.Target, pins);
-        var left = EmitLoadSlot(address, compound.Type);
+        var left = EmitManagedSlotRead(address, compound.Type, pins.Count == 0 ? "null" : pins[0]);
         _stmtTemps.Add(left);
         var right = EmitStringOperand(compound.Right);
         _stmtTemps.Add(right);
         var result = Call("arc_str_concat", [new("ptr", left), new("ptr", right)]);
-        Call("arc_assign_take", [new("ptr", address), new("ptr", result)]);
         Call("arc_retain", [new("ptr", result)]);
+        Call("arc_assign_take_container", [new("ptr", pins.Count == 0 ? "null" : pins[0]), new("ptr", address), new("ptr", result)]);
         EndPins(pins);
         return result;
     }
@@ -3518,14 +3527,14 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     {
         var pins = BeginPins();
         var address = EmitManagedAddress(compound.Target, pins);
-        var left = EmitLoadSlot(address, compound.Type);
+        var left = EmitManagedSlotRead(address, compound.Type, pins.Count == 0 ? "null" : pins[0]);
         _stmtTemps.Add(left);
         var right = EmitR(compound.Right);
         TrackReferenceTemp(compound.Right, right);
         var name = compound.IsRemove ? "arc_delegate_remove" : "arc_delegate_combine";
         var result = Call(name, [new("ptr", left), new("ptr", right)]);
-        Call("arc_assign_take", [new("ptr", address), new("ptr", result)]);
         Call("arc_retain", [new("ptr", result)]);
+        Call("arc_assign_take_container", [new("ptr", pins.Count == 0 ? "null" : pins[0]), new("ptr", address), new("ptr", result)]);
         EndPins(pins);
         return result;
     }
@@ -3590,7 +3599,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             Store("ptr", address, _localSlot[local.Symbol.Id]);
             Call("arc_store_strong", [new("ptr", _localSlot[localOwner.Id]), new("ptr", owner)]);
             EndPins(pins);
-            return a.Type.Kind == TypeKind.Struct ? address : EmitLoadSlot(address, a.Type);
+            return EmitManagedSlotRead(address, a.Type, owner);
         }
 
         if (a.RebindsReference && a.Target is BoundFieldAccess field)
@@ -3605,7 +3614,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             Store("ptr", rawAddress, addressSlot);
             Call("arc_store_strong", [new("ptr", ownerSlot), new("ptr", owner)]);
             EndPins(pins);
-            return a.Type.Kind == TypeKind.Struct ? address : EmitLoadSlot(address, a.Type);
+            return EmitManagedSlotRead(address, a.Type, owner);
         }
 
         if (a.Target is BoundCall { Method.ReturnsManagedReference: true }
@@ -3620,8 +3629,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             }
             else if (a.Type.IsReferenceType)
             {
-                Call("arc_assign_take", [new("ptr", slot), new("ptr", valueToStore)]);
                 Call("arc_retain", [new("ptr", valueToStore)]);
+                Call("arc_assign_take_container", [new("ptr", pins.Count == 0 ? "null" : pins[0]), new("ptr", slot), new("ptr", valueToStore)]);
             }
             else
             {
@@ -3654,9 +3663,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 var address = AliasAddress(alias);
                 if (alias.Type.IsReferenceType)
                 {
-                    var aliasOwner = Load("ptr", _localSlot[alias.Symbol.ManagedOwner.Id]);
-                    Call("arc_assign_take_container", [new("ptr", aliasOwner), new("ptr", address), new("ptr", value)]);
                     Call("arc_retain", [new("ptr", value)]);
+                    Call("arc_assign_take_container", [new("ptr", Load("ptr", _localSlot[alias.Symbol.ManagedOwner.Id])), new("ptr", address), new("ptr", value)]);
                 }
                 else
                 {
@@ -3666,8 +3674,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             case BoundLocal lo:
                 if (lo.Type.IsReferenceType)
                 {
-                    Call("arc_assign_take", [new("ptr", _localSlot[lo.Symbol.Id]), new("ptr", value)]);
                     Call("arc_retain", [new("ptr", value)]);
+                    Call("arc_assign_take", [new("ptr", _localSlot[lo.Symbol.Id]), new("ptr", value)]);
                 }
                 else
                 {
@@ -3690,8 +3698,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 if (p.Type.IsReferenceType)
                 {
                     var pp = addr;
-                    Call("arc_assign_take", [new("ptr", pp), new("ptr", value)]);
                     Call("arc_retain", [new("ptr", value)]);
+                    Call("arc_assign_take_container", [new("ptr", p.ByRef ? $"%a{p.Symbol.Index}.owner" : "null"), new("ptr", pp), new("ptr", value)]);
                 }
                 else
                 {
@@ -3714,8 +3722,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                     var addr = ElemAddr(arr, idx, ix.Type, checkBounds: false);
                     var pp = addr;
                     UntrackInFlight(inFlight);
-                    Call("arc_assign_take_container", [new("ptr", arr), new("ptr", pp), new("ptr", value)]);
                     Call("arc_retain", [new("ptr", value)]);
+                    Call("arc_assign_take_container", [new("ptr", arr), new("ptr", pp), new("ptr", value)]);
                 }
                 else
                 {
@@ -3865,6 +3873,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         if (fa.Field.Type.IsReferenceType)
         {
             var pp = addr;
+            Call("arc_retain", [new("ptr", value)]);
             if (fa.Field.IsStatic)
             {
                 Call("arc_assign_take_static", [new("ptr", pp), new("ptr", value)]);
@@ -3878,7 +3887,6 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 Call("arc_assign_take", [new("ptr", pp), new("ptr", value)]);
             }
 
-            Call("arc_retain", [new("ptr", value)]);
             return value;
         }
 
@@ -4365,7 +4373,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var pins = BeginPins();
         var address = EmitManagedAddress(lval, pins);
         UntrackInFlight(inFlight);
-        Call("arc_assign_take", [new("ptr", address), new("ptr", value)]);
+        Call("arc_assign_take_container", [new("ptr", pins.Count == 0 ? "null" : pins[0]), new("ptr", address), new("ptr", value)]);
         EndPins(pins);
     }
 

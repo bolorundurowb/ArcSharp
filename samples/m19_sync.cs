@@ -31,6 +31,18 @@ class Program
             return Fail("decrement");
         }
 
+        int wrapping = int.MaxValue;
+        if (Interlocked.Increment(ref wrapping) != int.MinValue)
+        {
+            return Fail("interlocked int wrap");
+        }
+
+        wide = long.MaxValue;
+        if (Interlocked.Increment(ref wide) != long.MinValue)
+        {
+            return Fail("interlocked long wrap");
+        }
+
         int seen = 0;
         Volatile.Write(ref seen, 3);
         if (Volatile.Read(ref seen) != 3)
@@ -43,6 +55,20 @@ class Program
         if (Volatile.Read(ref published) != published)
         {
             return Fail("volatile ref");
+        }
+
+        Counter replacement = new Counter();
+        replacement.Value = 42;
+        Volatile.Write(ref published, replacement);
+        if (Volatile.Read(ref published).Value != 42)
+        {
+            return Fail("volatile replacement");
+        }
+
+        Volatile.Write(ref published, (Counter)null);
+        if (Volatile.Read(ref published) != null || replacement.Value != 42)
+        {
+            return Fail("volatile clear");
         }
 
         object gate = new object();
@@ -73,6 +99,14 @@ class Program
         }
 
         Monitor.Enter(gate);
+        if (Monitor.Wait(gate, 0))
+        {
+            Monitor.Exit(gate);
+            return Fail("monitor zero timeout");
+        }
+        Monitor.Exit(gate);
+
+        Monitor.Enter(gate);
         if (!Monitor.TryEnter(gate))
         {
             Monitor.Exit(gate);
@@ -99,6 +133,30 @@ class Program
         }
         catch (SynchronizationLockException)
         {
+        }
+
+        // A temporary lock object can die with its monitor entered.
+        Monitor.Enter(new object());
+
+        int pulseReady = 0;
+        Monitor.Enter(gate);
+        Task pulser = Task.Run(() =>
+        {
+            Volatile.Write(ref pulseReady, 1);
+            lock (gate)
+            {
+                Monitor.Pulse(gate);
+            }
+        });
+        while (Volatile.Read(ref pulseReady) == 0)
+        {
+        }
+        bool pulsed = Monitor.Wait(gate, 5000);
+        Monitor.Exit(gate);
+        await pulser;
+        if (!pulsed)
+        {
+            return Fail("monitor pulse");
         }
 
         SemaphoreSlim semaphore = new SemaphoreSlim(0, 1);

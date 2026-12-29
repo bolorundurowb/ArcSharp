@@ -53,7 +53,7 @@ Every heap object uses uniform 8-byte slots and starts with the same 24-byte hea
 ```c ObjHeader in runtime/arc_runtime.c
 typedef struct ObjHeader {
     intptr_t   strong;   // strong reference count
-    intptr_t   weak;     // low 32 bits: weak count (+1 while live); bits 32-33: finaliser flags; bit 34: shared
+    intptr_t   weak;     // low 32 bits: weak count (+1 while live); bits 32-33: finaliser flags; bit 34: shared; bit 35: monitor
     TypeInfo*  type;     // pointer to static type descriptor
 } ObjHeader;
 ```

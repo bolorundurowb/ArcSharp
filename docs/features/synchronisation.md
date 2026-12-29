@@ -10,7 +10,9 @@ and `Decrement`, as well as the earlier `int` operations and `long`
 `Increment`, `Add` and `Read`.
 
 `Volatile.Read` and `Volatile.Write` cover `int`, `long` and class or string
-references. A volatile reference write publishes the value before the store.
+references. A volatile reference read retains its value under the same striped slot lock
+used for ordinary shared reference access. A write publishes the new value
+before transferring ownership and releases the displaced value after unlocking.
 
 ## Monitor and `lock`
 
@@ -25,7 +27,10 @@ exit, a `return` and an exception. `Enter` publishes the lock object before
 another thread can observe it.
 
 `Monitor.Wait` releases the lock, waits for `Pulse`, and reacquires it. The
-caller must own the lock exactly once.
+caller must own the lock exactly once. Waiters receive an explicit pulse,
+so an ordinary lock release or spurious native wake-up cannot satisfy a wait.
+The monitor entry is removed when its object is destroyed, including when a
+caller has entered a monitor on a temporary object.
 
 ## Semaphore, completion and cancellation
 
