@@ -45,10 +45,7 @@ typedef struct ArcTlsSession {
 
 static ArcTlsSession tls_sessions[ARC_TLS_MAX];
 
-static int arc_tls_would_block_error(int32_t error) {
-    return error == 10035 || error == 10036;
-}
-
+#ifdef _WIN32
 static int arc_tls_send_raw(int64_t socket, const unsigned char* data, int count, int* sent) {
     int total = 0;
     while (total < count) {
@@ -120,6 +117,8 @@ static int arc_tls_recv_raw(int64_t socket, unsigned char* data, int count, int*
 }
 
 static int arc_tls_ensure_enc(ArcTlsSession* s, int extra) {
+    /* Bound unauthenticated input accumulated during the handshake. */
+    if (extra < 0 || extra > 1024 * 1024 - s->enc_len) return 0;
     if (s->enc_len + extra <= s->enc_cap) return 1;
     int cap = s->enc_cap ? s->enc_cap * 2 : 4096;
     while (cap < s->enc_len + extra) cap *= 2;
@@ -180,7 +179,8 @@ static unsigned char* arc_tls_decode_pem(const unsigned char* text, int length, 
     if (!end) return NULL;
     unsigned char* der = (unsigned char*)malloc((size_t)(end - body));
     if (!der) return NULL;
-    int acc = 0, bits = 0, n = 0;
+    uint32_t acc = 0;
+    int bits = 0, n = 0;
     for (const char* p = body; p < end; p++) {
         if (*p == '\r' || *p == '\n' || *p == ' ') continue;
         if (*p == '=') break;
@@ -197,7 +197,6 @@ static unsigned char* arc_tls_decode_pem(const unsigned char* text, int length, 
     return der;
 }
 
-#ifdef _WIN32
 static wchar_t* arc_tls_widen(const char* host) {
     int n = MultiByteToWideChar(CP_UTF8, 0, host, -1, NULL, 0);
     if (n <= 0) return NULL;
@@ -222,16 +221,18 @@ static int arc_tls_validate(ArcTlsSession* s) {
         free(file);
         if (der) {
             extra = CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0, 0, NULL);
-            if (extra)
-                CertAddEncodedCertificateToStore(extra, X509_ASN_ENCODING, der, der_len, CERT_STORE_ADD_ALWAYS, NULL);
-            free(der);
         }
-        if (extra) {
-            CERT_CHAIN_ENGINE_CONFIG config;
-            memset(&config, 0, sizeof(config));
-            config.cbSize = sizeof(config);
-            config.hExclusiveRoot = extra;
-            CertCreateCertificateChainEngine(&config, &engine);
+        BOOL root_added = extra && CertAddEncodedCertificateToStore(
+            extra, X509_ASN_ENCODING, der, der_len, CERT_STORE_ADD_ALWAYS, NULL);
+        free(der);
+        CERT_CHAIN_ENGINE_CONFIG config;
+        memset(&config, 0, sizeof(config));
+        config.cbSize = sizeof(config);
+        config.hExclusiveRoot = extra;
+        if (!root_added || !CertCreateCertificateChainEngine(&config, &engine)) {
+            if (extra) CertCloseStore(extra, 0);
+            CertFreeCertificateContext(cert);
+            return 0;
         }
     }
     CERT_CHAIN_PARA para;
@@ -254,7 +255,7 @@ static int arc_tls_validate(ArcTlsSession* s) {
         CERT_CHAIN_POLICY_STATUS status;
         memset(&status, 0, sizeof(status));
         status.cbSize = sizeof(status);
-        if (CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL, chain, &policy, &status) && status.dwError == 0)
+        if (host && CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL, chain, &policy, &status) && status.dwError == 0)
             ok = 1;
         free(host);
         CertFreeCertificateChain(chain);
@@ -521,12 +522,17 @@ static void arc_tls_backend_free(ArcTlsSession* s) {
 static int arc_tls_backend_start(ArcTlsSession* s) {
     SSL_CTX* ctx = SSL_CTX_new(TLS_client_method());
     if (!ctx) return -1;
-    SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION);
+    if (SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION) != 1) {
+        SSL_CTX_free(ctx);
+        return -1;
+    }
     SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, NULL);
     SSL_CTX_set_default_verify_paths(ctx);
     const char* root_path = getenv("ARCSHARP_TLS_TEST_ROOT");
-    if (root_path && root_path[0])
-        SSL_CTX_load_verify_locations(ctx, root_path, NULL);
+    if (root_path && root_path[0] && SSL_CTX_load_verify_locations(ctx, root_path, NULL) != 1) {
+        SSL_CTX_free(ctx);
+        return -1;
+    }
     SSL* ssl = SSL_new(ctx);
     if (!ssl) {
         SSL_CTX_free(ctx);

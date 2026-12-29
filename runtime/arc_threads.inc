@@ -137,7 +137,7 @@ int32_t arc_current_thread_id_i32(void) {
 }
 
 int32_t arc_atomic_add_i32(int32_t* loc, int32_t val) {
-    return atomic_fetch_add_explicit((_Atomic int32_t*)loc, val, memory_order_acq_rel) + val;
+    return (int32_t)((uint32_t)atomic_fetch_add_explicit((_Atomic int32_t*)loc, val, memory_order_acq_rel) + (uint32_t)val);
 }
 
 int32_t arc_atomic_xchg_i32(int32_t* loc, int32_t val) {
@@ -152,7 +152,7 @@ int32_t arc_atomic_cas_i32(int32_t* loc, int32_t val, int32_t comparand) {
 }
 
 int64_t arc_atomic_add_i64(int64_t* loc, int64_t val) {
-    return atomic_fetch_add_explicit((_Atomic int64_t*)loc, val, memory_order_acq_rel) + val;
+    return (int64_t)((uint64_t)atomic_fetch_add_explicit((_Atomic int64_t*)loc, val, memory_order_acq_rel) + (uint64_t)val);
 }
 
 int64_t arc_atomic_load_i64(int64_t* loc) {
@@ -183,23 +183,38 @@ void arc_atomic_store_i64(int64_t* loc, int64_t val) {
 }
 
 void* arc_atomic_load_ptr(void** loc) {
-    return atomic_load_explicit((_Atomic(void*)*)loc, memory_order_acquire);
+    arc_slot_lock(loc);
+    void* value = *loc;
+    if (value) arc_retain(value);
+    arc_slot_unlock(loc);
+    return value;
 }
 
 void arc_atomic_store_ptr(void** loc, void* val) {
-    atomic_store_explicit((_Atomic(void*)*)loc, val, memory_order_release);
+    arc_publish(val);
+    arc_slot_lock(loc);
+    void* old = *loc;
+    *loc = val;
+    arc_slot_unlock(loc);
+    if (old) arc_release(old);
 }
+
+typedef struct ArcMonitorWaiter {
+    int signalled;
+    struct ArcMonitorWaiter* next;
+} ArcMonitorWaiter;
 
 typedef struct ArcMonitorEntry {
     void* object;
     int64_t owner;
     int32_t count;
+    ArcMonitorWaiter* waiters;
     arc_cond_t cond;
     struct ArcMonitorEntry* next;
 } ArcMonitorEntry;
 
 static arc_mutex_t g_monitor_mutex = ARC_MUTEX_INIT;
-static ArcMonitorEntry* g_monitors = NULL;
+static ArcMonitorEntry* g_monitors[ARC_SLOT_LOCKS];
 
 static int arc_cond_timedwait(arc_cond_t* cond, arc_mutex_t* mutex, int32_t milliseconds) {
 #ifdef _WIN32
@@ -218,69 +233,78 @@ static int arc_cond_timedwait(arc_cond_t* cond, arc_mutex_t* mutex, int32_t mill
 }
 
 static ArcMonitorEntry* arc_monitor_find(void* object, int create) {
-    ArcMonitorEntry* entry = g_monitors;
+    ArcMonitorEntry** bucket = &g_monitors[arc_slot_stripe(object)];
+    ArcMonitorEntry* entry = *bucket;
     while (entry) {
         if (entry->object == object) return entry;
         entry = entry->next;
     }
     if (!create) return NULL;
-    entry = (ArcMonitorEntry*)calloc(1, sizeof(ArcMonitorEntry));
-    if (!entry) return NULL;
+    entry = (ArcMonitorEntry*)arc_zalloc(sizeof(ArcMonitorEntry), "a monitor");
     entry->object = object;
 #ifdef _WIN32
     InitializeConditionVariable(&entry->cond);
 #else
-    pthread_cond_init(&entry->cond, NULL);
+    if (pthread_cond_init(&entry->cond, NULL) != 0) {
+        fprintf(stderr, "RuntimeError: failed to initialise monitor condition variable\n");
+        exit(70);
+    }
 #endif
-    entry->next = g_monitors;
-    g_monitors = entry;
+    entry->next = *bucket;
+    *bucket = entry;
+    atomic_fetch_or_explicit((_Atomic intptr_t*)&((ObjHeader*)object)->weak,
+        ARC_FLAG_MONITOR, memory_order_relaxed);
     return entry;
 }
 
-void arc_monitor_enter(void* object) {
-    int64_t self = arc_current_thread_id();
+/* The object owns its monitor entry until destruction. Waiting calls pin
+   the object, so no thread can be waiting when its last strong count drops. */
+static void arc_monitor_forget(ObjHeader* h) {
     arc_mutex_lock(&g_monitor_mutex);
-    ArcMonitorEntry* entry = arc_monitor_find(object, 1);
-    while (entry && entry->owner != 0 && entry->owner != self) {
-        arc_cond_wait(&entry->cond, &g_monitor_mutex);
-    }
-    if (entry) {
-        entry->owner = self;
-        entry->count += 1;
+    ArcMonitorEntry** link = &g_monitors[arc_slot_stripe(h)];
+    while (*link && (*link)->object != h) link = &(*link)->next;
+    if (*link) {
+        ArcMonitorEntry* entry = *link;
+        *link = entry->next;
+#ifndef _WIN32
+        pthread_cond_destroy(&entry->cond);
+#endif
+        free(entry);
     }
     arc_mutex_unlock(&g_monitor_mutex);
+}
+
+static int arc_monitor_acquire(ArcMonitorEntry* entry, int64_t self, int32_t milliseconds) {
+    int64_t deadline = milliseconds < 0 ? 0 : arc_sched_now_ms() + milliseconds;
+    while (entry->owner && entry->owner != self) {
+        if (milliseconds < 0) {
+            arc_cond_wait(&entry->cond, &g_monitor_mutex);
+        } else {
+            int64_t remaining = deadline - arc_sched_now_ms();
+            if (remaining <= 0) return 0;
+            arc_cond_timedwait(&entry->cond, &g_monitor_mutex, (int32_t)remaining);
+        }
+    }
+    if (entry->count == INT32_MAX) {
+        fprintf(stderr, "RuntimeError: monitor recursion limit exceeded\n");
+        exit(70);
+    }
+    entry->owner = self;
+    entry->count++;
+    return 1;
 }
 
 int32_t arc_monitor_try_enter(void* object, int32_t milliseconds) {
     int64_t self = arc_current_thread_id();
     arc_mutex_lock(&g_monitor_mutex);
     ArcMonitorEntry* entry = arc_monitor_find(object, 1);
-    if (entry && entry->owner != 0 && entry->owner != self) {
-        if (milliseconds == 0) {
-            arc_mutex_unlock(&g_monitor_mutex);
-            return 0;
-        }
-        if (milliseconds < 0) {
-            while (entry->owner != 0 && entry->owner != self) {
-                arc_cond_wait(&entry->cond, &g_monitor_mutex);
-            }
-        } else if (!arc_cond_timedwait(&entry->cond, &g_monitor_mutex, milliseconds)) {
-            arc_mutex_unlock(&g_monitor_mutex);
-            return 0;
-        }
-        if (entry->owner != 0 && entry->owner != self) {
-            arc_mutex_unlock(&g_monitor_mutex);
-            return 0;
-        }
-    }
-    if (!entry) {
-        arc_mutex_unlock(&g_monitor_mutex);
-        return 0;
-    }
-    entry->owner = self;
-    entry->count += 1;
+    int acquired = arc_monitor_acquire(entry, self, milliseconds);
     arc_mutex_unlock(&g_monitor_mutex);
-    return 1;
+    return acquired;
+}
+
+void arc_monitor_enter(void* object) {
+    arc_monitor_try_enter(object, -1);
 }
 
 int32_t arc_monitor_exit(void* object) {
@@ -291,31 +315,10 @@ int32_t arc_monitor_exit(void* object) {
         arc_mutex_unlock(&g_monitor_mutex);
         return -1;
     }
-    entry->count -= 1;
-    if (entry->count == 0) {
+    if (--entry->count == 0) {
         entry->owner = 0;
-        arc_cond_signal(&entry->cond);
+        arc_cond_broadcast(&entry->cond);
     }
-    arc_mutex_unlock(&g_monitor_mutex);
-    return 0;
-}
-
-int32_t arc_monitor_wait(void* object) {
-    int64_t self = arc_current_thread_id();
-    arc_mutex_lock(&g_monitor_mutex);
-    ArcMonitorEntry* entry = arc_monitor_find(object, 0);
-    if (!entry || entry->owner != self || entry->count != 1) {
-        arc_mutex_unlock(&g_monitor_mutex);
-        return -1;
-    }
-    entry->owner = 0;
-    entry->count = 0;
-    arc_cond_wait(&entry->cond, &g_monitor_mutex);
-    while (entry->owner != 0 && entry->owner != self) {
-        arc_cond_wait(&entry->cond, &g_monitor_mutex);
-    }
-    entry->owner = self;
-    entry->count = 1;
     arc_mutex_unlock(&g_monitor_mutex);
     return 0;
 }
@@ -328,18 +331,36 @@ int32_t arc_monitor_wait_ms(void* object, int32_t milliseconds) {
         arc_mutex_unlock(&g_monitor_mutex);
         return -1;
     }
+
+    ArcMonitorWaiter waiter = { 0, NULL };
+    ArcMonitorWaiter** link = &entry->waiters;
+    while (*link) link = &(*link)->next;
+    *link = &waiter;
     entry->owner = 0;
     entry->count = 0;
-    int signalled = milliseconds < 0
-        ? (arc_cond_wait(&entry->cond, &g_monitor_mutex), 1)
-        : arc_cond_timedwait(&entry->cond, &g_monitor_mutex, milliseconds);
-    while (entry->owner != 0 && entry->owner != self) {
-        arc_cond_wait(&entry->cond, &g_monitor_mutex);
+    arc_cond_broadcast(&entry->cond);
+
+    int64_t deadline = milliseconds < 0 ? 0 : arc_sched_now_ms() + milliseconds;
+    while (!waiter.signalled) {
+        if (milliseconds < 0) {
+            arc_cond_wait(&entry->cond, &g_monitor_mutex);
+        } else {
+            int64_t remaining = deadline - arc_sched_now_ms();
+            if (remaining <= 0) break;
+            arc_cond_timedwait(&entry->cond, &g_monitor_mutex, (int32_t)remaining);
+        }
     }
-    entry->owner = self;
-    entry->count = 1;
+
+    link = &entry->waiters;
+    while (*link != &waiter) link = &(*link)->next;
+    *link = waiter.next;
+    arc_monitor_acquire(entry, self, -1);
     arc_mutex_unlock(&g_monitor_mutex);
-    return signalled;
+    return waiter.signalled;
+}
+
+int32_t arc_monitor_wait(void* object) {
+    return arc_monitor_wait_ms(object, -1);
 }
 
 int32_t arc_monitor_pulse(void* object) {
@@ -350,7 +371,12 @@ int32_t arc_monitor_pulse(void* object) {
         arc_mutex_unlock(&g_monitor_mutex);
         return -1;
     }
-    arc_cond_signal(&entry->cond);
+    ArcMonitorWaiter* waiter = entry->waiters;
+    while (waiter && waiter->signalled) waiter = waiter->next;
+    if (waiter) {
+        waiter->signalled = 1;
+        arc_cond_broadcast(&entry->cond);
+    }
     arc_mutex_unlock(&g_monitor_mutex);
     return 0;
 }

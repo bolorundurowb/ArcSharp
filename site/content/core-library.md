@@ -208,7 +208,7 @@ ArcSharp supports portable file I/O, path composition, directory enumeration, UT
 - `System.Text.Encoding` and `UTF8Encoding` (replacement `\uFFFD` mode by default, or `DecoderFallbackException` / `EncoderFallbackException` when `throwOnInvalidBytes` is `true`).
 - Integer `TryParse(string, out T)` for all eight signed and unsigned fixed-width integer types.
 - `StringComparison.Ordinal` and `StringComparison.OrdinalIgnoreCase` with `CompareOrdinal`, `Compare`, `Equals`, `StartsWith`, `EndsWith`, `IndexOf`, and `Contains`.
-- File errors raise `FileNotFoundException`, `DirectoryNotFoundException`, `UnauthorizedAccessException`, or `IOException`. An idle `FileStream.Dispose()` closes the native handle immediately, and a finaliser closes it if released without disposal.
+- Native file and directory operations reject paths containing NUL code units. File errors raise `FileNotFoundException`, `DirectoryNotFoundException`, `UnauthorizedAccessException`, or `IOException`. An idle `FileStream.Dispose()` closes the native handle immediately, and a finaliser closes it if released without disposal.
 
 ## Time and JSON
 
@@ -223,13 +223,13 @@ ArcSharp provides monotonic timing, UTC timestamps, in-memory streams, and strea
 
 ## Synchronisation
 
-`Interlocked` covers the `int` and `long` overloads of `Increment`, `Decrement`, `Add`, `Exchange` and `CompareExchange`, plus `long` `Read`. `Volatile.Read` and `Volatile.Write` cover `int`, `long` and references. `Monitor` and `lock` are re-entrant. `SemaphoreSlim`, `TaskCompletionSource<T>`, `CancellationToken.Register` and the lock-based `ConcurrentQueue<T>`, `ConcurrentStack<T>` and `ConcurrentDictionary<TKey,TValue>` in `System.Collections.Concurrent` run on the worker pool. `ConcurrentDictionary.GetOrAdd` may run its factory more than once.
+`Interlocked` covers the `int` and `long` overloads of `Increment`, `Decrement`, `Add`, `Exchange` and `CompareExchange`, plus `long` `Read`. `Volatile.Read` and `Volatile.Write` cover `int`, `long` and references. Volatile reference access uses the shared slot acquisition protocol and preserves ARC ownership. `Monitor` and `lock` are re-entrant. Monitor waits distinguish pulses from lock release notifications, and entries are removed when their objects die. `SemaphoreSlim`, `TaskCompletionSource<T>`, `CancellationToken.Register` and the lock-based `ConcurrentQueue<T>`, `ConcurrentStack<T>` and `ConcurrentDictionary<TKey,TValue>` in `System.Collections.Concurrent` run on the worker pool. `ConcurrentDictionary.GetOrAdd` may run its factory more than once.
 
 A closeout program parses records, sorts them with `IComparer<T>`, sums them on the worker pool and writes typed JSON. `Array.Sort` still requires the element type to implement `IComparable<T>`.
 
 ## Networking
 
-M20 adds `IPAddress`, `IPEndPoint`, `Dns`, sockets, `TcpClient`, `TcpListener`, `UdpClient`, `Uri`, `SslStream`, `HttpClient` and `HttpListener`. TLS validates the peer certificate chain and hostname. HTTP clients use bounded buffered content and close each connection after its response. The HTTP listener supports a root prefix, up to 64 accepted clients, a 30-second request-read deadline and graceful shutdown. Asynchronous UDP receive preserves the sender endpoint. See the [networking guide](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/features/networking.md) for the supported members, limits and fixture environment variables.
+M20 adds `IPAddress`, `IPEndPoint`, `Dns`, sockets, `TcpClient`, `TcpListener`, `UdpClient`, `Uri`, `SslStream`, `HttpClient` and `HttpListener`. TLS validates the peer certificate chain and hostname, fails if an explicitly configured trust file cannot be loaded, and bounds Schannel encrypted input to 1 MiB. HTTP clients use bounded buffered content and close each connection after its response. The HTTP listener supports a root prefix, up to 64 accepted clients, a 30-second request-read deadline and graceful shutdown. Asynchronous UDP receive preserves the sender endpoint. See the [networking guide](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/features/networking.md) for the supported members, limits and fixture environment variables.
 
 ## Asynchronous streams
 

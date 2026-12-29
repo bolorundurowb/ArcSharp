@@ -85,12 +85,9 @@ static struct sockaddr_in net_wake_addr;
 static int net_wake[2] = { -1, -1 };
 #endif
 
+#ifndef _WIN32
 static int32_t arc_net_map_posix(int err) {
     if (err == 0) return 0;
-#ifdef _WIN32
-    (void)err;
-    return 10022;
-#else
     if (err == EINTR) return 10004;
     if (err == EACCES || err == EPERM) return 10013;
     if (err == EFAULT) return 10014;
@@ -126,8 +123,8 @@ static int32_t arc_net_map_posix(int err) {
     if (err == EHOSTDOWN) return 10064;
     if (err == EHOSTUNREACH) return 10065;
     return 10022;
-#endif
 }
+#endif
 
 static int32_t arc_net_os_error(void) {
 #ifdef _WIN32
@@ -270,6 +267,9 @@ static char* arc_net_to_utf8(void* s) {
     if (!s) return NULL;
     intptr_t len = arc_str_length(s);
     const uint16_t* data = arc_str_data(s);
+    for (intptr_t i = 0; i < len; i++) {
+        if (data[i] == 0) return NULL;
+    }
     size_t cap = (size_t)len * 4 + 1;
     char* out = (char*)malloc(cap);
     if (!out) return NULL;
@@ -286,6 +286,7 @@ static char* arc_net_to_utf8(void* s) {
 
 static int arc_net_fill_addr(int32_t family, void* addr_arr, int32_t port, int32_t scope,
                              struct sockaddr_storage* out, int* out_len) {
+    if (addr_arr && arc_array_length(addr_arr) != (family == 23 ? 16 : 4)) return -1;
     memset(out, 0, sizeof(*out));
     if (family == 2) {
         struct sockaddr_in* in = (struct sockaddr_in*)out;
@@ -636,6 +637,10 @@ static void arc_net_copy_to_array(void* array, int32_t offset, int32_t count, co
 
 int32_t arc_net_send(int64_t handle, void* buffer, int32_t offset, int32_t count) {
     arc_net_set_error(0);
+    if (!arc_byte_range_valid(buffer, offset, count)) {
+        arc_net_set_error(10022);
+        return -1;
+    }
     unsigned char* tmp = (unsigned char*)malloc(count > 0 ? (size_t)count : 1);
     if (!tmp) {
         arc_net_set_error(10055);
@@ -677,6 +682,10 @@ int32_t arc_net_send(int64_t handle, void* buffer, int32_t offset, int32_t count
 
 int32_t arc_net_recv(int64_t handle, void* buffer, int32_t offset, int32_t count) {
     arc_net_set_error(0);
+    if (!arc_byte_range_valid(buffer, offset, count)) {
+        arc_net_set_error(10022);
+        return -1;
+    }
     unsigned char* tmp = (unsigned char*)malloc(count > 0 ? (size_t)count : 1);
     if (!tmp) {
         arc_net_set_error(10055);
@@ -716,6 +725,10 @@ int32_t arc_net_recv(int64_t handle, void* buffer, int32_t offset, int32_t count
 int32_t arc_net_sendto(int64_t handle, void* buffer, int32_t offset, int32_t count,
                        int32_t family, void* addr_arr, int32_t port, int32_t scope) {
     arc_net_set_error(0);
+    if (!arc_byte_range_valid(buffer, offset, count)) {
+        arc_net_set_error(10022);
+        return -1;
+    }
     struct sockaddr_storage ss;
     int len = 0;
     if (arc_net_fill_addr(family, addr_arr, port, scope, &ss, &len) != 0) {
@@ -760,6 +773,10 @@ int32_t arc_net_sendto(int64_t handle, void* buffer, int32_t offset, int32_t cou
 
 int32_t arc_net_recvfrom(int64_t handle, void* buffer, int32_t offset, int32_t count) {
     arc_net_set_error(0);
+    if (!arc_byte_range_valid(buffer, offset, count)) {
+        arc_net_set_error(10022);
+        return -1;
+    }
     unsigned char* tmp = (unsigned char*)malloc(count > 0 ? (size_t)count : 1);
     if (!tmp) {
         arc_net_set_error(10055);
@@ -1220,6 +1237,10 @@ static int arc_net_ensure_workers(void) {
 int64_t arc_net_submit(int64_t handle, int32_t kind, void* buffer, int32_t offset, int32_t count,
                        int32_t family, void* addr_arr, int32_t port, int32_t scope) {
     if (net_stopping || net_count >= ARC_NET_REQUEST_LIMIT) return 0;
+    if ((kind == ARC_NET_SEND || kind == ARC_NET_SENDTO || kind == ARC_NET_RECV || kind == ARC_NET_RECVFROM
+            || kind == ARC_NET_TLS_SEND || kind == ARC_NET_TLS_RECV)
+        && !arc_byte_range_valid(buffer, offset, count)) return 0;
+    if (addr_arr && arc_array_length(addr_arr) != (family == 23 ? 16 : 4)) return 0;
     if (arc_net_is_tls(kind)) {
         for (ArcNetRequest* p = net_head; p; p = p->next)
             if (arc_net_is_tls(p->kind) && p->handle == handle) return 0;

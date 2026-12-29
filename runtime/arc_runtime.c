@@ -2,7 +2,7 @@
  * ArcSharp runtime — Automatic Reference Counting support for the GC-less
  * executables produced by the ArcSharp compiler.
  *
- * Single-threaded; refcounts are non-atomic by design (see docs/architecture.md).
+ * Confined objects use non-atomic counts; published objects use atomic counts.
  *
  * Object memory layout (all slots are 8 bytes; "uniform slot" model):
  *   offset  0 : intptr_t strong        reference count
@@ -54,6 +54,7 @@ typedef struct ObjHeader {
 #define ARC_FLAG_NO_FINALISE  ((intptr_t)1 << 32) /* GC.SuppressFinalize was called  */
 #define ARC_FLAG_FINALISING   ((intptr_t)1 << 33) /* the finaliser chain is running  */
 #define ARC_FLAG_SHARED       ((intptr_t)1 << 34) /* published across threads (M17)  */
+#define ARC_FLAG_MONITOR      ((intptr_t)1 << 35) /* has a native monitor entry      */
 #define ARC_FINALISE_BIAS     ((intptr_t)1 << 48) /* prevents weak promotion ABA     */
 #define WEAK_COUNT(h)         ((h)->weak & ARC_WEAK_COUNT_MASK)
 #define IS_SHARED_RELAXED(h)  ((atomic_load_explicit((_Atomic intptr_t*)&(h)->weak, memory_order_relaxed) & ARC_FLAG_SHARED) != 0)
@@ -92,6 +93,7 @@ int arc_is_instance(void* obj, TypeInfo* target);
 static TypeInfo arc_stack_array_ti = { "<stack[]>" };
 
 void arc_reflect_clear(void);
+void arc_publish(void* root);
 
 static void*** g_roots = 0;
 static intptr_t g_root_count = 0;
@@ -102,6 +104,7 @@ void arc_set_roots(void*** roots, intptr_t count) {
 }
 
 static void check_shared_invariants(ObjHeader* h);
+static void arc_monitor_forget(ObjHeader* h);
 
 /* ---- accounting and verification (ARC_VERIFY builds only) ------------- */
 /* The counters, the [arc] line, checking mode and the leak report exist only
@@ -731,6 +734,9 @@ static void arc_destroy(ObjHeader* h) {
             g_pending[i] = g_pending[j - 1];
             g_pending[j - 1] = swap;
         }
+        if (atomic_load_explicit((_Atomic intptr_t*)&o->weak, memory_order_relaxed) & ARC_FLAG_MONITOR) {
+            arc_monitor_forget(o);
+        }
         ARC_ACCOUNT(g_dead++);
         arc_weak_release(o);   /* drop the implicit live weak count */
     }
@@ -1196,18 +1202,24 @@ struct ArcReflection {
 };
 
 static ArcReflection* arc_reflection_cache;
+static atomic_flag arc_reflection_lock = ATOMIC_FLAG_INIT;
 
 void* arc_reflect_type(ArcReflection* descriptor, TypeInfo* type) {
     if (!descriptor) return NULL;
+    while (atomic_flag_test_and_set_explicit(&arc_reflection_lock, memory_order_acquire)) {}
     if (!descriptor->cachedType) {
         void* value = arc_alloc(type, "<reflection>");
         *(ArcReflection**)((char*)value + 24) = descriptor;
+        /* Type descriptors are process-wide and can be read by any worker. */
+        arc_publish(value);
         descriptor->cachedType = value;
         descriptor->nextCached = arc_reflection_cache;
         arc_reflection_cache = descriptor;
     }
-    arc_retain(descriptor->cachedType);
-    return descriptor->cachedType;
+    void* result = descriptor->cachedType;
+    arc_retain(result);
+    atomic_flag_clear_explicit(&arc_reflection_lock, memory_order_release);
+    return result;
 }
 
 void arc_reflect_clear(void) {

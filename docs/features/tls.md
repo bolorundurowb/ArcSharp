@@ -23,7 +23,9 @@ custom cryptography stay outside the supported surface.
 A handshake requires a trusted chain and a hostname that matches the peer
 certificate. The platform trust store is the default. A fixture may set
 `ARCSHARP_TLS_TEST_ROOT` to a PEM or DER file that holds an extra trust root
-for that process only. The environment variable does not disable validation.
+for that process only. The handshake fails if the configured trust file
+cannot be loaded. Schannel also bounds accumulated encrypted input to 1 MiB
+while processing incomplete TLS messages.
 
 Handshake failure raises `AuthenticationException`. The HTTPS client wraps
 that failure in `HttpRequestException`.

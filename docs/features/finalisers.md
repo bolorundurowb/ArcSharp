@@ -84,9 +84,10 @@ already waiting. The `finaliser_release_point` sample checks this.
 that a finaliser is running. Adding a header slot would move every field
 offset in the emitter, the symbols and the runtime. Instead the weak word at
 offset 8 is packed. Its low 32 bits are the weak count. Bit 32 means
-"finalisation suppressed", bit 33 means "finaliser running", and bit 34 records shared publication (M17). The emitter
-never reads or writes that word, so no offset changed and the header is still
-three slots.
+"finalisation suppressed", bit 33 means "finaliser running", bit 34 records
+shared publication (M17), and bit 35 records the presence of a native monitor
+entry. The emitter never reads or writes that word, so no offset changed and
+the header is still three slots.
 
 ### The guard count
 
