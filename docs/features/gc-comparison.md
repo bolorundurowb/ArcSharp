@@ -6,8 +6,8 @@ claim against the ordinary .NET runtime, on source that both compilers accept.
 It also records where the claim does not hold.
 
 The original run used one machine on 20 November 2026. The
-[M12 closeout medians](#m12-closeout-medians-9-december-2026) use the direct
-LLVM backend. Repeat the comparison with
+[M20 closeout medians](#m20-closeout-medians-29-december-2026) reflect the
+current networking milestone and direct LLVM backend. Repeat the comparison with
 `tools\compare-gc.ps1` at the end of every milestone in the roadmap, and add
 the new medians here. The script is not part of
 `tools\verify.ps1`. The numbers move with the machine, and the runs are longer

@@ -552,7 +552,7 @@ escapes into a field, an array, or a call the compiler cannot see stays
 reference-counted on the same object. Every heap object has the same
 header and is destroyed when its last strong reference goes away.
 
-The [M12 benchmark](features/gc-comparison.md#m12-closeout-medians-9-december-2026)
+The [M20 benchmark](features/gc-comparison.md#m20-closeout-medians-29-december-2026)
 records elapsed time, peak working set and peak private commit. ArcSharp used
 a smaller peak working set across all three workloads on that Windows x64 run.
 Its retained graph used more private commit, and the churn workload took longer.

@@ -1,6 +1,6 @@
 ---
 title: Verification and benchmarks
-description: The end-to-end verification harness, four-platform native CI matrix, M2 to M3 retain/release reductions, and M12 closeout .NET GC comparison medians.
+description: The end-to-end verification harness, four-platform native CI matrix, M2 to M3 retain/release reductions, and M20 closeout .NET GC comparison medians.
 ---
 
 # Verification and benchmarks
@@ -130,6 +130,12 @@ The separate loopback workload `bench/networking.cs` measured 802 requests/s wit
 | `churn` | ArcSharp | 278.7 ms | 36.9 MiB | 35.0 MiB |
 | `churn` | .NET | 92.1 ms | 60.8 MiB | 44.2 MiB |
 
+### What the M20 numbers show
+
+- **Lower peak working set across all three workloads.** ArcSharp used 5.2 MiB at baseline, 26.2 MiB for the retained graph and 36.9 MiB under churn. The corresponding .NET medians were 22.9 MiB, 35.1 MiB and 60.8 MiB.
+- **Deterministic reclamation.** ArcSharp has no tracing collector, and all 15 M20 benchmark runs reported `live=0`. Reclamation and finalisation still contribute to elapsed time at the last strong release.
+- **Throughput and memory trade-offs.** ArcSharp's retained graph used 23.8 MiB of peak private commit compared with 18.6 MiB for .NET. Under churn, ArcSharp used 35.0 MiB compared with 44.2 MiB for .NET, with median elapsed times of 278.7 ms and 92.1 ms respectively. These measurements include verification counters in the ArcSharp build.
+
 ### M19 closeout medians (26 December 2026)
 
 Windows x64, .NET SDK 11.0.101, Clang 22.1.8, 5 measured runs after 2 warm-ups (`tools\compare-gc.ps1 -Runs 5`). Checksums matched and all 15 ArcSharp runs reported `live=0`.
@@ -155,12 +161,6 @@ Windows x64, .NET SDK 11.0.101, Clang 22.1.8, 5 measured runs after 2 warm-ups (
 | `retained` | .NET | 60.9 ms | 35.1 MiB | 18.7 MiB |
 | `churn` | ArcSharp | 181.2 ms | 35.9 MiB | 34.7 MiB |
 | `churn` | .NET | 91.2 ms | 60.8 MiB | 44.2 MiB |
-
-### What the numbers show
-
-- **Lower peak working set across all three workloads:** ArcSharp stayed 10–25 MiB lower in peak working set than .NET, and dropped churn batches immediately instead of holding garbage until a GC cycle (34.7 MiB vs 44.2 MiB peak private commit on `churn`).
-- **Zero GC pauses:** On the `churn` workload, .NET suspended twice per run (~19–24 ms total GC pause time inside a ~91–106 ms process). ArcSharp has no collector and zero pauses.
-- **Honest trade-offs:** ArcSharp's 24-byte object header and 8-byte slot layout cost more private commit for a large stable graph (`retained`: 23.4 MiB vs 18.7 MiB), and retain/release traffic (plus `--verify` counters in the benchmark build) makes the `churn` workload slower in total wall time (181.2 ms vs 91.2 ms).
 
 ## M14 shared libraries
 
