@@ -52,7 +52,7 @@ The numbers depend on the machine.
 The full Windows x64 verification harness reported **379 passed, 0 failed**
 (.NET SDK 11.0.101, Clang 22.1.8). Linux and macOS were not run on this
 machine. `m20_http` printed `m20 http PASS` and
-`alloc=5694 dead=5691 freed=5691 live=3`. The surviving objects are the
+`alloc=10503 dead=10500 freed=10500 live=3`. The surviving objects are the
 Unicode tables used by URI parsing. The harness checks `live=3`.
 
 ## M20 HTTP client (28 December 2026)

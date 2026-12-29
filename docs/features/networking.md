@@ -86,6 +86,8 @@ framing is rejected. Header and body size limits apply. `GetContextAsync`
 accepts the next connection; overlapping clients wait until the previous
 accept completes.
 
+The listener rejects duplicate or conflicting length headers, oversized and truncated bodies, invalid chunk delimiters and invalid Host headers. Stopping the listener closes accepted clients, including those waiting for a request, and response writes use scheduler-owned asynchronous transport.
+
 ## Verification
 
 The samples `m20_net_foundations`, `m20_sockets`, `m20_uri`, `m20_tls`,

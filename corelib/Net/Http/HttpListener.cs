@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Net.Sockets;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,17 +12,25 @@ namespace System.Net
     {
         private TcpListener _listener;
         private bool _started;
-        private string _prefix;
+        private readonly List<TcpClient> _activeClients = new List<TcpClient>();
 
         public void Start()
         {
-            string prefix = _prefix ?? Prefixes.Prefix;
+            if (_started)
+            {
+                return;
+            }
+            string prefix = Prefixes.Prefix;
             if (prefix == null)
             {
                 throw new InvalidOperationException("A prefix must be added before starting the listener.");
             }
 
             Uri uri = new Uri(prefix);
+            if (!string.Equals(uri.Scheme, "http", StringComparison.Ordinal) || !string.Equals(uri.AbsolutePath, "/", StringComparison.Ordinal))
+            {
+                throw new NotSupportedException("Only an HTTP root prefix is supported.");
+            }
             IPAddress address = IPAddress.Parse(string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase) ? "127.0.0.1" : uri.Host);
             _listener = new TcpListener(address, uri.Port);
             _listener.Start();
@@ -36,6 +45,11 @@ namespace System.Net
                 _listener.Stop();
                 _listener = null;
             }
+            for (int i = 0; i < _activeClients.Count; i++)
+            {
+                _activeClients[i].Close();
+            }
+            _activeClients.Clear();
         }
 
         public void Close()
@@ -71,7 +85,6 @@ namespace System.Net
         public void AddPrefix(string prefix)
         {
             Prefixes.Add(prefix);
-            _prefix = prefix;
         }
 
         public Task<HttpListenerContext> GetContextAsync()
@@ -87,10 +100,39 @@ namespace System.Net
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            TcpClient client = await _listener.AcceptTcpClientAsync(cancellationToken);
-            NetworkStream stream = client.GetStream();
-            HttpListenerRequest request = await ReadRequest(stream, cancellationToken);
-            return new HttpListenerContext(client, stream, request);
+            TcpListener listener = _listener;
+            TcpClient client = await listener.AcceptTcpClientAsync(cancellationToken);
+            bool transferred = false;
+            try
+            {
+                if (!_started || _listener != listener)
+                {
+                    throw new HttpListenerException("The listener was stopped.");
+                }
+                _activeClients.Add(client);
+                NetworkStream stream = client.GetStream();
+                HttpListenerRequest request = await ReadRequest(stream, cancellationToken);
+                if (!_started || _listener != listener)
+                {
+                    throw new HttpListenerException("The listener was stopped.");
+                }
+                HttpListenerContext context = new HttpListenerContext(this, client, stream, request);
+                transferred = true;
+                return context;
+            }
+            finally
+            {
+                if (!transferred)
+                {
+                    ReleaseClient(client);
+                }
+            }
+        }
+
+        internal void ReleaseClient(TcpClient client)
+        {
+            client.Close();
+            _activeClients.Remove(client);
         }
 
         private static async Task<HttpListenerRequest> ReadRequest(Stream stream, CancellationToken cancellationToken)
@@ -123,7 +165,7 @@ namespace System.Net
             string headerText = Encoding.UTF8.GetString(raw, 0, headerEnd);
             string[] lines = headerText.Split("\r\n");
             string[] parts = lines[0].Split(' ');
-            if (parts.Length < 2)
+            if (parts.Length != 3 || !HttpHeaders.IsToken(parts[0]) || !parts[1].StartsWith("/") || !string.Equals(parts[2], "HTTP/1.1", StringComparison.Ordinal))
             {
                 throw new HttpListenerException("The request line was malformed.");
             }
@@ -131,31 +173,64 @@ namespace System.Net
             HttpListenerRequest request = new HttpListenerRequest();
             request.HttpMethod = parts[0];
             request.RawUrl = parts[1];
-            int contentLength = 0;
+            string host = null;
+            int contentLength = -1;
             bool chunked = false;
             for (int i = 1; i < lines.Length; i++)
             {
                 int colon = lines[i].IndexOf(':');
                 if (colon <= 0)
                 {
-                    continue;
+                    throw new HttpListenerException("A request header was malformed.");
                 }
 
-                string name = lines[i].Substring(0, colon).Trim();
+                string name = lines[i].Substring(0, colon);
                 string value = lines[i].Substring(colon + 1).Trim();
+                if (!HttpHeaders.IsToken(name) || !ValidHeaderValue(value))
+                {
+                    throw new HttpListenerException("A request header was malformed.");
+                }
                 request.AddHeader(name, value);
+                if (string.Equals(name, "Host", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (host != null || value.Length == 0)
+                    {
+                        throw new HttpListenerException("The request Host header was invalid.");
+                    }
+                    host = value;
+                }
                 if (string.Equals(name, "Content-Length", StringComparison.OrdinalIgnoreCase))
                 {
-                    int.TryParse(value, out contentLength);
+                    int parsed;
+                    if (contentLength >= 0 || !int.TryParse(value, out parsed) || parsed < 0 || parsed > 1048576)
+                    {
+                        throw new HttpListenerException("The request Content-Length was invalid or excessive.");
+                    }
+                    contentLength = parsed;
                 }
 
-                if (string.Equals(name, "Transfer-Encoding", StringComparison.OrdinalIgnoreCase) && value.Contains("chunked"))
+                if (string.Equals(name, "Transfer-Encoding", StringComparison.OrdinalIgnoreCase))
                 {
+                    if (chunked || !string.Equals(value, "chunked", StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new HttpListenerException("The request transfer encoding was unsupported.");
+                    }
                     chunked = true;
                 }
             }
 
-            if (chunked && contentLength > 0)
+            if (host == null || host.IndexOf(' ') >= 0 || host.IndexOf('\t') >= 0 || host.IndexOf('/') >= 0 || host.IndexOf('@') >= 0)
+            {
+                throw new HttpListenerException("The request Host header was invalid.");
+            }
+            Uri url;
+            if (!Uri.TryCreate("http://" + host + request.RawUrl, UriKind.Absolute, out url))
+            {
+                throw new HttpListenerException("The request URI was invalid.");
+            }
+            request.Url = url;
+
+            if (chunked && contentLength >= 0)
             {
                 throw new HttpListenerException("The request framing was ambiguous.");
             }
@@ -163,6 +238,11 @@ namespace System.Net
             int bodyStart = headerEnd + 4;
             MemoryStream body = new MemoryStream();
             int already = raw.Length - bodyStart;
+            if (!chunked)
+            {
+                contentLength = Math.Max(contentLength, 0);
+                already = Math.Min(already, contentLength);
+            }
             if (already > 0)
             {
                 body.Write(raw, bodyStart, already);
@@ -175,19 +255,32 @@ namespace System.Net
                 return request;
             }
 
-            while (body.ToArray().Length < contentLength)
+            while (already < contentLength)
             {
-                int read = await stream.ReadAsync(chunk, 0, chunk.Length, cancellationToken);
+                int read = await stream.ReadAsync(chunk, 0, Math.Min(chunk.Length, contentLength - already), cancellationToken);
                 if (read <= 0)
                 {
-                    break;
+                    throw new HttpListenerException("The request body was truncated.");
                 }
 
                 body.Write(chunk, 0, read);
+                already += read;
             }
 
             request.SetBody(body.ToArray());
             return request;
+        }
+
+        internal static bool ValidHeaderValue(string value)
+        {
+            for (int i = 0; i < value.Length; i++)
+            {
+                if ((value[i] < 32 && value[i] != '\t') || value[i] == 127)
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         private static async Task<byte[]> ReadChunkedBody(Stream stream, MemoryStream already, byte[] chunk, CancellationToken cancellationToken)
@@ -224,9 +317,32 @@ namespace System.Net
                 index = lineEnd + 2;
                 if (size == 0)
                 {
+                    while (true)
+                    {
+                        lineEnd = IndexOfCrlf(pending, index);
+                        if (lineEnd == index)
+                        {
+                            break;
+                        }
+                        if (lineEnd >= 0)
+                        {
+                            index = lineEnd + 2;
+                            continue;
+                        }
+                        int read = await stream.ReadAsync(chunk, 0, chunk.Length, cancellationToken);
+                        if (read <= 0 || pending.Length > 1048576 - read)
+                        {
+                            throw new HttpListenerException("The chunked request trailers were truncated or excessive.");
+                        }
+                        pending = Concat(pending, chunk, read);
+                    }
                     return decoded.ToArray();
                 }
 
+                if (size > 1048576 - index - 2)
+                {
+                    throw new HttpListenerException("The request body exceeded the size limit.");
+                }
                 while (pending.Length < index + size + 2)
                 {
                     int read = await stream.ReadAsync(chunk, 0, chunk.Length, cancellationToken);
@@ -235,9 +351,17 @@ namespace System.Net
                         throw new HttpListenerException("The chunked request body was truncated.");
                     }
 
+                    if (pending.Length > 1048576 - read)
+                    {
+                        throw new HttpListenerException("The request body exceeded the size limit.");
+                    }
                     pending = Concat(pending, chunk, read);
                 }
 
+                if (pending[index + size] != 13 || pending[index + size + 1] != 10)
+                {
+                    throw new HttpListenerException("The chunked request was malformed.");
+                }
                 decoded.Write(pending, index, size);
                 index = index + size + 2;
                 if (decoded.ToArray().Length > 1048576)
@@ -278,11 +402,15 @@ namespace System.Net
 
         private static int ParseHex(string text)
         {
+            if (text.Length == 0)
+            {
+                throw new HttpListenerException("A chunk size was malformed.");
+            }
             int value = 0;
             for (int i = 0; i < text.Length; i++)
             {
                 int hex = HexValue(text[i]);
-                if (hex < 0)
+                if (hex < 0 || value > (int.MaxValue - hex) / 16)
                 {
                     throw new HttpListenerException("A chunk size was malformed.");
                 }
@@ -351,12 +479,12 @@ namespace System.Net
         private readonly TcpClient _client;
         private readonly NetworkStream _stream;
 
-        internal HttpListenerContext(TcpClient client, NetworkStream stream, HttpListenerRequest request)
+        internal HttpListenerContext(HttpListener listener, TcpClient client, NetworkStream stream, HttpListenerRequest request)
         {
             _client = client;
             _stream = stream;
             Request = request;
-            Response = new HttpListenerResponse(stream, client);
+            Response = new HttpListenerResponse(listener, stream, client);
         }
 
         public HttpListenerRequest Request { get; }
@@ -374,7 +502,7 @@ namespace System.Net
 
         public string RawUrl { get; internal set; }
 
-        public Uri Url => new Uri("http://localhost" + (RawUrl.StartsWith("/") ? RawUrl : "/" + RawUrl));
+        public Uri Url { get; internal set; }
 
         public Stream InputStream => new MemoryStream(_body);
 
@@ -409,11 +537,13 @@ namespace System.Net
     {
         private readonly Stream _stream;
         private readonly TcpClient _client;
+        private readonly HttpListener _listener;
         private readonly MemoryStream _body = new MemoryStream();
         private bool _closed;
 
-        internal HttpListenerResponse(Stream stream, TcpClient client)
+        internal HttpListenerResponse(HttpListener listener, Stream stream, TcpClient client)
         {
+            _listener = listener;
             _stream = stream;
             _client = client;
             StatusCode = 200;
@@ -431,13 +561,39 @@ namespace System.Net
 
         public void Close()
         {
+            CloseAsync().GetAwaiter().GetResult();
+        }
+
+        private async Task CloseAsync()
+        {
             if (_closed)
             {
                 return;
             }
 
             _closed = true;
+            try
+            {
+                await WriteResponse();
+            }
+            finally
+            {
+                _listener.ReleaseClient(_client);
+            }
+        }
+
+        private async Task WriteResponse()
+        {
+            if (StatusCode < 100 || StatusCode > 599 || (ContentType != null && !HttpListener.ValidHeaderValue(ContentType)) || (RedirectLocation != null && !HttpListener.ValidHeaderValue(RedirectLocation)))
+            {
+                throw new HttpListenerException("The response status or headers were invalid.");
+            }
             byte[] body = _body.ToArray();
+            if (StatusCode == 204 || StatusCode == 304)
+            {
+                body = new byte[0];
+                SendChunked = false;
+            }
             var builder = new StringBuilder();
             builder.Append("HTTP/1.1 ");
             builder.Append(StatusCode.ToString());
@@ -470,18 +626,17 @@ namespace System.Net
 
             builder.Append("\r\n");
             byte[] header = Encoding.UTF8.GetBytes(builder.ToString());
-            _stream.Write(header, 0, header.Length);
+            await _stream.WriteAsync(header, 0, header.Length);
             if (SendChunked)
             {
-                WriteChunk(body);
+                await WriteChunk(body);
             }
             else if (body.Length > 0)
             {
-                _stream.Write(body, 0, body.Length);
+                await _stream.WriteAsync(body, 0, body.Length);
             }
 
-            _stream.Flush();
-            _client.Close();
+            await _stream.FlushAsync();
         }
 
         public void Dispose()
@@ -539,21 +694,21 @@ namespace System.Net
             return "OK";
         }
 
-        private void WriteChunk(byte[] body)
+        private async Task WriteChunk(byte[] body)
         {
             if (body.Length > 0)
             {
                 byte[] size = Encoding.UTF8.GetBytes(ToHex(body.Length) + "\r\n");
-                _stream.Write(size, 0, size.Length);
-                _stream.Write(body, 0, body.Length);
+                await _stream.WriteAsync(size, 0, size.Length);
+                await _stream.WriteAsync(body, 0, body.Length);
                 byte[] crlf = new byte[2];
                 crlf[0] = 13;
                 crlf[1] = 10;
-                _stream.Write(crlf, 0, 2);
+                await _stream.WriteAsync(crlf, 0, 2);
             }
 
             byte[] end = Encoding.UTF8.GetBytes("0\r\n\r\n");
-            _stream.Write(end, 0, end.Length);
+            await _stream.WriteAsync(end, 0, end.Length);
         }
 
         private static string ToHex(int value)

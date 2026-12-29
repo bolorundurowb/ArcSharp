@@ -1,6 +1,7 @@
 using System;
 using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -56,8 +57,59 @@ class Program
 
         listener.Stop();
         await serve;
+
+        listener.Start();
+        if (!await Reject(listener, "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n") ||
+            !await Reject(listener, "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 1048577\r\n\r\n") ||
+            !await Reject(listener, "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 8\r\n\r\nshort") ||
+            !await Reject(listener, "POST / HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nx!!0\r\n\r\n"))
+        {
+            return Fail("malformed request accepted");
+        }
+
+        Task<HttpListenerContext> pending = listener.GetContextAsync();
+        TcpClient idle = new TcpClient();
+        await idle.ConnectAsync("127.0.0.1", listener.Port);
+        await Task.Delay(20);
+        listener.Stop();
+        try
+        {
+            await pending;
+            return Fail("stopped listener accepted request");
+        }
+        catch (SocketException)
+        {
+        }
+        catch (HttpListenerException)
+        {
+        }
+        idle.Close();
+
         Console.WriteLine("m20 http PASS");
         return 0;
+    }
+
+    static async Task<bool> Reject(HttpListener listener, string raw)
+    {
+        Task<HttpListenerContext> pending = listener.GetContextAsync();
+        TcpClient client = new TcpClient();
+        await client.ConnectAsync("127.0.0.1", listener.Port);
+        byte[] bytes = Encoding.UTF8.GetBytes(raw);
+        await client.GetStream().WriteAsync(bytes, 0, bytes.Length);
+        client.Client.Shutdown(SocketShutdown.Send);
+        try
+        {
+            await pending;
+            return false;
+        }
+        catch (HttpListenerException)
+        {
+            return true;
+        }
+        finally
+        {
+            client.Close();
+        }
     }
 
     static async Task Serve(HttpListener listener)
