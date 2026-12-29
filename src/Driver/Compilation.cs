@@ -67,10 +67,33 @@ public static class Compilation
         }
 
         var windows = o.Target == "windows";
-        string[] linkLibraries = o.Target is "linux-x64" or "linux-arm64" ? ["-lm", "-lpthread"] : [];
+        string[] linkLibraries = o.Target is "linux-x64" or "linux-arm64"
+            ? ["-lm", "-lpthread", "-lssl", "-lcrypto"]
+            : [];
         if (windows)
         {
-            linkLibraries = ["-lws2_32"];
+            linkLibraries = ["-lws2_32", "-lsecur32", "-lcrypt32"];
+        }
+        else if (o.Target == "macos-arm64")
+        {
+            linkLibraries = ["-lssl", "-lcrypto"];
+            var openssl = Environment.GetEnvironmentVariable("ARCSHARP_OPENSSL_PREFIX");
+            if (string.IsNullOrEmpty(openssl))
+            {
+                if (Directory.Exists("/opt/homebrew/opt/openssl@3"))
+                {
+                    openssl = "/opt/homebrew/opt/openssl@3";
+                }
+                else if (Directory.Exists("/usr/local/opt/openssl@3"))
+                {
+                    openssl = "/usr/local/opt/openssl@3";
+                }
+            }
+
+            if (!string.IsNullOrEmpty(openssl))
+            {
+                linkLibraries = ["-L" + Path.Combine(openssl, "lib"), "-lssl", "-lcrypto"];
+            }
         }
         var diags = new List<(string file, Diagnostic d)>();
         foreach (var input in o.Inputs)

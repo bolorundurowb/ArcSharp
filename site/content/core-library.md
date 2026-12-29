@@ -229,7 +229,7 @@ A closeout program parses records, sorts them with `IComparer<T>`, sums them on 
 
 ## Networking
 
-M20 adds `IPAddress`, `IPEndPoint`, `Dns`, sockets, `TcpClient`, `TcpListener` and `UdpClient`. Asynchronous UDP receive preserves the datagram and sender endpoint. Cancelling a pending TCP operation completes its task, and disposing a socket retires its pending operations with a socket error. See the repository networking guide for the supported members and limits.
+M20 adds `IPAddress`, `IPEndPoint`, `Dns`, sockets, `TcpClient`, `TcpListener`, `UdpClient`, `Uri` and `SslStream`. TLS validates the peer certificate chain and hostname. See the repository networking and TLS guides for the supported members, limits and fixture environment variables.
 
 ## Asynchronous streams
 

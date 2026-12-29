@@ -52,7 +52,12 @@ Include the complete diagnostic and a small C# reproduction when
 [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
 with the "Desktop development with C++" workload, then open a new terminal.
 
+### `clang` cannot find `-lssl` or OpenSSL headers
 
+Linux and macOS programs link OpenSSL. Install the distribution
+development package (`libssl-dev` on Debian and Ubuntu). On macOS, install
+`openssl@3` with Homebrew. If OpenSSL is not in the default Homebrew prefix,
+set `ARCSHARP_OPENSSL_PREFIX` to that prefix.
 
 ## Running a program
 

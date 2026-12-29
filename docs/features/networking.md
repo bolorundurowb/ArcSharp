@@ -2,9 +2,10 @@
 
 M20 adds DNS, sockets, TCP, UDP, URI parsing, a TLS client and HTTP/1.1
 clients and servers. This step delivers the address, endpoint and DNS
-foundations together with the socket, TCP and UDP APIs. Network operations
-use the M18 scheduler: a pending socket or DNS request does not block the
-cooperative scheduler or occupy a `Task.Run` worker.
+foundations, the socket, TCP and UDP APIs, URI parsing and a TLS client.
+Network operations use the M18 scheduler: a pending socket, DNS or TLS
+request does not block the cooperative scheduler or occupy a `Task.Run`
+worker.
 
 ## Foundations
 
@@ -42,9 +43,30 @@ handle can be reused, and their tasks report a socket error. Cancellation
 tokens can cancel pending TCP operations. One read and one write may be
 pending on a socket at a time.
 
+## URI
+
+`Uri` and `UriBuilder` parse absolute HTTP and HTTPS URIs, resolve a relative
+reference against a base URI, and escape or unescape a data string. Port `0`
+is accepted so a later listener prefix can request an ephemeral port.
+
+URI parsing uses Unicode tables that remain live for the process. A program
+that constructs a `Uri` reports those objects as live at exit.
+
+## TLS
+
+See [TLS client transport](tls.md). Certificate-chain and hostname validation
+stay enabled. A fixture may set `ARCSHARP_TLS_TEST_ROOT` to an extra trust
+root for that process.
+
 ## Verification
 
 The samples `m20_net_foundations` and `m20_sockets` cover IPv4 and IPv6
 parsing, DNS, loopback TCP and asynchronous UDP exchanges, IPv6 loopback TCP,
 a refused connection, cancellation, TCP half-close and disposal during a
 pending accept or datagram receive.
+
+The samples `m20_net_foundations`, `m20_sockets`, `m20_uri` and `m20_tls`
+cover IPv4 and IPv6 parsing, DNS, loopback TCP and UDP exchanges, URI
+parsing, a TLS client handshake against `tools/https-fixture.ps1`, and
+rejected certificates. The HTTPS fixture uses a scoped test root and does
+not use the public internet.
