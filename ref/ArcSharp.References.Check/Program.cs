@@ -596,7 +596,8 @@ static SurfaceCase[] Cases() =>
                 Uri uri = new Uri("https://example.com/");
                 SslStream ssl = null;
                 HttpClient client = new HttpClient();
-                return endpoint.ToString() + addresses[0].ToString() + listener.ToString() + uri.Host + (ssl == null ? "" : ssl.ToString()) + client.Timeout.ToString();
+                HttpListener http = new HttpListener();
+                return endpoint.ToString() + addresses[0].ToString() + listener.ToString() + uri.Host + (ssl == null ? "" : ssl.ToString()) + client.Timeout.ToString() + http.Prefixes.Count.ToString();
             }
         }
         """),
