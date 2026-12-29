@@ -18,6 +18,7 @@ for supported constructs and known issues.
 | Guide | What it covers |
 |---|---|
 | [Install a release](features/releases.md#install-a-release) | Use the published compiler and SDK |
+| [What to build with ArcSharp](https://bolorundurowb.github.io/ArcSharp/why-arcsharp#what-to-build-with-arcsharp) | Native engines, project ideas, implementation boundaries and suggested measurements |
 | [Getting started](getting-started.md) | Install the prerequisites, build the compiler, and run your first program |
 | [Language reference](language-reference.md) | The supported C# subset, how it differs from .NET, and known issues |
 | [Memory model](memory-model.md) | When objects die, why cycles leak, `WeakReference<T>`, and the finalisation contract |

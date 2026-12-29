@@ -25,6 +25,21 @@ ArcSharp is a proof of concept. Check the [language reference](https://bolorundu
 and [memory model](https://bolorundurowb.github.io/ArcSharp/memory-model)
 before porting existing code. Strong reference cycles can leak.
 
+## What to build
+
+ArcSharp is suited to experimenting with native engine components where C#
+developers would otherwise consider C, C++ or Rust for control over object
+lifetimes and collection latency.
+
+- **Software rendering and ray tracing** with shared scene assets and parallel CPU tiles.
+- **Headless physics and collision simulation** with reusable numerical buffers and dynamically managed bodies.
+- **Offline audio synthesis and mixing** with managed voice graphs and preallocated sample buffers.
+- **Embeddable native engines** with scalar C ABI exports and ARC-managed internal objects.
+
+These project ideas use the current compiler and core library subset. See
+[What to build with ArcSharp](https://bolorundurowb.github.io/ArcSharp/why-arcsharp#what-to-build-with-arcsharp)
+for implementation boundaries, trade-offs and suggested measurements.
+
 ## Quick start
 
 1. Install the .NET 11 SDK, Clang and the native prerequisites for your

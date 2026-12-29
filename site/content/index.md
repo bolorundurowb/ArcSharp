@@ -92,6 +92,12 @@ dotnet run
 > [!IMPORTANT]
 > ArcSharp is a proof of concept. Its core library and language support are limited to a defined subset. Strong reference cycles can leak. Read the [compatibility limits](/language-reference) and [memory model](/memory-model) before porting a project.
 
+## What to build with ArcSharp
+
+Explore native engine components with shared object graphs and predictable reclamation. The current compiler supports projects such as CPU renderers, headless physics simulators, offline audio synthesis engines and native libraries with scalar C ABI exports.
+
+[Explore project ideas, supported APIs and trade-offs](/why-arcsharp#what-to-build-with-arcsharp).
+
 ## How C# becomes native code
 
 <Pipeline />
