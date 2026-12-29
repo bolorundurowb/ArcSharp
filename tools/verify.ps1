@@ -926,7 +926,7 @@ try {
         [IO.File]::WriteAllText((Join-Path $pkgNumbersDir "Scale.cs"), $Source)
         $packed = Invoke-Captured @("pack", (Join-Path $pkgNumbersDir "Numbers.csproj"), "--no-build", "-c", "Release", "-p:PackageId=$id", "-o", $SdkFeed) -Environment $sdkEnv
         $references = "<PackageReference Include='$id' Version='1.0.0' />" + $Extra
-        [IO.File]::WriteAllText($probeProject, "<Project Sdk='ArcSharp.Sdk/0.4.2'><ItemGroup>$references</ItemGroup></Project>")
+        [IO.File]::WriteAllText($probeProject, "<Project Sdk='ArcSharp.Sdk/0.5.0'><ItemGroup>$references</ItemGroup></Project>")
         $result = Invoke-Captured (@("build", $probeProject, "-p:TreatWarningsAsErrors=true") + $sdkProps) -Environment $sdkEnv
         $output = $result.Out + $result.Err
         $ok = $packed.ExitCode -eq 0 -and $result.ExitCode -ne 0 -and
@@ -966,7 +966,7 @@ try {
     Set-Content -LiteralPath (Join-Path $untaggedAppDir "Program.cs") -Encoding utf8 -Value "class Program { static void Main() {} }"
     $untaggedApp = Join-Path $untaggedAppDir "untagged_app.csproj"
     Set-Content -LiteralPath $untaggedApp -Encoding utf8 -Value @'
-<Project Sdk="ArcSharp.Sdk/0.4.2">
+<Project Sdk="ArcSharp.Sdk/0.5.0">
   <ItemGroup>
     <PackageReference Include="Sample.Untagged" Version="1.0.0" />
   </ItemGroup>
@@ -994,7 +994,7 @@ try {
     Set-Content -LiteralPath (Join-Path $binaryAppDir "Program.cs") -Encoding utf8 -Value "class Program { static void Main() {} }"
     $binaryApp = Join-Path $binaryAppDir "binary_app.csproj"
     Set-Content -LiteralPath $binaryApp -Encoding utf8 -Value @'
-<Project Sdk="ArcSharp.Sdk/0.4.2">
+<Project Sdk="ArcSharp.Sdk/0.5.0">
   <ItemGroup>
     <PackageReference Include="Sample.BinaryLib" Version="1.0.0" />
   </ItemGroup>

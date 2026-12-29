@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.0
+
+### Added
+
+- Support `IPAddress`, `IPEndPoint`, DNS resolution and `SocketException` mapping (M20.1).
+- Support sockets, TCP, UDP, `NetworkStream` and asynchronous socket operations (M20.2).
+- Support `Uri`, `UriBuilder` and a TLS client with certificate-chain and hostname validation (M20.3).
+- Support an HTTP/1.1 `HttpClient` with HTTPS, streaming content, redirects, timeouts and size limits (M20.4).
+- Support an HTTP/1.1 `HttpListener` with concurrent clients, framing checks and graceful shutdown (M20.5).
+- Verify HTTP JSON, .NET interoperation, overlapping requests, cancellation, bounds and shutdown (M20.6).
+
+### Changed
+
+- Lower only reachable core library types, so unused library code is omitted from a compilation.
+
 ## 0.4.2
 
 ### Added

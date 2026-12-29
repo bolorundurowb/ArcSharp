@@ -1,4 +1,4 @@
-<Project Sdk="ArcSharp.Sdk/0.4.2">
+<Project Sdk="ArcSharp.Sdk/0.5.0">
 
   <PropertyGroup>
     <AssemblyName>sdk_hello</AssemblyName>
