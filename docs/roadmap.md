@@ -85,6 +85,7 @@ and unrestricted threading APIs are outside the target. M17 adds parallel tasks.
 | Extended base class library | Selected process, file, text, time and JSON APIs | Complete | [M16](#m16--extended-base-class-library) | Streaming I/O and deterministic disposal. |
 | Core library completeness | Numerics, strings, utilities, collections, arrays and memory, files, typed JSON and synchronisation | Complete | [M19](#m19--core-library-completeness-for-native-applications) | Close the practical non-networking gaps. |
 | Networking | DNS, sockets, TCP/UDP, URI, TLS, HTTP clients and servers | Complete | [M20](#m20--networking) | Build on external completions, cancellation and ARC-safe ownership. |
+| Freestanding and bare-metal execution | Single-core 64-bit firmware and a bounded core library profile | Planned | [M21](#m21--freestanding-and-bare-metal-support) | AArch64, existing ARC layout and board-specific startup and I/O. |
 | Reflection | Limited | [Implemented](features/reflection.md). | [M11](#m11--limited-surfaces) | Metadata for type names, bases, fields, and methods. |
 | `dynamic` | Limited | [Implemented](features/dynamic.md). | [M11](#m11--limited-surfaces) | Accepted only when the call binds to a member this compiler can already lower. The CLR runtime binder is not a target. |
 | `unsafe` / pointers | Limited | [Implemented](features/unsafe-pointers.md). | [M11](#m11--limited-surfaces) | A pointer into an ARC object must not outlive the lifetime the compiler has proved for that object. Pointer arithmetic does not bypass a retain, a release, or a finaliser. |
@@ -1283,6 +1284,88 @@ release dependencies and measured results are documented.
 hosting, full ASP.NET Core, arbitrary protocols beyond the selected TCP/UDP
 and HTTP surface, distributed service discovery and broad cryptographic APIs.
 These can be evaluated against demonstrated workload requirements after M20.
+
+---
+
+## M21 — Freestanding and bare-metal support
+
+**Status.** Planned. Builds on the existing LLVM backend and ARC object model.
+
+**Goal.** Cross-compile a C# program into firmware that boots and runs on a
+64-bit machine without an operating system. Start with a single-core,
+little-endian AArch64 QEMU `virt` machine, then demonstrate the same runtime
+profile on one documented 64-bit hardware board. Preserve the existing 8-byte
+slots, 24-byte object header and deterministic ARC semantics.
+
+**Steps.**
+1. **Target and boot contract.** Introduce a freestanding target (proposed
+   `baremetal-arm64`, using an AArch64 ELF triple). Extend the driver and LLVM
+   object writer for the target's CPU, relocation model, ABI and data layout.
+   Cross-compile the C runtime with freestanding options and link with an
+   explicit linker script and entry point, without host startup files or host
+   libraries. Define the load address, stack, heap and memory reservations,
+   initialise `.bss` and `.data`, and document the boot protocol. Produce an
+   ELF image and, where required by the board, a flat firmware image. Make
+   emulator execution explicit rather than invoking the image as a host process.
+2. **Freestanding runtime boundary.** Separate portable ARC, object layout,
+   arrays, strings, delegates, weak references and exceptions from hosted
+   services. Provide a small platform interface for heap allocation, byte
+   output and fatal termination. Implement or supply audited freestanding
+   memory routines and compiler-generated arithmetic helpers as required by
+   the generated code. Supply a bounded, aligned heap allocator with free,
+   reallocation, checked sizes and deterministic out-of-memory behaviour.
+   Verify that no implicit libc, TLS, OS or dynamic-loader dependency remains.
+3. **Single-core ARC.** Reuse the existing ownership rules, weak promotion,
+   finaliser chain, pending-exception checks and iterative destruction worklist.
+   Replace thread-local runtime state with single-core state for this profile.
+   Keep allocation, release and managed callbacks out of interrupt handlers
+   initially. Define managed entry, static initialisation, orderly completion
+   and panic/halt behaviour. Keep verification counters and leak reporting
+   available through the platform output interface without environment variables.
+4. **Core library profile and diagnostics.** Specify which existing APIs can
+   run with the available services; start with classes, structs, generics,
+   exceptions, arrays, strings, collections and allocation-free computation.
+   Include only supported numerical and formatting operations once their native
+   helpers are available. Use target-aware binding/lowering checks for reachable
+   unsupported APIs, including calls through source libraries. Reject hosted
+   process, file, network, TLS, wall-clock and parallel task APIs with clear
+   diagnostics. Define the supported console output subset and SDK target
+   selection, and keep ordinary C# source compatibility.
+5. **Hardware integration.** Implement a QEMU board support layer for serial
+   output and termination, with explicit memory-mapped device access through
+   narrowly scoped native board routines. Document a stable native boundary
+   for board support code and an example that exercises a real device on the
+   selected hardware board. Keep managed heap pointers and interrupt lifetimes
+   subject to the existing ownership model. Record the board's toolchain,
+   boot method, memory map and flashing procedure.
+6. **Integration and verification.** Add automated emulator fixtures and CI,
+   then demonstrate the hardware image with reproducible instructions. Document
+   supported APIs, image layout, heap limits, compiler flags and platform
+   contracts in the user guides and website.
+
+**Verification.** Boot freestanding images in QEMU with a timeout and assert
+serial output, completion status and exact ARC accounting. Test ordinary program
+execution, static initialisation and cleanup, object graphs, weak references,
+finaliser order, deep teardown, exceptions, array bounds, repeated allocation
+and freeing, heap exhaustion and stack/heap boundaries. Require no live objects
+after orderly completion of acyclic fixtures, with the existing deliberate cycle
+cases documented. Test release and verification images, inspect ELF headers,
+sections, relocations and unresolved symbols, and measure image size and peak
+heap use. Include negative fixtures for hosted-only APIs, including indirect
+calls. Run the full hosted harness on the four existing native targets and
+record the five-run GC comparison medians. Record the hardware smoke test
+separately from emulator results.
+
+**Done when.** The compiler produces a self-contained AArch64 firmware image
+that boots in QEMU and on the selected physical board, runs supported C# with
+balanced ARC accounting, and reports failures without relying on an operating
+system. The target profile, board contract, verification results and supported
+APIs are documented, and the existing hosted targets continue to pass.
+
+**Outside M21.** 32-bit and big-endian targets, general-purpose kernel or RTOS
+integration, managed interrupt handlers, multicore scheduling, DMA ownership,
+full device-driver frameworks, USB and network stacks, and unrestricted native
+interop. Additional boards and these facilities require separate scope decisions.
 
 ---
 

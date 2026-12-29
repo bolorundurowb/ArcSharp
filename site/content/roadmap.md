@@ -1,11 +1,11 @@
 ---
 title: Roadmap
-description: Settled architectural decisions, the compatibility target, completed milestones M1 through M20 and future priorities.
+description: Settled architectural decisions, the compatibility target, completed milestones M1 through M20, planned bare-metal support and future priorities.
 ---
 
 # Roadmap
 
-ArcSharp develops towards a defined **compatibility target**. Milestones **M1 through M20 are complete**.
+ArcSharp develops towards a defined **compatibility target**. Milestones **M1 through M20 are complete**. M21 plans freestanding and bare-metal support.
 
 ## Settled architectural decisions
 
@@ -43,6 +43,7 @@ ArcSharp develops towards a defined **compatibility target**. Milestones **M1 th
 | **[M18 — Overlapping asynchronous I/O](#m18-overlapping-asynchronous-io)** | Timers, cancellation, task composition, async file and stream operations, completion queue | Complete |
 | **[M19 — Core library completeness](#m19-core-library-completeness)** | Numerics, strings, utilities, collections, arrays, memory, files, typed JSON and synchronisation | Complete |
 | **[M20 — Networking](#m20-networking)** | DNS, TCP/UDP sockets, URI, TLS, HTTP client and HTTP server | Complete |
+| **[M21 — Freestanding and bare-metal support](#m21-freestanding-and-bare-metal-support)** | Single-core AArch64 firmware, freestanding ARC runtime and board support | Planned |
 
 M16 targets a command-line tool that processes files larger than its read buffer and writes a machine-readable report. Verification covers output, diagnostics, deterministic handle cleanup and ARC accounting on success and failure.
 
@@ -59,6 +60,7 @@ M16 targets a command-line tool that processes files larger than its read buffer
 | Overlapping async I/O | Timers, cancellation and selected file/stream APIs | Complete (M18) |
 | Core library completeness | Remaining practical non-networking API families | Complete (M19) |
 | Networking | DNS, sockets, URI, TLS and HTTP/1.1 | Complete (M20) |
+| Freestanding and bare-metal execution | Single-core 64-bit firmware and bounded core library profile | Planned (M21) |
 | `Span<T>`, `Memory<T>`, `ref` | Full | Stack and array spans, ref locals/returns/fields, Roslyn ref-safety |
 | `WeakReference<T>` | Full | Fields, locals, and generic arguments |
 | Reflection, `dynamic`, `unsafe` | Limited | Metadata inspection, compile-time class `dynamic`, scoped `fixed` pointers |
@@ -103,6 +105,21 @@ M20 delivered native network clients and small servers to ArcSharp using M18's a
 6. **Implemented.** A local HTTP JSON service and client on all four native targets, including .NET interoperability, TLS validation, simultaneous requests, cancellation and ARC-safe resource disposal.
 
 HTTP/2, HTTP/3, HTTPS server hosting and the full ASP.NET Core framework remain outside this milestone. See the [detailed M20 implementation plan](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/roadmap.md#m20--networking).
+
+## M21 — Freestanding and bare-metal support {#m21-freestanding-and-bare-metal-support}
+
+**Planned.** M21 targets single-core, little-endian AArch64 firmware, starting with QEMU `virt` and one physical 64-bit board. C# programs will retain the existing ARC object model and deterministic finalisation while running without an operating system.
+
+1. Add freestanding LLVM/Clang cross-compilation, ELF image linking, startup code and a documented memory map.
+2. Separate portable ARC and language support from hosted services, with a bounded heap allocator, memory helpers, serial output and fatal termination.
+3. Preserve weak references, finalisation and exception cleanup using single-core runtime state.
+4. Define a bounded core library profile and diagnose calls requiring unavailable OS services, including calls through source libraries.
+5. Provide board support, boot instructions and a hardware I/O example, alongside emulator and hardware verification.
+6. Verify exact ARC accounting, allocation exhaustion, boot and teardown, unsupported APIs, image dependencies and size. Re-run the hosted harness and GC comparison.
+
+The milestone is complete when supported C# firmware boots and runs in QEMU and on a documented physical board with balanced ARC accounting and no operating system dependencies. Managed interrupt handlers, multicore scheduling, 32-bit targets and RTOS integration are outside the initial scope.
+
+See the [detailed M21 implementation plan](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/roadmap.md#m21--freestanding-and-bare-metal-support).
 
 ## Future priorities
 
