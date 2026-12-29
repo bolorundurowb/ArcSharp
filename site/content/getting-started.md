@@ -55,11 +55,11 @@ Add that `export` line to your shell profile if you use ArcSharp regularly.
 
 This is the fastest way to build a normal C# project into a native ArcSharp executable.
 
-1. Download the compiler ZIP for your host (`win-x64`, `linux-x64`, `linux-arm64`, or `osx-arm64`) from [GitHub Releases](https://github.com/bolorundurowb/ArcSharp/releases) and extract the entire archive (for example to `C:\tools\arcsharp` or `/opt/arcsharp`).
-2. Create a new folder with a project file named `hello.csproj`, replacing `0.5.0` with your release version (without the leading `v`):
+1. Download a matching version from [GitHub Releases](https://github.com/bolorundurowb/ArcSharp/releases). Run the per-user installer on Windows x64, Linux x64 or macOS ARM64 and open a new terminal. Alternatively, extract the entire portable ZIP for your host (including Linux ARM64) and set `ARCSHARP_HOME` to the extracted directory.
+2. Create a new folder with a project file named `hello.csproj`, replacing `VERSION` with your release version (without the leading `v`):
 
 ```xml hello.csproj
-<Project Sdk="ArcSharp.Sdk/0.5.0">
+<Project Sdk="ArcSharp.Sdk/VERSION">
   <PropertyGroup>
     <AssemblyName>hello</AssemblyName>
   </PropertyGroup>
@@ -96,7 +96,7 @@ class Program
 }
 ```
 
-4. Ensure `nuget.org` is enabled in your NuGet sources, then build and run with `dotnet run`, pointing `ArcSharpCompilerPath` at the extracted `arcsharp.dll`:
+4. Ensure `nuget.org` is enabled in your NuGet sources, then build and run using `dotnet run`. If you extracted a ZIP and have not set `ARCSHARP_HOME`, you can pass the compiler path explicitly:
 
 ```powershell Windows (PowerShell)
 dotnet run -p:ArcSharpCompilerPath=C:\tools\arcsharp\arcsharp.dll

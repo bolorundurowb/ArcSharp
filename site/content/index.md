@@ -1,74 +1,113 @@
 ---
-title: Overview
-description: ArcSharp compiles a subset of C# 12 to native executables with automatic reference counting and an LLVM backend.
+layout: home
+title: C# with automatic reference counting
+description: Compile a subset of C# 12 to native executables with deterministic reference counting and LLVM.
+
+hero:
+  name: ArcSharp
+  text: Native C# with deterministic lifetimes
+  tagline: Compile ordinary C# source to native executables with automatic reference counting. Explore an alternative to tracing garbage collection.
+  image:
+    src: /logo-mark.svg
+    alt: ArcSharp logo
+  actions:
+    - theme: brand
+      text: Get started
+      link: /getting-started
+    - theme: alt
+      text: Explore the memory model
+      link: /memory-model
+    - theme: alt
+      text: Download a release
+      link: https://github.com/bolorundurowb/ArcSharp/releases
+
+features:
+  - title: Familiar C# source
+    details: A subset of C# 12, including classes, generics, LINQ, async methods and a growing core library.
+    link: /language-reference
+    linkText: Check compatibility
+  - title: Predictable object lifetimes
+    details: Objects are reclaimed at their last strong release. Finalisers run synchronously, and weak references can break cycles.
+    link: /memory-model
+    linkText: Understand ownership
+  - title: Native executables
+    details: Roslyn and LLVM compile for Windows x64, Linux x64 and ARM64, and macOS ARM64.
+    link: /architecture
+    linkText: Explore the pipeline
+  - title: Everyday .NET tooling
+    details: Build and run using the MSBuild SDK, check compatibility using the analyser, and share C# source libraries.
+    link: /projects-and-tooling
+    linkText: Set up a project
+  - title: Inspect the runtime
+    details: Verify reference counts, investigate leaks and compare native workloads with the .NET garbage collector.
+    link: /verification
+    linkText: View results
+  - title: Explore the core library
+    details: Work with text, collections, files, JSON, synchronisation, DNS, sockets, TLS and HTTP within the supported API subset.
+    link: /core-library
+    linkText: Browse supported APIs
 ---
 
-# ArcSharp
+<div class="arc-home vp-doc">
 
-ArcSharp compiles a subset of C# 12 to native executables for **Windows x64, Linux x64, Linux ARM64 and macOS ARM64**. It is a separate runtime with its own memory contract, not a garbage collector dropped into the CLR. Every heap object carries a reference count and is destroyed synchronously when its last strong reference is released. There are no collection pauses and no background collector threads.
+## Try ArcSharp
+
+Install the prerequisites and a compiler release, then configure your project to use `ArcSharp.Sdk`. Use the release version without the leading `v`.
+
+<div class="arc-home-example">
+<div>
+
+```xml hello.csproj
+<Project Sdk="ArcSharp.Sdk/VERSION">
+  <PropertyGroup>
+    <AssemblyName>hello</AssemblyName>
+  </PropertyGroup>
+</Project>
+```
+
+</div>
+<div>
+
+```csharp Program.cs
+using System;
+
+class Program
+{
+    static void Main()
+    {
+        Console.WriteLine("Hello, ArcSharp!");
+    }
+}
+```
+
+</div>
+</div>
+
+```sh
+dotnet run
+```
+
+[Follow the complete installation guide](/getting-started) or [build the compiler from source](/getting-started#option-2-build-from-source-and-use-the-cli).
+
+> [!IMPORTANT]
+> ArcSharp is a proof of concept. Its core library and language support are limited to a defined subset. Strong reference cycles can leak. Read the [compatibility limits](/language-reference) and [memory model](/memory-model) before porting a project.
+
+## How C# becomes native code
 
 <Pipeline />
 
-The source you write is ordinary C#. It also builds with `dotnet build`, so you can compare deterministic reference counting side by side with the .NET garbage collector on the same code.
+## Find your way around
 
-> [!WARNING]
-> ArcSharp is a proof of concept. Review the [Language reference](/language-reference) and [Memory model](/memory-model) before moving an existing codebase.
+<div class="arc-home-links">
 
-## What works today
+- [Why ArcSharp?](/why-arcsharp) — Design goals and trade-offs
+- [Command-line reference](/cli-reference) — Compiler flags and outputs
+- [Delegates, events and async](/delegates-and-async) — Callbacks and concurrency
+- [Spans, pointers and dynamic](/low-level-and-interop) — Low-level features
+- [Diagnostics](/diagnostics) — Errors and warnings
+- [Troubleshooting](/troubleshooting) — Build failures and runtime issues
+- [Roadmap](/roadmap) — Completed milestones and future priorities
+- [Implementation notes](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/README.md) — Detailed feature guides
 
-| Area | Supported examples |
-|---|---|
-| **Types and members** | Classes, interfaces, structs, generics (with variance, constraints, and `static abstract` members), record classes, enums, properties, indexers, and operator overloads |
-| **Data and libraries** | Arrays, nullable values, `decimal`, UTF-16 strings and formatting, `StringBuilder`, generic collections (`List<T>`, `Dictionary<TKey, TValue>`, `HashSet<T>`, `Queue<T>`, `Stack<T>`), iterators, and LINQ to objects |
-| **I/O and time** | Files, directories, UTF-8 streams, clocks and streaming JSON |
-| **Control flow** | `try`/`catch`/`finally`, pattern matching, `using`/`IDisposable`, deterministic `~T()` finalisers, and `async`/`await` and parallel `Task.Run` with `IAsyncDisposable` |
-| **Callbacks** | Single and multicast delegates, lambdas, nested closures, local functions, and non-virtual field-like events |
-| **Low-level and interop** | `Span<T>`, `ReadOnlySpan<T>`, `Memory<T>`, managed references, `stackalloc`, scoped `unsafe` pointers and `fixed`, limited reflection, and limited `dynamic` |
-| **Tooling** | `ArcSharp.Sdk` (`dotnet build` / `dotnet run` with incremental builds), `ArcSharp.Analyzers` for ordinary .NET builds, `--verify` accounting, leak reports, and Windows PDB debug info |
-
-## Quick try-it
-
-If you want to use ArcSharp in a project right away, install a release archive and set `<Project Sdk="ArcSharp.Sdk/0.5.0">` as described in [Getting started](/getting-started) and [Projects and tooling](/projects-and-tooling).
-
-To try a sample directly from a clone of the repository on Windows x64:
-
-```powershell Compile and run from source
-dotnet build -c Release
-
-dotnet bin/Release/net11.0/arcsharp.dll samples/inherit.cs -o $env:TEMP\inherit `
-    --clang "C:/Program Files/LLVM/bin/clang.exe" `
-    --runtime runtime/arc_runtime.c --verify --run
-```
-
-```arc-output Program output and ARC accounting
-25
-sum=42
-[arc] alloc=5 dead=5 freed=5 live=0
-```
-
-The `--verify` flag compiles accounting and runtime checks into the executable. `live=0` confirms that every allocated object reached its last strong release. Release builds (without `--verify`) omit the `[arc]` line and print only your program's output.
-
-## How lifetimes work
-
-Objects die when their last strong reference is released, not when a variable leaves lexical scope. Finalisers (`~T()`) run synchronously on the releasing thread, derived class before base. Strong reference cycles are warned about at compile time (`ARC3100`) and leak if left intact; `System.WeakReference<T>` breaks them. See the [Memory model](/memory-model) for the full contract.
-
-## Documentation map
-
-The guides are ordered from simple, everyday usage to advanced features and compiler internals.
-
-| Guide | What it covers |
-|---|---|
-| [Why ArcSharp](/why-arcsharp) | Design trade-offs and comparison with .NET, Native AOT, zero-allocation C#, and bflat/Burst |
-| [Getting started](/getting-started) | Prerequisites for all four platforms, using a release or building from source, and running your first program |
-| [Projects and tooling](/projects-and-tooling) | `ArcSharp.Sdk`, MSBuild properties, incremental builds, `ArcSharp.Analyzers`, multi-file projects, and the language server |
-| [Language reference](/language-reference) | The supported C# 12 subset, unsupported constructs, and differences from .NET |
-| [Memory model](/memory-model) | Strong and weak references, deterministic finalisation, breaking cycles, and finding leaks |
-| [Core library and LINQ](/core-library) | Strings, formatting, `decimal`, generic collections, iterators, LINQ, and anonymous types |
-| [Delegates, events and async](/delegates-and-async) | Delegates, closures, local functions, field-like events, and `async`/`await` and parallel `Task.Run` |
-| [Spans, pointers and dynamic](/low-level-and-interop) | Managed references, `Span<T>`, `Memory<T>`, scoped `unsafe` pointers, limited reflection, and `dynamic` |
-| [Command-line reference](/cli-reference) | Every compiler option, verify vs release builds, environment variables, and exit codes |
-| [Diagnostics](/diagnostics) | Roslyn `CS` errors, ArcSharp `ARC2xxx` and `ARC3xxx` codes, and Clang errors |
-| [Troubleshooting](/troubleshooting) | Fixing build failures, exit code 70, leaks, and native debugging with PDBs |
-| [Architecture](/architecture) | Compiler pipeline, object header and `TypeInfo` layout, ARC rules, and the lifetime pass |
-| [Verification & benchmarks](/verification) | The test harness, 4-platform native CI matrix, and .NET GC comparison medians |
-| [Roadmap](/roadmap) | Settled decisions, compatibility target, completed milestones (M1–M20), and future priorities |
+</div>
+</div>

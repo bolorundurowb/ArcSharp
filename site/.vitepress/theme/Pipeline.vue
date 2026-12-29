@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { withBase } from 'vitepress'
 const steps = [
   { name: 'C# source', note: 'Subset of C# 12 + corelib' },
   { name: 'Roslyn', note: 'Binds against ArcSharp.References' },
@@ -24,7 +25,7 @@ const steps = [
     </ol>
     <figcaption class="arc-pipeline-caption">
       End-to-end compilation from C# source to a native executable. See
-      <a href="architecture">Architecture</a> for object layout and ARC rules.
+      <a :href="withBase('/architecture')">Architecture</a> for object layout and ARC rules.
     </figcaption>
   </figure>
 </template>

@@ -3,7 +3,10 @@
   --vp-c-brand-2: #2457b8;
   --vp-c-brand-3: #1e499c;
   --vp-c-brand-soft: #e4edfc;
-  --arc-accent: #0a7d68;
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(110deg, #2457b8, #087d69);
+  --vp-home-hero-image-background-image: linear-gradient(135deg, #bdd6ff, #b9f0df);
+  --vp-home-hero-image-filter: blur(68px);
 }
 
 .dark {
@@ -11,5 +14,51 @@
   --vp-c-brand-2: #9abaf7;
   --vp-c-brand-3: #b4ccf9;
   --vp-c-brand-soft: #24344f;
-  --arc-accent: #56d9b8;
+  --vp-home-hero-name-background: linear-gradient(110deg, #9abaf7, #56d9b8);
+  --vp-home-hero-image-background-image: linear-gradient(135deg, #243e72, #14594f);
+}
+
+.arc-home {
+  max-width: 1152px;
+  margin: 64px auto 0;
+  padding: 0 24px;
+}
+
+.arc-home-example {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.arc-home-links ul {
+  columns: 2;
+  column-gap: 32px;
+}
+
+.arc-home-links li {
+  break-inside: avoid;
+}
+
+.VPFeature {
+  transition: border-color 160ms ease;
+}
+
+.VPFeature:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 3px;
+}
+
+@media (max-width: 767px) {
+  .arc-home {
+    margin-top: 40px;
+  }
+
+  .arc-home-example {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .arc-home-links ul {
+    columns: 1;
+  }
 }

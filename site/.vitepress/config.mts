@@ -25,8 +25,8 @@ export default defineConfig({
     nav: [
       { text: 'Getting started', link: '/getting-started' },
       { text: 'Language reference', link: '/language-reference' },
-      { text: 'Architecture', link: '/architecture' },
-      { text: 'Roadmap', link: '/roadmap' },
+      { text: 'Reference', items: [{ text: 'CLI', link: '/cli-reference' }, { text: 'Diagnostics', link: '/diagnostics' }, { text: 'Architecture', link: '/architecture' }, { text: 'Verification', link: '/verification' }, { text: 'Roadmap', link: '/roadmap' }] },
+      { text: 'Download', link: 'https://github.com/bolorundurowb/ArcSharp/releases' },
     ],
 
     sidebar: [

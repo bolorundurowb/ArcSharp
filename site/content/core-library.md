@@ -229,7 +229,7 @@ A closeout program parses records, sorts them with `IComparer<T>`, sums them on 
 
 ## Networking
 
-M20 adds `IPAddress`, `IPEndPoint`, `Dns`, sockets, `TcpClient`, `TcpListener`, `UdpClient`, `Uri`, `SslStream`, `HttpClient` and `HttpListener`. TLS validates the peer certificate chain and hostname. HTTP clients use bounded buffered content and close each connection after its response. The HTTP listener supports a root prefix, up to 64 accepted clients, a 30-second request-read deadline and graceful shutdown. Asynchronous UDP receive preserves the sender endpoint. See the repository networking and TLS guides for the supported members, limits and fixture environment variables.
+M20 adds `IPAddress`, `IPEndPoint`, `Dns`, sockets, `TcpClient`, `TcpListener`, `UdpClient`, `Uri`, `SslStream`, `HttpClient` and `HttpListener`. TLS validates the peer certificate chain and hostname. HTTP clients use bounded buffered content and close each connection after its response. The HTTP listener supports a root prefix, up to 64 accepted clients, a 30-second request-read deadline and graceful shutdown. Asynchronous UDP receive preserves the sender endpoint. See the [networking guide](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/features/networking.md) for the supported members, limits and fixture environment variables.
 
 ## Asynchronous streams
 

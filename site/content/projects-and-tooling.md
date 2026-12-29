@@ -12,7 +12,7 @@ Once you have run your first single-file program, `ArcSharp.Sdk` and `ArcSharp.A
 `ArcSharp.Sdk` replaces `Microsoft.NET.Sdk` in your `.csproj` file so that `dotnet build` produces a native executable and `dotnet run` builds and launches it.
 
 ```xml app.csproj
-<Project Sdk="ArcSharp.Sdk/0.5.0">
+<Project Sdk="ArcSharp.Sdk/VERSION">
 
   <PropertyGroup>
     <AssemblyName>app</AssemblyName>
@@ -97,7 +97,7 @@ If you are authoring or migrating C# code in a standard `Microsoft.NET.Sdk` proj
 
 ```xml Ordinary .NET project
 <ItemGroup>
-  <PackageReference Include="ArcSharp.Analyzers" Version="0.5.0" PrivateAssets="all" />
+  <PackageReference Include="ArcSharp.Analyzers" Version="VERSION" PrivateAssets="all" />
 </ItemGroup>
 ```
 
@@ -276,7 +276,3 @@ Run `pwsh -NoProfile -File tools/verify.ps1` from the repository root.
 The harness builds a local feed, packs TextTools with
 `-p:UseSourcePackages=true` and compares the two applications. Each prints
 `twice=42` and reports `alloc=3 dead=3 freed=3 live=0` in Debug.
-
-## AI coding assistants
-
-ArcSharp provides [Agent Skills](https://github.com/bolorundurowb/ArcSharp/tree/master/skills) for building and porting applications, understanding reference lifetimes, and investigating ARC diagnostics. Both ArcSharp.Sdk and ArcSharp.Analyzers include the skills in their `skills/` package directory from version 0.4.2. After restore, use `dotnet nuget locals global-packages --list` to locate the package cache, then copy the individual skill directories from the matching package version into your assistant’s supported skills directory (such as `.agents/skills/`). You can also install them from the matching repository tag.
