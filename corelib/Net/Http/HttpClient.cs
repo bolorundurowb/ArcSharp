@@ -260,7 +260,7 @@ namespace System.Net.Http
                 byte[] body = null;
                 if (request.Content != null)
                 {
-                    body = await request.Content.ReadAsByteArrayAsync(cancellationToken);
+                    body = await request.Content.ReadBytesAsync(1048576, cancellationToken);
                 }
                 byte[] payload = BuildRequest(request, uri, body);
                 await client.ConnectAsync(uri.Host, uri.Port, cancellationToken);
@@ -369,6 +369,10 @@ namespace System.Net.Http
 
             builder.Append("\r\n");
             byte[] header = Encoding.UTF8.GetBytes(builder.ToString());
+            if (header.Length > 65536)
+            {
+                throw new HttpRequestException("The request headers exceeded the size limit.");
+            }
             if (body == null || body.Length == 0)
             {
                 return header;

@@ -12,7 +12,8 @@ $ErrorActionPreference = "Stop"
 $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
 $listener.Start()
 $port = ([System.Net.IPEndPoint]$listener.LocalEndpoint).Port
-[IO.File]::WriteAllText($PortFile, "$port")
+[IO.File]::WriteAllText("$PortFile.tmp", "$port")
+[IO.File]::Move("$PortFile.tmp", $PortFile)
 
 function Read-HttpRequest($stream) {
     $buffer = New-Object byte[] 4096
@@ -89,6 +90,8 @@ try {
 
         $client = $listener.AcceptTcpClient()
         try {
+            $client.ReceiveTimeout = 10000
+            $client.SendTimeout = 10000
             $stream = $client.GetStream()
             $request = Read-HttpRequest $stream
             if ($request -eq $null) {

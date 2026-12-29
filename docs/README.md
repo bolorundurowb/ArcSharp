@@ -31,7 +31,7 @@ for supported constructs and known issues.
 | Document | What it covers |
 |---|---|
 | [Architecture](architecture.md) | The pipeline as it is today, the object layout, the ARC rules, and the decisions that bound the direction |
-| [Roadmap](roadmap.md) | M1–M19 are complete; M20 networking is in progress. |
+| [Roadmap](roadmap.md) | M1–M20 are complete. |
 | [Verification](verification.md) | The test harness and the results of the latest recorded run |
 | [`analyzers/`](../analyzers/) | The Roslyn analyser, the shared `ARC3xxx` catalogue, and their xUnit tests |
 | [`AGENTS.md`](../AGENTS.md) | Contributor guide: the invariants you must preserve and the change checklist |

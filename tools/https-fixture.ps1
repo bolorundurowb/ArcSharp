@@ -40,7 +40,8 @@ else {
 $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
 $listener.Start()
 $port = ([System.Net.IPEndPoint]$listener.LocalEndpoint).Port
-[IO.File]::WriteAllText($PortFile, [string]$port)
+[IO.File]::WriteAllText("$PortFile.tmp", [string]$port)
+[IO.File]::Move("$PortFile.tmp", $PortFile)
 
 try {
     while (-not (Test-Path -LiteralPath $StopFile)) {
@@ -51,6 +52,8 @@ try {
 
         $client = $listener.AcceptTcpClient()
         try {
+            $client.ReceiveTimeout = 10000
+            $client.SendTimeout = 10000
             $stream = $client.GetStream()
             $ssl = [System.Net.Security.SslStream]::new($stream, $false)
             $ssl.AuthenticateAsServer($cert, $false, $false)

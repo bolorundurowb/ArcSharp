@@ -109,9 +109,13 @@ namespace System.Net
                 {
                     throw new HttpListenerException("The listener was stopped.");
                 }
+                if (_activeClients.Count >= 64)
+                {
+                    throw new HttpListenerException("The listener connection limit was reached.");
+                }
                 _activeClients.Add(client);
                 NetworkStream stream = client.GetStream();
-                HttpListenerRequest request = await ReadRequest(stream, cancellationToken);
+                HttpListenerRequest request = await ReadRequestWithDeadline(stream, cancellationToken);
                 if (!_started || _listener != listener)
                 {
                     throw new HttpListenerException("The listener was stopped.");
@@ -133,6 +137,26 @@ namespace System.Net
         {
             client.Close();
             _activeClients.Remove(client);
+        }
+
+        private static async Task<HttpListenerRequest> ReadRequestWithDeadline(Stream stream, CancellationToken cancellationToken)
+        {
+            var timeout = new CancellationTokenSource();
+            CancellationTokenRegistration registration = default(CancellationTokenRegistration);
+            try
+            {
+                timeout.CancelAfter(30000);
+                if (cancellationToken.CanBeCanceled)
+                {
+                    registration = cancellationToken.Register(timeout.Cancel);
+                }
+                return await ReadRequest(stream, timeout.Token);
+            }
+            finally
+            {
+                registration.Dispose();
+                timeout.Dispose();
+            }
         }
 
         private static async Task<HttpListenerRequest> ReadRequest(Stream stream, CancellationToken cancellationToken)
