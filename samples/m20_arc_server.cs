@@ -32,7 +32,9 @@ class Program
         UdpClient udp = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
         IPEndPoint udpLocal = (IPEndPoint)udp.Client.LocalEndPoint;
 
-        File.WriteAllText(portFile, "http=" + http.Port + "\ntcp=" + tcpLocal.Port + "\nudp=" + udpLocal.Port + "\n");
+        string pendingPortFile = portFile + ".tmp";
+        File.WriteAllText(pendingPortFile, "http=" + http.Port + "\ntcp=" + tcpLocal.Port + "\nudp=" + udpLocal.Port + "\n");
+        File.Move(pendingPortFile, portFile);
 
         HttpListenerContext context = await http.GetContextAsync();
         byte[] hello = Encoding.UTF8.GetBytes("hello-from-arcsharp");
@@ -43,12 +45,20 @@ class Program
         TcpClient tcpClient = await tcp.AcceptTcpClientAsync();
         NetworkStream stream = tcpClient.GetStream();
         byte[] buffer = new byte[32];
-        int read = await stream.ReadAsync(buffer, 0, buffer.Length);
+        int read = 0;
+        while (read < 9)
+        {
+            int received = await stream.ReadAsync(buffer, read, 9 - read);
+            if (received == 0)
+            {
+                return Fail("TCP request truncated");
+            }
+            read += received;
+        }
         await stream.WriteAsync(buffer, 0, read);
 
-        IPEndPoint remote = new IPEndPoint(IPAddress.Any, 0);
-        byte[] datagram = udp.Receive(ref remote);
-        udp.Send(datagram, datagram.Length, remote);
+        UdpReceiveResult datagram = await udp.ReceiveAsync();
+        await udp.SendAsync(datagram.Buffer, datagram.Buffer.Length, datagram.RemoteEndPoint);
 
         tcpClient.Close();
         tcp.Stop();

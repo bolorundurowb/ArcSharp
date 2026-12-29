@@ -204,20 +204,38 @@ namespace System
 
         private static Uri Combine(Uri baseUri, string relative)
         {
+            if (!baseUri.IsAbsoluteUri)
+            {
+                throw new UriFormatException("The base URI must be absolute.");
+            }
             if (TryCreate(relative, UriKind.Absolute, out Uri absolute))
             {
                 return absolute;
             }
 
+            string authority = baseUri._scheme + "://" + HostPort(baseUri);
+            if (relative.StartsWith("//"))
+            {
+                return new Uri(baseUri._scheme + ":" + relative);
+            }
+            if (relative.Length == 0 || relative.StartsWith("#"))
+            {
+                return new Uri(authority + baseUri.PathAndQuery + relative);
+            }
+            if (relative.StartsWith("?"))
+            {
+                return new Uri(authority + baseUri.AbsolutePath + relative);
+            }
+
             if (relative.StartsWith("/"))
             {
-                return new Uri(baseUri._scheme + "://" + HostPort(baseUri) + relative);
+                return new Uri(authority + relative);
             }
 
             string path = baseUri.AbsolutePath;
             int slash = path.LastIndexOf('/');
             string prefix = slash >= 0 ? path.Substring(0, slash + 1) : "/";
-            return new Uri(baseUri._scheme + "://" + HostPort(baseUri) + prefix + relative);
+            return new Uri(authority + prefix + relative);
         }
 
         private static string HostPort(Uri uri)
@@ -246,6 +264,14 @@ namespace System
             fragment = "";
             absolute = false;
 
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (text[i] <= 32 || text[i] == 127 || text[i] == '\\')
+                {
+                    return false;
+                }
+            }
+
             int schemeEnd = text.IndexOf(':');
             if (schemeEnd <= 0)
             {
@@ -260,6 +286,10 @@ namespace System
             }
 
             scheme = text.Substring(0, schemeEnd).ToLowerInvariant();
+            if (kind == UriKind.Relative)
+            {
+                return false;
+            }
             if (!string.Equals(scheme, "http", StringComparison.Ordinal) && !string.Equals(scheme, "https", StringComparison.Ordinal))
             {
                 return false;
@@ -281,6 +311,11 @@ namespace System
                 }
 
                 host = text.Substring(index + 1, close - index - 1);
+                System.Net.IPAddress literal;
+                if (!System.Net.IPAddress.TryParse(host, out literal) || literal.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6)
+                {
+                    return false;
+                }
                 index = close + 1;
             }
             else
@@ -293,7 +328,7 @@ namespace System
                 host = text.Substring(hostStart, index - hostStart);
             }
 
-            if (host.Length == 0)
+            if (host.Length == 0 || host.IndexOf('@') >= 0)
             {
                 return false;
             }
@@ -306,6 +341,10 @@ namespace System
                 int value = 0;
                 while (index < text.Length && text[index] >= '0' && text[index] <= '9')
                 {
+                    if (value > (65535 - (text[index] - '0')) / 10)
+                    {
+                        return false;
+                    }
                     value = (value * 10) + (text[index] - '0');
                     index++;
                 }
@@ -318,6 +357,11 @@ namespace System
                 port = value;
             }
 
+            if (index < text.Length && text[index] != '/' && text[index] != '?' && text[index] != '#')
+            {
+                return false;
+            }
+
             int pathStart = index;
             while (index < text.Length && text[index] != '?' && text[index] != '#')
             {
@@ -325,6 +369,7 @@ namespace System
             }
 
             path = index == pathStart ? "/" : text.Substring(pathStart, index - pathStart);
+            path = NormalizePath(path);
             if (index < text.Length && text[index] == '?')
             {
                 index++;
@@ -344,6 +389,51 @@ namespace System
 
             absolute = true;
             return true;
+        }
+
+        private static string NormalizePath(string path)
+        {
+            if (path.IndexOf("/.") < 0)
+            {
+                return path;
+            }
+
+            string[] parts = path.Split('/');
+            string[] remaining = new string[parts.Length];
+            int count = 0;
+            for (int i = 1; i < parts.Length; i++)
+            {
+                string part = parts[i];
+                if (string.Equals(part, "..", StringComparison.Ordinal))
+                {
+                    if (count > 0)
+                    {
+                        count--;
+                    }
+                    if (i == parts.Length - 1)
+                    {
+                        remaining[count++] = "";
+                    }
+                }
+                else if (string.Equals(part, ".", StringComparison.Ordinal))
+                {
+                    if (i == parts.Length - 1)
+                    {
+                        remaining[count++] = "";
+                    }
+                }
+                else
+                {
+                    remaining[count++] = part;
+                }
+            }
+            StringBuilder builder = new StringBuilder();
+            for (int i = 0; i < count; i++)
+            {
+                builder.Append('/');
+                builder.Append(remaining[i]);
+            }
+            return count == 0 ? "/" : builder.ToString();
         }
 
         private static bool IsUnreserved(byte b)

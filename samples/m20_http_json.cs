@@ -1,8 +1,10 @@
 using System;
 using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 class Message
@@ -42,6 +44,61 @@ class Program
 
         listener.Stop();
         await serve;
+
+        listener.Start();
+        var cancellation = new CancellationTokenSource();
+        Task<HttpListenerContext> stalled = listener.GetContextAsync(cancellation.Token);
+        var idle = new TcpClient();
+        await idle.ConnectAsync("127.0.0.1", listener.Port);
+        Task<HttpListenerContext> next = listener.GetContextAsync();
+        Task<string> progressing = client.GetStringAsync("http://127.0.0.1:" + listener.Port + "/progress");
+        HttpListenerContext completed = await next;
+        byte[] progress = Encoding.UTF8.GetBytes("progress");
+        completed.Response.OutputStream.Write(progress, 0, progress.Length);
+        completed.Response.Close();
+        if (await progressing != "progress")
+        {
+            return Fail("independent request stalled");
+        }
+
+        cancellation.Cancel();
+        try
+        {
+            await stalled;
+            return Fail("cancelled request completed");
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        cancellation.Dispose();
+        idle.Close();
+
+        client.Timeout = TimeSpan.FromMilliseconds(1500);
+        Task<HttpListenerContext> timeoutContext = listener.GetContextAsync();
+        Task<string> timed = client.GetStringAsync("http://127.0.0.1:" + listener.Port + "/timeout");
+        HttpListenerContext timedRequest = await timeoutContext;
+        try
+        {
+            await timed;
+            return Fail("request timeout did not cancel");
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        listener.Stop();
+        client.Timeout = TimeSpan.FromSeconds(5);
+
+        try
+        {
+            HttpRequestMessage excessive = new HttpRequestMessage(HttpMethod.Post, "http://127.0.0.1:1/");
+            excessive.Content = new ByteArrayContent(new byte[1048577]);
+            await client.SendAsync(excessive);
+            return Fail("oversized request content accepted");
+        }
+        catch (HttpRequestException)
+        {
+        }
+
         Console.WriteLine("m20 http json PASS");
         return 0;
     }

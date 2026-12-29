@@ -20,13 +20,16 @@ $tcpPort = ([System.Net.IPEndPoint]$tcp.LocalEndpoint).Port
 $udp = [System.Net.Sockets.UdpClient]::new([System.Net.IPEndPoint]::new([System.Net.IPAddress]::Loopback, 0))
 $udpPort = ([System.Net.IPEndPoint]$udp.Client.LocalEndPoint).Port
 
-[IO.File]::WriteAllText($PortsFile, "http=$httpPort`ntcp=$tcpPort`nudp=$udpPort`n")
+[IO.File]::WriteAllText("$PortsFile.tmp", "http=$httpPort`ntcp=$tcpPort`nudp=$udpPort`n")
+[IO.File]::Move("$PortsFile.tmp", $PortsFile)
 
 try {
     while (-not (Test-Path -LiteralPath $StopFile)) {
         if ($http.Pending()) {
             $client = $http.AcceptTcpClient()
             try {
+                $client.ReceiveTimeout = 5000
+                $client.SendTimeout = 5000
                 $stream = $client.GetStream()
                 $buffer = New-Object byte[] 4096
                 $text = ""
@@ -51,12 +54,17 @@ try {
         if ($tcp.Pending()) {
             $client = $tcp.AcceptTcpClient()
             try {
+                $client.ReceiveTimeout = 5000
+                $client.SendTimeout = 5000
                 $stream = $client.GetStream()
                 $buffer = New-Object byte[] 32
-                $read = $stream.Read($buffer, 0, $buffer.Length)
-                if ($read -gt 0) {
-                    $stream.Write($buffer, 0, $read)
+                $read = 0
+                while ($read -lt 9) {
+                    $count = $stream.Read($buffer, $read, 9 - $read)
+                    if ($count -eq 0) { break }
+                    $read += $count
                 }
+                if ($read -eq 9) { $stream.Write($buffer, 0, $read) }
             }
             finally {
                 $client.Close()

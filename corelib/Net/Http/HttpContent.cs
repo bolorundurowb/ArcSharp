@@ -29,17 +29,32 @@ namespace System.Net.Http
             return ReadAsByteArrayAsync(CancellationToken.None);
         }
 
-        public async Task<byte[]> ReadAsByteArrayAsync(CancellationToken cancellationToken)
+        public Task<byte[]> ReadAsByteArrayAsync(CancellationToken cancellationToken)
+        {
+            return ReadBytesAsync(int.MaxValue, cancellationToken);
+        }
+
+        internal async Task<byte[]> ReadBytesAsync(int limit, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            long? declaredLength = Headers.ContentLength;
+            if (declaredLength.HasValue && declaredLength.Value > limit)
+            {
+                throw new HttpRequestException("The request content exceeded the size limit.");
+            }
             if (_buffer != null)
             {
+                if (_buffer.Length > limit)
+                {
+                    throw new HttpRequestException("The request content exceeded the size limit.");
+                }
                 return _buffer;
             }
 
             Stream stream = await ReadAsStreamAsync(cancellationToken);
             MemoryStream memory = new MemoryStream();
             byte[] chunk = new byte[4096];
+            int total = 0;
             while (true)
             {
                 int read = await stream.ReadAsync(chunk, 0, chunk.Length, cancellationToken);
@@ -47,6 +62,12 @@ namespace System.Net.Http
                 {
                     break;
                 }
+
+                if (read > limit - total)
+                {
+                    throw new HttpRequestException("The request content exceeded the size limit.");
+                }
+                total += read;
 
                 memory.Write(chunk, 0, read);
             }

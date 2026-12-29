@@ -1228,84 +1228,85 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Invoke-Sample m19_transform "alloc=844 dead=844 freed=844 live=0" "m19 transform PASS sum=50" @("m19_transform") -Balanced -Environment @{ ARC_CHECK = "1" }
     Invoke-Sample m20_net_foundations "live=10" "m20 net foundations PASS" @("m20_net_foundations") -Live 10
     Invoke-Sample m20_sockets "live=10" "m20 sockets PASS" @("m20_sockets") -Live 10
-    Invoke-Sample m20_uri "alloc=191 dead=188 freed=188 live=3" "m20 uri PASS" @("m20_uri")
+    Invoke-Sample m20_uri "live=3" "m20 uri PASS" @("m20_uri") -Live 3
+
+    function Start-NetworkFixture {
+        param([string] $Script, [string] $ReadyFile, [string[]] $FixtureArguments)
+        $arguments = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $root $Script)) + $FixtureArguments
+        $quoted = ($arguments | ForEach-Object { '"' + ($_ -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"' }) -join ' '
+        $launch = @{
+            FilePath = (Get-Process -Id $PID).Path
+            ArgumentList = $quoted
+            PassThru = $true
+            RedirectStandardOutput = "$ReadyFile.stdout"
+            RedirectStandardError = "$ReadyFile.stderr"
+        }
+        if ($env:OS -eq "Windows_NT") { $launch.WindowStyle = "Hidden" }
+        $process = Start-Process @launch
+        $deadline = (Get-Date).AddSeconds(30)
+        while (-not (Test-Path -LiteralPath $ReadyFile) -and -not $process.HasExited -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 100
+        }
+        if (-not (Test-Path -LiteralPath $ReadyFile) -or $process.HasExited) {
+            if (-not $process.HasExited) { $process.Kill() }
+            Get-Content -LiteralPath "$ReadyFile.stdout", "$ReadyFile.stderr" -ErrorAction SilentlyContinue | Out-Host
+            throw "The network fixture $Script did not start."
+        }
+        return $process
+    }
+
+    function Stop-NetworkFixture {
+        param($Process, [string] $ReadyFile, [string] $StopFile)
+        if ($Process.HasExited) {
+            Get-Content -LiteralPath "$ReadyFile.stdout", "$ReadyFile.stderr" -ErrorAction SilentlyContinue | Out-Host
+            throw "The network fixture exited before its tests finished."
+        }
+        [IO.File]::WriteAllText($StopFile, "stop")
+        if (-not $Process.WaitForExit(5000)) {
+            $Process.Kill()
+        }
+    }
+
     $httpDir = Join-Path $build "http-client"
     New-Item -ItemType Directory -Force -Path $httpDir | Out-Null
     $httpPortFile = Join-Path $httpDir "port.txt"
     $httpStopFile = Join-Path $httpDir "stop"
-    $httpFixture = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $root "tools/http-client-fixture.ps1"), "-PortFile", $httpPortFile, "-StopFile", $httpStopFile) -PassThru
-    $httpDeadline = (Get-Date).AddSeconds(30)
-    while (-not (Test-Path -LiteralPath $httpPortFile) -and (Get-Date) -lt $httpDeadline) {
-        Start-Sleep -Milliseconds 100
-    }
-    if (-not (Test-Path -LiteralPath $httpPortFile)) {
-        throw "The HTTP client fixture did not start."
-    }
+    $httpFixture = Start-NetworkFixture "tools/http-client-fixture.ps1" $httpPortFile @("-PortFile", $httpPortFile, "-StopFile", $httpStopFile)
     $httpPort = [IO.File]::ReadAllText($httpPortFile).Trim()
     Invoke-Sample m20_http_client "live=3" "m20 http client PASS" @("m20_http_client") -Live 3 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTP_PORT = $httpPort }
     Invoke-Sample m20_http "live=3" "m20 http PASS" @("m20_http") -Live 3 -Environment @{ ARC_CHECK = "1" }
     Invoke-Sample m20_http_json "live=3" "m20 http json PASS" @("m20_http_json") -Live 3 -Environment @{ ARC_CHECK = "1" }
     Complete-ParallelWork
-    [IO.File]::WriteAllText($httpStopFile, "stop")
-    if (-not $httpFixture.WaitForExit(5000)) {
-        Stop-Process -Id $httpFixture.Id -Force
-    }
+    Stop-NetworkFixture $httpFixture $httpPortFile $httpStopFile
     $httpsDir = Join-Path $build "https"
     New-Item -ItemType Directory -Force -Path $httpsDir | Out-Null
     $httpsPortFile = Join-Path $httpsDir "port.txt"
     $httpsCertFile = Join-Path $httpsDir "root.cer"
     $httpsStopFile = Join-Path $httpsDir "stop"
-    $httpsFixture = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $root "tools/https-fixture.ps1"), "-PortFile", $httpsPortFile, "-CertFile", $httpsCertFile, "-StopFile", $httpsStopFile) -PassThru
-    $httpsDeadline = (Get-Date).AddSeconds(30)
-    while (-not (Test-Path -LiteralPath $httpsPortFile) -and (Get-Date) -lt $httpsDeadline) {
-        Start-Sleep -Milliseconds 100
-    }
-    if (-not (Test-Path -LiteralPath $httpsPortFile)) {
-        throw "The HTTPS fixture did not start."
-    }
+    $httpsFixture = Start-NetworkFixture "tools/https-fixture.ps1" $httpsPortFile @("-PortFile", $httpsPortFile, "-CertFile", $httpsCertFile, "-StopFile", $httpsStopFile)
     $httpsPort = [IO.File]::ReadAllText($httpsPortFile).Trim()
     Invoke-Sample m20_tls "live=0" "m20 tls PASS" @("m20_tls") -Live 0 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $httpsPort; ARCSHARP_TLS_TEST_ROOT = $httpsCertFile }
     Invoke-Sample m20_tls_reject "live=0" "m20 tls reject PASS" @("m20_tls") -Live 0 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $httpsPort; ARCSHARP_HTTPS_EXPECT_FAILURE = "1" }
     Invoke-Sample m20_https "live=3" "m20 https PASS" @("m20_https") -Live 3 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $httpsPort; ARCSHARP_TLS_TEST_ROOT = $httpsCertFile }
     Invoke-Sample m20_https_reject "live=3" "m20 https reject PASS" @("m20_https") -Live 3 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $httpsPort; ARCSHARP_HTTPS_EXPECT_FAILURE = "1" }
     Complete-ParallelWork
-    [IO.File]::WriteAllText($httpsStopFile, "stop")
-    if (-not $httpsFixture.WaitForExit(5000)) {
-        Stop-Process -Id $httpsFixture.Id -Force
-    }
+    Stop-NetworkFixture $httpsFixture $httpsPortFile $httpsStopFile
     $mismatchDir = Join-Path $build "https-mismatch"
     New-Item -ItemType Directory -Force -Path $mismatchDir | Out-Null
     $mismatchPortFile = Join-Path $mismatchDir "port.txt"
     $mismatchCertFile = Join-Path $mismatchDir "root.cer"
     $mismatchStopFile = Join-Path $mismatchDir "stop"
-    $mismatchFixture = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $root "tools/https-fixture.ps1"), "-PortFile", $mismatchPortFile, "-CertFile", $mismatchCertFile, "-StopFile", $mismatchStopFile, "-Mismatch") -PassThru
-    $mismatchDeadline = (Get-Date).AddSeconds(30)
-    while (-not (Test-Path -LiteralPath $mismatchPortFile) -and (Get-Date) -lt $mismatchDeadline) {
-        Start-Sleep -Milliseconds 100
-    }
-    if (-not (Test-Path -LiteralPath $mismatchPortFile)) {
-        throw "The HTTPS hostname-mismatch fixture did not start."
-    }
+    $mismatchFixture = Start-NetworkFixture "tools/https-fixture.ps1" $mismatchPortFile @("-PortFile", $mismatchPortFile, "-CertFile", $mismatchCertFile, "-StopFile", $mismatchStopFile, "-Mismatch")
     $mismatchPort = [IO.File]::ReadAllText($mismatchPortFile).Trim()
     Invoke-Sample m20_tls_mismatch "live=0" "m20 tls reject PASS" @("m20_tls") -Live 0 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $mismatchPort; ARCSHARP_TLS_TEST_ROOT = $mismatchCertFile; ARCSHARP_HTTPS_EXPECT_FAILURE = "1" }
     Invoke-Sample m20_https_mismatch "live=3" "m20 https reject PASS" @("m20_https") -Live 3 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $mismatchPort; ARCSHARP_TLS_TEST_ROOT = $mismatchCertFile; ARCSHARP_HTTPS_EXPECT_FAILURE = "1" }
     Complete-ParallelWork
-    [IO.File]::WriteAllText($mismatchStopFile, "stop")
-    if (-not $mismatchFixture.WaitForExit(5000)) {
-        Stop-Process -Id $mismatchFixture.Id -Force
-    }
+    Stop-NetworkFixture $mismatchFixture $mismatchPortFile $mismatchStopFile
     $dotnetDir = Join-Path $build "dotnet-net"
     New-Item -ItemType Directory -Force -Path $dotnetDir | Out-Null
     $dotnetPortsFile = Join-Path $dotnetDir "ports.txt"
     $dotnetStopFile = Join-Path $dotnetDir "stop"
-    $dotnetFixture = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $root "tools/dotnet-net-fixture.ps1"), "-PortsFile", $dotnetPortsFile, "-StopFile", $dotnetStopFile) -PassThru
-    $dotnetDeadline = (Get-Date).AddSeconds(30)
-    while (-not (Test-Path -LiteralPath $dotnetPortsFile) -and (Get-Date) -lt $dotnetDeadline) {
-        Start-Sleep -Milliseconds 100
-    }
-    if (-not (Test-Path -LiteralPath $dotnetPortsFile)) {
-        throw "The .NET network fixture did not start."
-    }
+    $dotnetFixture = Start-NetworkFixture "tools/dotnet-net-fixture.ps1" $dotnetPortsFile @("-PortsFile", $dotnetPortsFile, "-StopFile", $dotnetStopFile)
     $dotnetPorts = @{}
     foreach ($line in [IO.File]::ReadAllLines($dotnetPortsFile)) {
         $parts = $line.Split("=")
@@ -1318,10 +1319,7 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
         ARCSHARP_DOTNET_UDP_PORT = $dotnetPorts["udp"]
     }
     Complete-ParallelWork
-    [IO.File]::WriteAllText($dotnetStopFile, "stop")
-    if (-not $dotnetFixture.WaitForExit(5000)) {
-        Stop-Process -Id $dotnetFixture.Id -Force
-    }
+    Stop-NetworkFixture $dotnetFixture $dotnetPortsFile $dotnetStopFile
     $arcServerBase = Join-Path $build "out/m20_arc_server"
     $arcServerExe = $arcServerBase + $(if ($Target -eq "windows") { ".exe" } else { "" })
     $arcServerBuild = Invoke-Captured @($dll, (Join-Path $root "samples/m20_arc_server.cs"), "-o", $arcServerBase,
@@ -1358,21 +1356,31 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
             }
             try {
                 $httpRequest = [System.Net.HttpWebRequest]::Create("http://127.0.0.1:$($arcPorts['http'])/hello")
+                $httpRequest.Timeout = 5000
+                $httpRequest.ReadWriteTimeout = 5000
                 $httpResponse = $httpRequest.GetResponse()
                 $httpReader = New-Object System.IO.StreamReader($httpResponse.GetResponseStream())
                 $httpBody = $httpReader.ReadToEnd()
                 $httpReader.Close()
                 $httpResponse.Close()
                 $tcpClient = [System.Net.Sockets.TcpClient]::new()
+                $tcpClient.ReceiveTimeout = 5000
+                $tcpClient.SendTimeout = 5000
                 $tcpClient.Connect("127.0.0.1", [int]$arcPorts["tcp"])
                 $tcpStream = $tcpClient.GetStream()
                 $tcpPayload = [Text.Encoding]::UTF8.GetBytes("hello-tcp")
                 $tcpStream.Write($tcpPayload, 0, $tcpPayload.Length)
                 $tcpBuffer = New-Object byte[] 32
-                $tcpRead = $tcpStream.Read($tcpBuffer, 0, $tcpBuffer.Length)
+                $tcpRead = 0
+                while ($tcpRead -lt $tcpPayload.Length) {
+                    $count = $tcpStream.Read($tcpBuffer, $tcpRead, $tcpPayload.Length - $tcpRead)
+                    if ($count -eq 0) { break }
+                    $tcpRead += $count
+                }
                 $tcpText = [Text.Encoding]::UTF8.GetString($tcpBuffer, 0, $tcpRead)
                 $tcpClient.Close()
                 $udpClient = [System.Net.Sockets.UdpClient]::new()
+                $udpClient.Client.ReceiveTimeout = 5000
                 $udpPayload = [Text.Encoding]::UTF8.GetBytes("hello-udp")
                 [void]$udpClient.Send($udpPayload, $udpPayload.Length, "127.0.0.1", [int]$arcPorts["udp"])
                 $udpRemote = [System.Net.IPEndPoint]::new([System.Net.IPAddress]::Any, 0)

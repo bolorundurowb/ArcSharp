@@ -43,7 +43,16 @@ class Program
         byte[] payload = Encoding.UTF8.GetBytes("hello-tcp");
         await stream.WriteAsync(payload, 0, payload.Length);
         byte[] received = new byte[32];
-        int read = await stream.ReadAsync(received, 0, received.Length);
+        int read = 0;
+        while (read < payload.Length)
+        {
+            int count = await stream.ReadAsync(received, read, payload.Length - read);
+            if (count == 0)
+            {
+                return Fail("tcp echo truncated");
+            }
+            read += count;
+        }
         if (Encoding.UTF8.GetString(received, 0, read) != "hello-tcp")
         {
             return Fail("tcp echo");
@@ -53,10 +62,10 @@ class Program
 
         UdpClient udpClient = new UdpClient();
         byte[] datagram = Encoding.UTF8.GetBytes("hello-udp");
-        udpClient.Send(datagram, datagram.Length, new IPEndPoint(IPAddress.Loopback, udp));
-        IPEndPoint remote = new IPEndPoint(IPAddress.Any, 0);
-        byte[] udpBytes = udpClient.Receive(ref remote);
-        if (Encoding.UTF8.GetString(udpBytes) != "hello-udp")
+        Task<UdpReceiveResult> receive = udpClient.ReceiveAsync();
+        await udpClient.SendAsync(datagram, datagram.Length, new IPEndPoint(IPAddress.Loopback, udp));
+        UdpReceiveResult udpResult = await receive;
+        if (Encoding.UTF8.GetString(udpResult.Buffer) != "hello-udp" || udpResult.RemoteEndPoint.Port != udp)
         {
             return Fail("udp echo");
         }
