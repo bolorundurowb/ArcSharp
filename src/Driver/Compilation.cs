@@ -49,6 +49,7 @@ public static class Compilation
         var triple = o.Target switch
         {
             "windows" => "x86_64-pc-windows-msvc",
+            "windows-arm64" => "aarch64-pc-windows-msvc",
             "linux-x64" => "x86_64-pc-linux-gnu",
             "linux-arm64" => "aarch64-unknown-linux-gnu",
             "macos-arm64" => "arm64-apple-macosx11.0.0",
@@ -66,7 +67,7 @@ public static class Compilation
             return 2;
         }
 
-        var windows = o.Target == "windows";
+        var windows = o.Target is "windows" or "windows-arm64";
         string[] linkLibraries = o.Target is "linux-x64" or "linux-arm64"
             ? ["-lm", "-lpthread", "-lssl", "-lcrypto"]
             : [];
@@ -163,7 +164,7 @@ public static class Compilation
         var outputPath = o.Library
             ? baseName + (o.Target switch
             {
-                "windows" => ".dll",
+                "windows" or "windows-arm64" => ".dll",
                 "macos-arm64" => ".dylib",
                 _ => ".so"
             })
@@ -181,7 +182,7 @@ public static class Compilation
             ? []
             : o.Target switch
             {
-                "windows" => ["-shared"],
+                "windows" or "windows-arm64" => ["-shared"],
                 "macos-arm64" => ["-dynamiclib", "-fPIC", "-fvisibility=hidden"],
                 _ => ["-shared", "-fPIC", "-fvisibility=hidden"]
             };

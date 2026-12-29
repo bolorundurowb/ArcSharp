@@ -6,6 +6,7 @@ configures the same verification harness across four platforms.
 | Platform | CLI target | LLVM triple | GitHub runner | Verified |
 |---|---|---|---|---|
 | Windows x64 | `windows` | `x86_64-pc-windows-msvc` | `windows-2025` | Yes |
+| Windows ARM64 | `windows-arm64` | `aarch64-pc-windows-msvc` | `windows-11-arm` | Pending CI |
 | Linux x64 | `linux-x64` | `x86_64-pc-linux-gnu` | `ubuntu-24.04` | Yes |
 | Linux ARM64 | `linux-arm64` | `aarch64-unknown-linux-gnu` | `ubuntu-24.04-arm` | Yes |
 | macOS ARM64 | `macos-arm64` | `arm64-apple-macosx11.0.0` | `macos-26` | [Yes](https://github.com/bolorundurowb/ArcSharp/actions/runs/47576012092/job/145849374523) |

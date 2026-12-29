@@ -30,7 +30,7 @@ public sealed partial class Emitter
                 0, 0, 0, "", "");
             _debugSignature = _debugBuilder.CreateSubroutineType(unitFile, [default], LLVMDIFlags.LLVMDIFlagZero);
             _module.AddModuleFlag("Debug Info Version", LLVMModuleFlagBehavior.LLVMModuleFlagBehaviorWarning, 3);
-            if (_triple == "x86_64-pc-windows-msvc")
+            if (_triple.Contains("windows", StringComparison.Ordinal))
             {
                 _module.AddModuleFlag("CodeView", LLVMModuleFlagBehavior.LLVMModuleFlagBehaviorWarning, 1);
             }
