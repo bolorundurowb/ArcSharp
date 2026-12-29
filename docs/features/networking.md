@@ -62,8 +62,12 @@ wraps a handshake failure in `HttpRequestException`.
 `HttpClient` supports GET, POST, PUT and DELETE through `SendAsync` and the
 convenience methods, request and response headers, `StringContent`,
 `ByteArrayContent` and `StreamContent`, content-length and chunked responses,
-bounded redirects, a size limit and a timeout. Content-length and chunked responses complete at the framing boundary. Ambiguous, truncated and malformed responses fail, and request headers reject control characters. Connections close after each
-response.
+bounded redirects, a size limit and a timeout. Content-length and chunked
+responses complete at the framing boundary. Ambiguous, truncated and malformed
+responses fail, and request headers reject control characters. Request headers
+are bounded to 64 KiB and request bodies to 1 MiB. Stream content is read with
+asynchronous operations into a bounded buffer. Responses are buffered (1 MiB
+by default), and connections close after each response.
 
 HTTP reads and writes use asynchronous socket operations. A synchronous
 `NetworkStream` read waits on the calling thread and can stall the scheduler
@@ -71,7 +75,7 @@ if the peer has not yet written.
 
 ## HTTP server
 
-`HttpListener` accepts HTTP/1.1 requests on one prefix. `Start`, `Stop`,
+`HttpListener` accepts HTTP/1.1 requests on one root prefix. `Start`, `Stop`,
 `GetContextAsync`, the request method, raw URL, headers and body, and a
 response with a status code, content type, redirect location, content-length
 or chunked body, and `Close` are supported. Port `0` in the prefix binds an
@@ -80,11 +84,14 @@ surface.
 
 The listener reads one request per accepted connection and closes the
 connection after the response. Ambiguous `Content-Length` and chunked
-framing is rejected. Header and body size limits apply. `GetContextAsync`
-accepts the next connection; overlapping clients wait until the previous
-accept completes.
+framing is rejected. Header and body size limits apply. Multiple outstanding
+`GetContextAsync` calls allow independent clients to progress. The listener
+bounds accepted clients to 64 and request reading to 30 seconds.
 
-The listener rejects duplicate or conflicting length headers, oversized and truncated bodies, invalid chunk delimiters and invalid Host headers. Stopping the listener closes accepted clients, including those waiting for a request, and response writes use scheduler-owned asynchronous transport.
+The listener rejects duplicate or conflicting length headers, oversized and
+truncated bodies, invalid chunk delimiters and invalid Host headers. Stopping
+the listener closes accepted clients, including those waiting for a request,
+and response writes use scheduler-owned asynchronous transport.
 
 ## Verification
 
@@ -99,3 +106,30 @@ round trip, and interoperation with .NET. The HTTPS samples use
 `tools/dotnet-net-fixture.ps1` and a .NET client against the ArcSharp
 server sample. The fixtures use loopback and a scoped test root. They do
 not use the public internet.
+
+## Loopback measurements
+
+`bench/networking.cs` is a local TCP server and HTTP client workload with 64
+requests per phase, a 17-byte response and a fresh connection for each request.
+It runs one request at a time, then batches of eight overlapping requests.
+The `idle` argument instead waits for two seconds with an accept pending.
+
+Build the workload with the compiler in Release and use `--verify`. Run the
+resulting executable five times with `ARC_CHECK=1`, then five times with the
+`idle` argument. On Windows x64, process peak working set and CPU time were
+sampled every 5 ms. After one warm-up, Clang 22.1.8 and the .NET 11.0.101 SDK
+gave these medians:
+
+| Outstanding requests | Elapsed | Requests per second | Mean request latency |
+|---:|---:|---:|---:|
+| 1 | 79.8 ms | 802 | 1.20 ms |
+| 8 | 125.9 ms | 508 | 14.20 ms |
+
+The median process peak working set for both request phases was 27.0 MiB.
+Five idle runs used a median of 15.6 ms of process CPU over 2,036 ms elapsed,
+including startup and shutdown (about 0.77% of one core), with a 6.0 MiB
+median peak working set. Verification reported `live=13` for the request
+workload and `live=10` for idle, reflecting the IP address constants and
+Unicode tables described above. All dynamically allocated objects were
+released. See [GC comparison](gc-comparison.md) for the separate memory
+and elapsed-time workloads.

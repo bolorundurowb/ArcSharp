@@ -1,11 +1,11 @@
 ---
 title: Roadmap
-description: Settled architectural decisions, the compatibility target, completed milestones M1 through M19, M20 networking in progress and future priorities.
+description: Settled architectural decisions, the compatibility target, completed milestones M1 through M20 and future priorities.
 ---
 
 # Roadmap
 
-ArcSharp develops towards a defined **compatibility target**. Milestones **M1 through M19 are complete**. **M20 — Networking** is in progress.
+ArcSharp develops towards a defined **compatibility target**. Milestones **M1 through M20 are complete**.
 
 ## Settled architectural decisions
 
@@ -42,7 +42,7 @@ ArcSharp develops towards a defined **compatibility target**. Milestones **M1 th
 | **M17 — Parallel tasks and selective atomic reference counting** | Worker-pool `Task.Run`/`await`, `Interlocked`, non-atomic ARC for confined objects and synchronised ARC for shared graphs | Complete |
 | **[M18 — Overlapping asynchronous I/O](#m18-overlapping-asynchronous-io)** | Timers, cancellation, task composition, async file and stream operations, completion queue | Complete |
 | **[M19 — Core library completeness](#m19-core-library-completeness)** | Numerics, strings, utilities, collections, arrays, memory, files, typed JSON and synchronisation | Complete |
-| **[M20 — Networking](#m20-networking)** | DNS, TCP/UDP sockets, URI, TLS, HTTP client and HTTP server | In progress |
+| **[M20 — Networking](#m20-networking)** | DNS, TCP/UDP sockets, URI, TLS, HTTP client and HTTP server | Complete |
 
 M16 targets a command-line tool that processes files larger than its read buffer and writes a machine-readable report. Verification covers output, diagnostics, deterministic handle cleanup and ARC accounting on success and failure.
 
@@ -58,7 +58,7 @@ M16 targets a command-line tool that processes files larger than its read buffer
 | Exceptions & `using` | Full | Full unwind cleanup, runtime exceptions, `IDisposable` |
 | Overlapping async I/O | Timers, cancellation and selected file/stream APIs | Complete (M18) |
 | Core library completeness | Remaining practical non-networking API families | Complete (M19) |
-| Networking | DNS, sockets, URI, TLS and HTTP/1.1 | In progress in M20 |
+| Networking | DNS, sockets, URI, TLS and HTTP/1.1 | Complete (M20) |
 | `Span<T>`, `Memory<T>`, `ref` | Full | Stack and array spans, ref locals/returns/fields, Roslyn ref-safety |
 | `WeakReference<T>` | Full | Fields, locals, and generic arguments |
 | Reflection, `dynamic`, `unsafe` | Limited | Metadata inspection, compile-time class `dynamic`, scoped `fixed` pointers |
@@ -93,14 +93,14 @@ See the [detailed M19 implementation plan](https://github.com/bolorundurowb/ArcS
 
 ## M20 — Networking {#m20-networking}
 
-M20 brings native network clients and small servers to ArcSharp using M18's asynchronous completion machinery and M19's core library APIs.
+M20 delivered native network clients and small servers to ArcSharp using M18's asynchronous completion machinery and M19's core library APIs.
 
-1. Add IP addresses, endpoints, DNS and cross-platform asynchronous socket infrastructure.
-2. Deliver TCP, UDP, sockets and `NetworkStream`, with partial transfer handling, deadlines, cancellation and explicit connection ownership.
-3. Add `Uri` and TLS client transport with certificate-chain and hostname validation. Select and document the TLS backend and release dependencies.
-4. Implement an HTTP/1.1 `HttpClient` subset for HTTP and HTTPS, including streaming content, redirects, framing and safe connection reuse.
-5. Implement an HTTP/1.1 `HttpListener` subset with independent connections, request and response streams, resource limits and graceful shutdown.
-6. Verify a local HTTP JSON service and client on all four native targets, including .NET interoperability, TLS validation, simultaneous requests, cancellation and ARC-safe resource disposal.
+1. **Implemented.** IP addresses, endpoints, DNS and cross-platform asynchronous socket infrastructure.
+2. **Implemented.** TCP, UDP, sockets and `NetworkStream`, with partial transfer handling, deadlines, cancellation and explicit connection ownership.
+3. **Implemented.** `Uri` and TLS client transport with certificate-chain and hostname validation. Select and document the TLS backend and release dependencies.
+4. **Implemented.** An HTTP/1.1 `HttpClient` subset for HTTP and HTTPS, including bounded stream content, redirects, framing and deterministic connection closure.
+5. **Implemented.** An HTTP/1.1 `HttpListener` subset with independent connections, request and response streams, resource limits and graceful shutdown.
+6. **Implemented.** A local HTTP JSON service and client on all four native targets, including .NET interoperability, TLS validation, simultaneous requests, cancellation and ARC-safe resource disposal.
 
 HTTP/2, HTTP/3, HTTPS server hosting and the full ASP.NET Core framework remain outside this milestone. See the [detailed M20 implementation plan](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/roadmap.md#m20--networking).
 

@@ -47,36 +47,36 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
-## M20 networking integration (28 December 2026)
+## M20 networking integration (29 December 2026)
 
-The full Windows x64 verification harness reported **382 passed, 0 failed**
-(.NET SDK 11.0.101, Clang 22.1.8). Linux and macOS were not run on this
-machine. The M20 samples printed:
+Windows x64 verification reported **382 passed, 0 failed** across the
+native (228) and shared (154) scopes (.NET SDK 11.0.101, Clang 22.1.8).
+The URI sample was also rerun after its final parser correction. Linux and
+macOS were not run on this machine. The M20 samples printed:
 
 | Sample | Output | Accounting |
 |---|---|---|
-| `m20_net_foundations` | `m20 net foundations PASS` | `alloc=180 dead=170 freed=170 live=10` |
-| `m20_sockets` | `m20 sockets PASS` | `alloc=233 dead=223 freed=223 live=10` |
-| `m20_uri` | `m20 uri PASS` | `alloc=191 dead=188 freed=188 live=3` |
-| `m20_http_client` | `m20 http client PASS` | `alloc=4716 dead=4713 freed=4713 live=3` |
-| `m20_http` | `m20 http PASS` | `alloc=5700 dead=5697 freed=5697 live=3` |
-| `m20_http_json` | `m20 http json PASS` | `alloc=1552 dead=1549 freed=1549 live=3` |
-| `m20_tls` | `m20 tls PASS` | `alloc=292 dead=292 freed=292 live=0` |
+| `m20_net_foundations` | `m20 net foundations PASS` | `alloc=185 dead=175 freed=175 live=10` |
+| `m20_sockets` | `m20 sockets PASS` | `alloc=278 dead=268 freed=268 live=10` |
+| `m20_uri` | `m20 uri PASS` | `alloc=469 dead=466 freed=466 live=3` |
+| `m20_http_client` | `m20 http client PASS` | `alloc=13865 dead=13862 freed=13862 live=3` |
+| `m20_http` | `m20 http PASS` | `alloc=10595 dead=10592 freed=10592 live=3` |
+| `m20_http_json` | `m20 http json PASS` | `alloc=3623 dead=3620 freed=3620 live=3` |
+| `m20_tls` | `m20 tls PASS` | `alloc=349 dead=349 freed=349 live=0` |
 | `m20_tls_reject` | `m20 tls reject PASS` | `alloc=61 dead=61 freed=61 live=0` |
-| `m20_https` | `m20 https PASS` | `alloc=535 dead=532 freed=532 live=3` |
-| `m20_https_reject` | `m20 https reject PASS` | `alloc=125 dead=122 freed=122 live=3` |
+| `m20_https` | `m20 https PASS` | `alloc=1024 dead=1021 freed=1021 live=3` |
+| `m20_https_reject` | `m20 https reject PASS` | `alloc=152 dead=149 freed=149 live=3` |
 | `m20_tls_mismatch` | `m20 tls reject PASS` | `alloc=61 dead=61 freed=61 live=0` |
-| `m20_https_mismatch` | `m20 https reject PASS` | `alloc=125 dead=122 freed=122 live=3` |
-| `m20_dotnet_client` | `m20 dotnet client PASS` | `alloc=653 dead=640 freed=640 live=13` |
-| `m20/dotnet-server` | `m20 arc server PASS` | `alloc=468 dead=455 freed=455 live=13` |
+| `m20_https_mismatch` | `m20 https reject PASS` | `alloc=152 dead=149 freed=149 live=3` |
+| `m20_dotnet_client` | `m20 dotnet client PASS` | `alloc=878 dead=865 freed=865 live=13` |
+| `m20/dotnet-server` | `m20 arc server PASS` | `alloc=528 dead=515 freed=515 live=13` |
 
 The surviving objects are the `IPAddress` constants, their address buffers,
 and the Unicode tables used by URI parsing. Concurrent HTTP allocation
 counts can vary, so the harness checks `live` for those samples.
 
 `tools/compare-gc.ps1 -Runs 5` recorded the medians in
-[GC comparison](features/gc-comparison.md). M20 remains in progress until
-the four native CI targets pass.
+[GC comparison](features/gc-comparison.md). The native CI matrix covers all four targets. Loopback network measurements are recorded in [Networking](features/networking.md#loopback-measurements).
 
 ## M20 HTTP server (28 December 2026)
 

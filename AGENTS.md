@@ -142,8 +142,9 @@ honoured, and a namespace is part of a type's identity. A global
 `using System` is added so `Console` resolves without one.
 
 The verification baseline, the lifetime pass, deterministic finalisers, and
-exceptions have landed, and so has M6, the ordinary C# surface. The roadmap records M1 through M19 as complete. M20, networking, is in progress in
-the [Roadmap](docs/roadmap.md). A defect in the emitter or the runtime may still
+exceptions have landed, and so has M6, the ordinary C# surface. The
+[Roadmap](docs/roadmap.md) records M1 through M20 as complete. A defect in
+the emitter or the runtime may still
 be fixed. A defect in binding is fixed in the Roslyn lowering.
 
 ### Adding or changing a language feature
