@@ -52,6 +52,10 @@ are delivered as part of M16 step 2.
 
 ## Encoding errors and file exceptions
 
+Native file and directory operations reject paths containing a NUL code unit.
+The runtime checks buffer ranges before passing lengths to the operating
+system or copying bytes into managed arrays.
+
 - `UTF8Encoding` replaces invalid UTF-8 byte sequences and unpaired UTF-16
   surrogates with `U+FFFD` by default. When constructed with
   `throwOnInvalidBytes: true`, decoding invalid bytes throws

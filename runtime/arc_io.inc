@@ -45,6 +45,10 @@ static wchar_t* arc_io_to_wide(void* s) {
     if (!s) return NULL;
     intptr_t len = arc_str_length(s);
     const uint16_t* data = arc_str_data(s);
+    /* A managed string can contain NUL; native path APIs cannot. */
+    for (intptr_t i = 0; i < len; i++) {
+        if (data[i] == 0) return NULL;
+    }
     wchar_t* out = (wchar_t*)malloc(((size_t)len + 1) * sizeof(wchar_t));
     if (!out) return NULL;
     for (intptr_t i = 0; i < len; i++) out[i] = (wchar_t)data[i];
@@ -64,6 +68,9 @@ static char* arc_io_to_utf8(void* s) {
     if (!s) return NULL;
     intptr_t len = arc_str_length(s);
     const uint16_t* data = arc_str_data(s);
+    for (intptr_t i = 0; i < len; i++) {
+        if (data[i] == 0) return NULL;
+    }
     size_t cap = (size_t)len * 4 + 1;
     char* out = (char*)malloc(cap);
     if (!out) return NULL;
@@ -130,8 +137,19 @@ int32_t arc_io_close(int64_t handle) {
 #endif
 }
 
+/* Validate again at the native boundary before copying or passing a size
+   to an OS API, even when the managed caller has checked its arguments. */
+static int arc_byte_range_valid(void* array, int32_t offset, int32_t count) {
+    return array && offset >= 0 && count >= 0
+        && offset <= arc_array_length(array) && count <= arc_array_length(array) - offset;
+}
+
 int32_t arc_io_read(int64_t handle, void* buffer_arr, int32_t offset, int32_t count) {
     arc_io_last_error_code = 0;
+    if (!arc_byte_range_valid(buffer_arr, offset, count)) {
+        arc_io_last_error_code = 4;
+        return -1;
+    }
     if (count == 0) return 0;
     unsigned char local[4096];
     unsigned char* tmp = count <= 4096 ? local : (unsigned char*)malloc((size_t)count);
@@ -156,6 +174,10 @@ int32_t arc_io_read(int64_t handle, void* buffer_arr, int32_t offset, int32_t co
 
 int32_t arc_io_write(int64_t handle, void* buffer_arr, int32_t offset, int32_t count) {
     arc_io_last_error_code = 0;
+    if (!arc_byte_range_valid(buffer_arr, offset, count)) {
+        arc_io_last_error_code = 4;
+        return -1;
+    }
     if (count == 0) return 0;
     unsigned char local[4096];
     unsigned char* tmp = count <= 4096 ? local : (unsigned char*)malloc((size_t)count);
@@ -172,8 +194,8 @@ int32_t arc_io_write(int64_t handle, void* buffer_arr, int32_t offset, int32_t c
 #else
         ssize_t n = write((int)handle, src, (size_t)remaining);
 #endif
-        if (n < 0) {
-            arc_io_last_error_code = arc_io_map_errno(errno);
+        if (n <= 0) {
+            arc_io_last_error_code = n < 0 ? arc_io_map_errno(errno) : 4;
             if (tmp != local) free(tmp);
             return -1;
         }

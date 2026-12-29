@@ -70,7 +70,13 @@ static void* arc_io_worker(void* unused)
 }
 
 int64_t arc_io_submit(int64_t handle, void* array, int32_t offset, int32_t count, int32_t kind) {
-    if (io_stopping || io_count >= 64) return 0;
+    if (io_stopping || io_count >= 64 || kind < 0 || kind > 2) return 0;
+    /* Flush is an ordered queue operation without a byte buffer. */
+    if (kind == 2) {
+        if (offset != 0 || count != 0) return 0;
+    } else if (!arc_byte_range_valid(array, offset, count)) {
+        return 0;
+    }
     if (!io_started) {
 #ifdef ARC_VERIFY
         if (getenv("ARC_IO_TEST_GATE")) io_test_gate = 3;
