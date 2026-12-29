@@ -77,6 +77,25 @@ class Program
         }
 
         client.Close();
+        if (!expectFailure)
+        {
+            var pendingClient = new TcpClient();
+            await pendingClient.ConnectAsync("127.0.0.1", port);
+            var pendingStream = new SslStream(pendingClient.GetStream(), true);
+            await pendingStream.AuthenticateAsClientAsync("127.0.0.1");
+            Task<int> pendingRead = pendingStream.ReadAsync(new byte[16], 0, 16);
+            pendingStream.Dispose();
+            try
+            {
+                await pendingRead;
+                return Fail("disposed TLS read succeeded");
+            }
+            catch (TaskCanceledException)
+            {
+            }
+            pendingClient.Close();
+        }
+
         Console.WriteLine(expectFailure ? "m20 tls reject PASS" : "m20 tls PASS");
         return 0;
     }

@@ -58,6 +58,12 @@ enum {
 static int32_t arc_tls_try_complete(ArcNetRequest* r);
 static int64_t arc_tls_socket(int64_t id);
 static int32_t arc_tls_want_write(int64_t id);
+static void arc_tls_socket_closed(int64_t socket);
+static void arc_tls_abort(int64_t id);
+
+static int arc_net_is_tls(int kind) {
+    return kind == ARC_NET_TLS_HANDSHAKE || kind == ARC_NET_TLS_SEND || kind == ARC_NET_TLS_RECV;
+}
 
 static _Thread_local int32_t net_last_error;
 static _Thread_local int32_t net_last_family, net_last_port, net_last_scope;
@@ -458,7 +464,7 @@ int32_t arc_net_close(int64_t handle) {
     ArcNetRequest* r = net_head;
     while (r) {
         ArcNetRequest* next = r->next;
-        if (r->handle == handle) {
+        if ((arc_net_is_tls(r->kind) ? arc_tls_socket(r->handle) : r->handle) == handle) {
             if (prev) prev->next = next;
             else net_head = next;
             if (net_tail == r) net_tail = prev;
@@ -471,6 +477,7 @@ int32_t arc_net_close(int64_t handle) {
         }
         r = next;
     }
+    arc_tls_socket_closed(handle);
     arc_net_close_os((arc_socket_t)handle);
     arc_net_wakeup();
     arc_sched_notify_all();
@@ -1093,7 +1100,7 @@ static void* arc_net_poll_thread(void* unused)
              * on write readiness as well would busy-loop the poller until the
              * peer answered, so wait on the direction the session still needs. */
             int want_write = p->kind == ARC_NET_CONNECT || p->kind == ARC_NET_SEND || p->kind == ARC_NET_SENDTO
-                || p->kind == ARC_NET_TLS_SEND || (tls && arc_tls_want_write(p->handle));
+                || (tls && arc_tls_want_write(p->handle));
 #ifdef _WIN32
             fds[nfd].fd = (SOCKET)handle;
             fds[nfd].events = want_write ? POLLWRNORM : POLLRDNORM;
@@ -1213,6 +1220,10 @@ static int arc_net_ensure_workers(void) {
 int64_t arc_net_submit(int64_t handle, int32_t kind, void* buffer, int32_t offset, int32_t count,
                        int32_t family, void* addr_arr, int32_t port, int32_t scope) {
     if (net_stopping || net_count >= ARC_NET_REQUEST_LIMIT) return 0;
+    if (arc_net_is_tls(kind)) {
+        for (ArcNetRequest* p = net_head; p; p = p->next)
+            if (arc_net_is_tls(p->kind) && p->handle == handle) return 0;
+    }
     if (arc_net_startup() != 0) return 0;
     if (arc_net_ensure_workers() != 0) return 0;
     size_t bytes = 0;
@@ -1289,6 +1300,7 @@ void arc_net_cancel(int64_t id) {
     for (ArcNetRequest* p = net_head; p; p = p->next) {
         if (p == r) {
             arc_net_unlink(&net_head, &net_tail, prev, r);
+            if (arc_net_is_tls(r->kind)) arc_tls_abort(r->handle);
             r->state = 2;
             r->error = -1;
             arc_sched_notify_all();

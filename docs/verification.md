@@ -58,7 +58,7 @@ machine. The networking samples printed:
 | `m20_net_foundations` | `m20 net foundations PASS` | `alloc=185 dead=175 freed=175 live=10` |
 | `m20_sockets` | `m20 sockets PASS` | `alloc=278 dead=268 freed=268 live=10` |
 | `m20_uri` | `m20 uri PASS` | `alloc=191 dead=188 freed=188 live=3` |
-| `m20_tls` | `m20 tls PASS` | `alloc=292 dead=292 freed=292 live=0` |
+| `m20_tls` | `m20 tls PASS` | `alloc=357 dead=357 freed=357 live=0` |
 | `m20_tls_reject` | `m20 tls reject PASS` | `alloc=61 dead=61 freed=61 live=0` |
 | `m20_tls_mismatch` | `m20 tls reject PASS` | `alloc=61 dead=61 freed=61 live=0` |
 

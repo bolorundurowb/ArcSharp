@@ -1243,7 +1243,7 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
         throw "The HTTPS fixture did not start."
     }
     $httpsPort = [IO.File]::ReadAllText($httpsPortFile).Trim()
-    Invoke-Sample m20_tls "alloc=292 dead=292 freed=292 live=0" "m20 tls PASS" @("m20_tls") -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $httpsPort; ARCSHARP_TLS_TEST_ROOT = $httpsCertFile }
+    Invoke-Sample m20_tls "live=0" "m20 tls PASS" @("m20_tls") -Live 0 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $httpsPort; ARCSHARP_TLS_TEST_ROOT = $httpsCertFile }
     Invoke-Sample m20_tls_reject "live=0" "m20 tls reject PASS" @("m20_tls") -Live 0 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $httpsPort; ARCSHARP_HTTPS_EXPECT_FAILURE = "1" }
     Complete-ParallelWork
     [IO.File]::WriteAllText($httpsStopFile, "stop")

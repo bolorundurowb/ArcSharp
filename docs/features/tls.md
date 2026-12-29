@@ -33,7 +33,7 @@ Handshake failure raises `AuthenticationException`.
 read and write run as scheduler-owned network operations, so they do not
 block the cooperative scheduler. The poller waits on the direction the
 session still needs: write while a handshake flight is queued, otherwise
-read. Closing the stream frees the session. The inner stream is closed
+read. Closing the stream retires pending operations before freeing the session. Active operations retain the stream, and its finaliser releases abandoned sessions. One TLS operation may be pending per session. The inner stream is closed
 unless the constructor was asked to leave it open.
 
 ## Supported surface

@@ -55,7 +55,7 @@ static int arc_tls_send_raw(int64_t socket, const unsigned char* data, int count
 #ifdef _WIN32
         int n = send((SOCKET)socket, (const char*)data + total, count - total, 0);
 #else
-        int n = (int)send((int)socket, data + total, (size_t)(count - total), 0);
+        int n = (int)send((int)socket, data + total, (size_t)(count - total), ARC_NET_SEND_FLAGS);
 #endif
         if (n > 0) {
             total += n;
@@ -532,9 +532,15 @@ static int arc_tls_backend_start(ArcTlsSession* s) {
         SSL_CTX_free(ctx);
         return -1;
     }
-    SSL_set_fd(ssl, (int)s->socket);
-    SSL_set_tlsext_host_name(ssl, s->host);
-    SSL_set1_host(ssl, s->host);
+    unsigned char address[16];
+    int ip = inet_pton(AF_INET, s->host, address) == 1 || inet_pton(AF_INET6, s->host, address) == 1;
+    int name_ok = ip ? X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(ssl), s->host)
+        : SSL_set_tlsext_host_name(ssl, s->host) && SSL_set1_host(ssl, s->host);
+    if (SSL_set_fd(ssl, (int)s->socket) != 1 || name_ok != 1) {
+        SSL_free(ssl);
+        SSL_CTX_free(ctx);
+        return -1;
+    }
     SSL_set_connect_state(ssl);
     s->ssl_ctx = ctx;
     s->ssl = ssl;
@@ -623,12 +629,33 @@ int64_t arc_tls_create(int64_t socket, void* host_str) {
 void arc_tls_destroy(int64_t id) {
     ArcTlsSession* s = arc_tls_get(id);
     if (!s) return;
+    /* The scheduler lock excludes native TLS access while retiring requests. */
+    ArcNetRequest* r = net_head;
+    while (r) {
+        ArcNetRequest* next = r->next;
+        if (arc_net_is_tls(r->kind) && r->handle == id) arc_net_cancel((int64_t)(intptr_t)r);
+        r = next;
+    }
     arc_tls_backend_free(s);
     free(s->host);
     free(s->enc);
     free(s->app);
     free(s->out);
     memset(s, 0, sizeof(*s));
+}
+
+static void arc_tls_socket_closed(int64_t socket) {
+    for (int i = 0; i < ARC_TLS_MAX; i++) {
+        if (tls_sessions[i].used && tls_sessions[i].socket == socket) {
+            tls_sessions[i].failed = 1;
+            tls_sessions[i].socket = -1;
+        }
+    }
+}
+
+static void arc_tls_abort(int64_t id) {
+    ArcTlsSession* s = arc_tls_get(id);
+    if (s) s->failed = 1;
 }
 
 static int64_t arc_tls_socket(int64_t id) {
@@ -649,7 +676,7 @@ static int32_t arc_tls_want_write(int64_t id) {
 
 static int32_t arc_tls_try_complete(ArcNetRequest* r) {
     ArcTlsSession* s = arc_tls_get(r->handle);
-    if (!s) {
+    if (!s || s->failed || s->socket < 0) {
         r->error = 10022;
         r->result = -1;
         return 1;

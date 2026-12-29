@@ -41,6 +41,11 @@ namespace System.Net.Security
 
         public bool IsAuthenticated => _authenticated;
 
+        ~SslStream()
+        {
+            DestroySession();
+        }
+
         public override bool CanRead => !_disposed;
 
         public override bool CanWrite => !_disposed;
@@ -89,16 +94,37 @@ namespace System.Net.Security
                 throw new ObjectDisposedException("SslStream");
             }
 
-            if (_tls == 0)
+            if (targetHost.Length == 0 || targetHost.IndexOf('\0') >= 0)
             {
+                throw new ArgumentException("The TLS target host is invalid.");
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            AsyncScheduler.EnterLock();
+            try
+            {
+                _socket.EnsureOpen();
+                if (_disposed || _tls != 0)
+                {
+                    throw new InvalidOperationException("The TLS session has already been started or closed.");
+                }
+
                 _tls = NativeNet.TlsCreate(_socket.Handle, targetHost);
                 if (_tls == 0)
                 {
                     throw new AuthenticationException("The TLS session could not be created.");
                 }
             }
+            finally
+            {
+                AsyncScheduler.Unlock();
+            }
 
-            await TlsOperation.Handshake(_tls, cancellationToken);
+            await TlsOperation.Handshake(this, cancellationToken);
+            if (_disposed)
+            {
+                throw new ObjectDisposedException("SslStream");
+            }
             _authenticated = true;
         }
 
@@ -115,16 +141,18 @@ namespace System.Net.Security
         public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
         {
             EnsureReady();
-            return TlsOperation.Transfer(_tls, buffer, offset, count, 9, cancellationToken);
+            Socket.ValidateBuffer(buffer, offset, count);
+            return TlsOperation.Transfer(this, buffer, offset, count, 9, cancellationToken);
         }
 
         public override async Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
         {
             EnsureReady();
+            Socket.ValidateBuffer(buffer, offset, count);
             int written = 0;
             while (written < count)
             {
-                int sent = await TlsOperation.Transfer(_tls, buffer, offset + written, count - written, 8, cancellationToken);
+                int sent = await TlsOperation.Transfer(this, buffer, offset + written, count - written, 8, cancellationToken);
                 if (sent <= 0)
                 {
                     throw new IOException("The TLS write failed.");
@@ -156,15 +184,36 @@ namespace System.Net.Security
             }
 
             _disposed = true;
-            if (_tls != 0)
-            {
-                NativeNet.TlsDestroy(_tls);
-                _tls = 0;
-            }
+            _authenticated = false;
+            DestroySession();
 
             if (!_leaveOpen)
             {
                 _inner.Dispose();
+            }
+        }
+
+        internal long TlsHandle => _tls;
+
+        private void DestroySession()
+        {
+            if (_tls == 0)
+            {
+                return;
+            }
+
+            AsyncScheduler.EnterLock();
+            try
+            {
+                if (_tls != 0)
+                {
+                    NativeNet.TlsDestroy(_tls);
+                    _tls = 0;
+                }
+            }
+            finally
+            {
+                AsyncScheduler.Unlock();
             }
         }
 
@@ -184,6 +233,7 @@ namespace System.Net.Security
 
     internal sealed class TlsOperation : NetPendingOperation
     {
+        private readonly SslStream _owner;
         private readonly Task _task;
         private readonly Task<int> _intTask;
         private readonly byte[] _buffer;
@@ -192,8 +242,9 @@ namespace System.Net.Security
         private readonly long _id;
         private readonly CancellationToken _token;
 
-        private TlsOperation(Task task, Task<int> intTask, byte[] buffer, int offset, int kind, long id, CancellationToken token)
+        private TlsOperation(SslStream owner, Task task, Task<int> intTask, byte[] buffer, int offset, int kind, long id, CancellationToken token)
         {
+            _owner = owner;
             _task = task;
             _intTask = intTask;
             _buffer = buffer;
@@ -250,20 +301,26 @@ namespace System.Net.Security
             return true;
         }
 
-        internal static Task Handshake(long tls, CancellationToken token)
+        internal static Task Handshake(SslStream owner, CancellationToken token)
         {
             Task task = new Task();
             AsyncScheduler.EnterLock();
             AsyncScheduler.PollExternalUnlocked();
             try
             {
-                long id = NativeNet.Submit(tls, 7, null, 0, 0, 0, null, 0, 0);
+                if (token.Source != null && token.Source.Cancelled)
+                {
+                    AsyncScheduler.CompleteAndScheduleUnlocked(task, new TaskCanceledException(token));
+                    return task;
+                }
+
+                long id = NativeNet.Submit(owner.TlsHandle, 7, null, 0, 0, 0, null, 0, 0);
                 if (id == 0)
                 {
                     throw new IOException("The TLS handshake could not be started.");
                 }
 
-                AsyncScheduler.RegisterNetUnlocked(new TlsOperation(task, null, null, 0, 7, id, token));
+                AsyncScheduler.RegisterNetUnlocked(new TlsOperation(owner, task, null, null, 0, 7, id, token));
             }
             finally
             {
@@ -273,20 +330,26 @@ namespace System.Net.Security
             return task;
         }
 
-        internal static Task<int> Transfer(long tls, byte[] buffer, int offset, int count, int kind, CancellationToken token)
+        internal static Task<int> Transfer(SslStream owner, byte[] buffer, int offset, int count, int kind, CancellationToken token)
         {
             Task<int> task = new Task<int>();
             AsyncScheduler.EnterLock();
             AsyncScheduler.PollExternalUnlocked();
             try
             {
-                long id = NativeNet.Submit(tls, kind, buffer, offset, count, 0, null, 0, 0);
+                if (token.Source != null && token.Source.Cancelled)
+                {
+                    AsyncScheduler.CompleteAndScheduleUnlocked(task, new TaskCanceledException(token));
+                    return task;
+                }
+
+                long id = NativeNet.Submit(owner.TlsHandle, kind, buffer, offset, count, 0, null, 0, 0);
                 if (id == 0)
                 {
                     throw new IOException("The TLS transfer could not be started.");
                 }
 
-                AsyncScheduler.RegisterNetUnlocked(new TlsOperation(null, task, buffer, offset, kind, id, token));
+                AsyncScheduler.RegisterNetUnlocked(new TlsOperation(owner, null, task, buffer, offset, kind, id, token));
             }
             finally
             {
