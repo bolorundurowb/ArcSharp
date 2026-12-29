@@ -47,6 +47,30 @@ Peak memory and collector pauses are a separate measurement. The programs in
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 
+## Runtime and ownership review (29 December 2026)
+
+The full Windows x64 verification harness reported **382 passed, 0 failed**
+with .NET SDK 11.0.101 and Clang 22.1.8. The synchronisation sample now
+exercises volatile reference replacement and clearing, integer atomic wraparound,
+monitor timeout and pulse behaviour, and destruction of an entered monitor.
+
+| Sample | Output | Accounting |
+|---|---|---|
+| `m19_sync` | `m19 sync PASS` | `alloc=267 dead=267 freed=267 live=0` |
+| `async_files` | `async files PASS` | `alloc=111 dead=111 freed=111 live=0` |
+| `m18_cli_async` | `m18 cli async PASS bytes=35` | `alloc=314 dead=314 freed=314 live=0` |
+| `m20_tls` | `m20 tls PASS` | `alloc=349 dead=349 freed=349 live=0` |
+| `m20_tls_mismatch` | `m20 tls reject PASS` | `alloc=63 dead=63 freed=63 live=0` |
+
+Clang static analysis reported no findings in either runtime build mode.
+AddressSanitizer checks passed for synchronisation, shared reference
+acquisition, deep finalisation, exception unwinding and file I/O. The two
+concurrency samples passed ten repeated runs each. Undefined-behaviour
+trapping also passed for the synchronisation, decimal, numeric and
+shared-reference samples. A native boundary test exercised invalid byte
+ranges, embedded NULs, an oversized TLS input and monitor entry reclamation.
+Linux and macOS were not run on this machine.
+
 ## M20 networking integration (29 December 2026)
 
 Windows x64 verification reported **382 passed, 0 failed** across the

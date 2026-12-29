@@ -569,6 +569,22 @@ workloads and all 15 ArcSharp runs reported `live=0`.
 | churn | ArcSharp | 275.1 ms | 35.9 MiB | 34.9 MiB |
 | churn | .NET | 92.5 ms | 60.8 MiB | 44.2 MiB |
 
+## Runtime and ownership review medians (29 December 2026)
+
+The five-run comparison on Windows x64 (.NET SDK 11.0.101, Clang 22.1.8)
+produced matching checksums across both runtimes. All 15 ArcSharp runs
+reported `live=0`. ArcSharp peak working set and private commit matched the
+previous recorded medians at the displayed precision.
+
+| Workload | Runtime | Median elapsed | Median peak working set | Median peak private commit |
+|---|---|---:|---:|---:|
+| baseline | ArcSharp | 22.3 ms | 5.2 MiB | 0.9 MiB |
+| baseline | .NET | 59.2 ms | 22.9 MiB | 6.3 MiB |
+| retained | ArcSharp | 105.6 ms | 26.2 MiB | 23.8 MiB |
+| retained | .NET | 74.7 ms | 35.1 MiB | 18.6 MiB |
+| churn | ArcSharp | 283.0 ms | 36.9 MiB | 35.0 MiB |
+| churn | .NET | 105.9 ms | 60.8 MiB | 44.1 MiB |
+
 ## M20 closeout medians (29 December 2026)
 
 `tools/compare-gc.ps1 -Runs 5` ran on Windows x64 with .NET SDK 11.0.101
