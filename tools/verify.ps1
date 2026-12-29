@@ -15,7 +15,7 @@
 #>
 param(
   [string] $Clang,
-  [ValidateSet("windows", "linux-x64", "linux-arm64", "macos-arm64")]
+  [ValidateSet("windows", "windows-arm64", "linux-x64", "linux-arm64", "macos-arm64")]
   [string] $Target,
   [ValidateSet("0", "1", "2", "3")]
   [string] $OptLevel = "2",
@@ -32,6 +32,7 @@ $root = Split-Path -Parent $PSScriptRoot
 if (-not $Target) {
     $arch = [System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture
     if ($env:OS -eq "Windows_NT" -and $arch -eq "X64") { $Target = "windows" }
+    elseif ($env:OS -eq "Windows_NT" -and $arch -eq "Arm64") { $Target = "windows-arm64" }
     elseif ($IsLinux -and $arch -eq "X64") { $Target = "linux-x64" }
     elseif ($IsLinux -and $arch -eq "Arm64") { $Target = "linux-arm64" }
     elseif ($IsMacOS -and $arch -eq "Arm64") { $Target = "macos-arm64" }
@@ -359,7 +360,7 @@ try {
             $gotLive = if ($arc -match 'live=(\d+)') { [int]$Matches[1] } else { -1 }
             $missing = @($ctx.Patterns | Where-Object { $err -notmatch $_ })
             $present = @($ctx.Absent | Where-Object { $err -match $_ })
-            if ($ctx.Target -eq "windows" -and -not (Test-Path -LiteralPath "$($ctx.OutBase).pdb" -PathType Leaf)) {
+            if ($ctx.Target -in @("windows", "windows-arm64") -and -not (Test-Path -LiteralPath "$($ctx.OutBase).pdb" -PathType Leaf)) {
                 $missing += "$($ctx.OutBase).pdb"
             }
             $ok = ($run.ExitCode -eq 0) -and ($gotLive -eq $ctx.Live) -and ($out -match [regex]::Escape($ctx.Want)) -and ($err -notmatch '\[arc-check\]') -and ($missing.Count -eq 0) -and ($present.Count -eq 0)
@@ -660,7 +661,7 @@ try {
     $appDirectory = Split-Path -Parent $appProject
     $extraSource = Join-Path $appDirectory "Extra.cs"
     $sdkExecutable = "sdk_hello"
-    if ($Target -eq "windows") { $sdkExecutable += ".exe" }
+    if ($Target -in @("windows", "windows-arm64")) { $sdkExecutable += ".exe" }
 
     Test-SdkIncrementalBuild "incremental-unchanged" $false
     Add-Content -LiteralPath (Join-Path $appDirectory "Program.cs") -Value "// Edited source"
@@ -674,7 +675,7 @@ try {
     Test-SdkIncrementalBuild "incremental-same-option" $false @("-p:ArcSharpVerify=false")
     Remove-Item -LiteralPath (Join-Path $appDirectory "bin/Debug/$sdkExecutable") -ErrorAction SilentlyContinue
     Test-SdkIncrementalBuild "incremental-missing-executable" $true @("-p:ArcSharpVerify=false")
-    if ($Target -eq "windows") {
+    if ($Target -in @("windows", "windows-arm64")) {
         Remove-Item -LiteralPath (Join-Path $appDirectory "bin/Debug/sdk_hello.pdb") -ErrorAction SilentlyContinue
         Test-SdkIncrementalBuild "incremental-missing-pdb" $true @("-p:ArcSharpVerify=false")
     }
@@ -687,7 +688,7 @@ try {
     Write-SdkResult "sdk/diagnostic" (($diag.ExitCode -ne 0) -and (($diag.Out + $diag.Err) -match "CS0139")) "exit=$($diag.ExitCode), compiler error reported" ($diag.Out + $diag.Err)
 
     # Native shared library output, C ABI and runtime boundary.
-    $sharedExt = if ($Target -eq "windows") { ".dll" } elseif ($Target -eq "macos-arm64") { ".dylib" } else { ".so" }
+    $sharedExt = if ($Target -in @("windows", "windows-arm64")) { ".dll" } elseif ($Target -eq "macos-arm64") { ".dylib" } else { ".so" }
     $cliLibBase = Join-Path $build "native_lib_cli"
     $cliLibPath = $cliLibBase + $sharedExt
     $cliHeaderPath = $cliLibBase + ".h"
@@ -695,8 +696,8 @@ try {
     $cliLibExists = (Test-Path -LiteralPath $cliLibPath) -and (Test-Path -LiteralPath $cliHeaderPath)
     Write-SdkResult "native-lib/cli" (($cliLib.ExitCode -eq 0) -and $cliLibExists) "exit=$($cliLib.ExitCode), output=$(Split-Path -Leaf $cliLibPath)" ($cliLib.Out + $cliLib.Err)
 
-    $cHostExe = Join-Path $build ("native_lib_host" + $(if ($Target -eq "windows") { ".exe" } else { "" }))
-    $cHostLinkArgs = if ($Target -eq "windows") {
+    $cHostExe = Join-Path $build ("native_lib_host" + $(if ($Target -in @("windows", "windows-arm64")) { ".exe" } else { "" }))
+    $cHostLinkArgs = if ($Target -in @("windows", "windows-arm64")) {
         @((Join-Path $root "samples/native_lib_host.c"), "-I$build", ($cliLibBase + ".lib"), "-o", $cHostExe)
     } else {
         @((Join-Path $root "samples/native_lib_host.c"), "-I$build", $cliLibPath, "-Wl,-rpath,$build", "-o", $cHostExe)
@@ -738,7 +739,7 @@ try {
     $sdkLibBuild = Invoke-Captured (@("build", $sdkLibProject) + $sdkProps) -Environment $sdkEnv
     $sdkLibOutput = Join-Path $sdkLibDir "bin/Debug/native_lib$sharedExt"
     $sdkLibExists = (Test-Path -LiteralPath $sdkLibOutput) -and (Test-Path -LiteralPath (Join-Path $sdkLibDir "bin/Debug/native_lib.h"))
-    $sdkLibPdbOk = ($Target -ne "windows") -or (Test-Path -LiteralPath (Join-Path $sdkLibDir "bin/Debug/native_lib.pdb"))
+    $sdkLibPdbOk = ($Target -notin @("windows", "windows-arm64")) -or (Test-Path -LiteralPath (Join-Path $sdkLibDir "bin/Debug/native_lib.pdb"))
     Write-SdkResult "native-lib/sdk" (($sdkLibBuild.ExitCode -eq 0) -and $sdkLibExists -and $sdkLibPdbOk) "exit=$($sdkLibBuild.ExitCode), output=$(Split-Path -Leaf $sdkLibOutput)" ($sdkLibBuild.Out + $sdkLibBuild.Err)
 
     # Keep the graph outside the repository and exercise the packed SDK, including paths with spaces.
@@ -926,7 +927,7 @@ try {
         [IO.File]::WriteAllText((Join-Path $pkgNumbersDir "Scale.cs"), $Source)
         $packed = Invoke-Captured @("pack", (Join-Path $pkgNumbersDir "Numbers.csproj"), "--no-build", "-c", "Release", "-p:PackageId=$id", "-o", $SdkFeed) -Environment $sdkEnv
         $references = "<PackageReference Include='$id' Version='1.0.0' />" + $Extra
-        [IO.File]::WriteAllText($probeProject, "<Project Sdk='ArcSharp.Sdk/0.5.0'><ItemGroup>$references</ItemGroup></Project>")
+        [IO.File]::WriteAllText($probeProject, "<Project Sdk='ArcSharp.Sdk/0.5.1'><ItemGroup>$references</ItemGroup></Project>")
         $result = Invoke-Captured (@("build", $probeProject, "-p:TreatWarningsAsErrors=true") + $sdkProps) -Environment $sdkEnv
         $output = $result.Out + $result.Err
         $ok = $packed.ExitCode -eq 0 -and $result.ExitCode -ne 0 -and
@@ -966,7 +967,7 @@ try {
     Set-Content -LiteralPath (Join-Path $untaggedAppDir "Program.cs") -Encoding utf8 -Value "class Program { static void Main() {} }"
     $untaggedApp = Join-Path $untaggedAppDir "untagged_app.csproj"
     Set-Content -LiteralPath $untaggedApp -Encoding utf8 -Value @'
-<Project Sdk="ArcSharp.Sdk/0.5.0">
+<Project Sdk="ArcSharp.Sdk/0.5.1">
   <ItemGroup>
     <PackageReference Include="Sample.Untagged" Version="1.0.0" />
   </ItemGroup>
@@ -994,7 +995,7 @@ try {
     Set-Content -LiteralPath (Join-Path $binaryAppDir "Program.cs") -Encoding utf8 -Value "class Program { static void Main() {} }"
     $binaryApp = Join-Path $binaryAppDir "binary_app.csproj"
     Set-Content -LiteralPath $binaryApp -Encoding utf8 -Value @'
-<Project Sdk="ArcSharp.Sdk/0.5.0">
+<Project Sdk="ArcSharp.Sdk/0.5.1">
   <ItemGroup>
     <PackageReference Include="Sample.BinaryLib" Version="1.0.0" />
   </ItemGroup>
@@ -1006,7 +1007,7 @@ try {
     Write-SdkResult "sdk/package-assembly-only" ($binaryBuild.ExitCode -ne 0 -and ($binaryBuild.Out + $binaryBuild.Err) -match "Sample\.BinaryLib/1\.0\.0.*compiled assembly assets") "assembly-only package rejected" ($binaryBuild.Out + $binaryBuild.Err)
 
     $processBase = Join-Path $build "out/process_console"
-    $processExe = $processBase + $(if ($Target -eq "windows") { ".exe" } else { "" })
+    $processExe = $processBase + $(if ($Target -in @("windows", "windows-arm64")) { ".exe" } else { "" })
     $processBuild = Invoke-Captured @($dll, (Join-Path $root "samples/process_console.cs"), "-o", $processBase,
         "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--verify", "-O$OptLevel")
     if ($processBuild.ExitCode -eq 0) {
@@ -1043,7 +1044,7 @@ try {
         @{ Name = "m18_cancellation_race"; Expected = "m18 cancellation race PASS"; ExpectShared = $true }
     )) {
         $pBase = Join-Path $build ("out/" + $parallelCase.Name)
-        $pExe = $pBase + $(if ($Target -eq "windows") { ".exe" } else { "" })
+        $pExe = $pBase + $(if ($Target -in @("windows", "windows-arm64")) { ".exe" } else { "" })
         $pBuild = Invoke-Captured @($dll, (Join-Path $root ("samples/" + $parallelCase.Name + ".cs")), "-o", $pBase,
             "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--verify", "-O$OptLevel")
         if ($pBuild.ExitCode -eq 0) {
@@ -1064,7 +1065,7 @@ try {
     }
 
     $cliBase = Join-Path $build "out/m16_cli_report"
-    $cliExe = $cliBase + $(if ($Target -eq "windows") { ".exe" } else { "" })
+    $cliExe = $cliBase + $(if ($Target -in @("windows", "windows-arm64")) { ".exe" } else { "" })
     $cliBuild = Invoke-Captured @($dll, (Join-Path $root "samples/m16_cli_report.cs"), "-o", $cliBase,
         "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--verify", "-O$OptLevel")
     if ($cliBuild.ExitCode -eq 0) {
@@ -1321,7 +1322,7 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Complete-ParallelWork
     Stop-NetworkFixture $dotnetFixture $dotnetPortsFile $dotnetStopFile
     $arcServerBase = Join-Path $build "out/m20_arc_server"
-    $arcServerExe = $arcServerBase + $(if ($Target -eq "windows") { ".exe" } else { "" })
+    $arcServerExe = $arcServerBase + $(if ($Target -in @("windows", "windows-arm64")) { ".exe" } else { "" })
     $arcServerBuild = Invoke-Captured @($dll, (Join-Path $root "samples/m20_arc_server.cs"), "-o", $arcServerBase,
         "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "--verify", "-O$OptLevel")
     $arcServerPortFile = Join-Path $build "arc-server-ports.txt"

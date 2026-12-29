@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.1
+
+### Added
+
+- Add `windows-arm64` (`aarch64-pc-windows-msvc`) native target support in the compiler, SDK, verification harness and CI matrix.
+
+### Fixed
+
+- Harden runtime ownership, synchronisation and native boundaries.
+- Patch documentation site dependency vulnerabilities.
+
 ## 0.5.0
 
 ### Added

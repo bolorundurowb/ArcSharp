@@ -1,4 +1,4 @@
-<Project Sdk="ArcSharp.Sdk/0.5.0">
+<Project Sdk="ArcSharp.Sdk/0.5.1">
   <PropertyGroup>
     <OutputType>Library</OutputType>
   </PropertyGroup>
