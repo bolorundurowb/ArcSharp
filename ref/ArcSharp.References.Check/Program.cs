@@ -580,6 +580,7 @@ static SurfaceCase[] Cases() =>
     new("networking", """
         using System;
         using System.Net;
+        using System.Net.Http;
         using System.Net.Security;
         using System.Net.Sockets;
         using System.Threading.Tasks;
@@ -594,7 +595,8 @@ static SurfaceCase[] Cases() =>
                 TcpListener listener = new TcpListener(loopback, 0);
                 Uri uri = new Uri("https://example.com/");
                 SslStream ssl = null;
-                return endpoint.ToString() + addresses[0].ToString() + listener.ToString() + uri.Host + (ssl == null ? "" : ssl.ToString());
+                HttpClient client = new HttpClient();
+                return endpoint.ToString() + addresses[0].ToString() + listener.ToString() + uri.Host + (ssl == null ? "" : ssl.ToString()) + client.Timeout.ToString();
             }
         }
         """),

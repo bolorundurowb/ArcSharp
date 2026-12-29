@@ -1229,6 +1229,25 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Invoke-Sample m20_net_foundations "live=10" "m20 net foundations PASS" @("m20_net_foundations") -Live 10
     Invoke-Sample m20_sockets "live=10" "m20 sockets PASS" @("m20_sockets") -Live 10
     Invoke-Sample m20_uri "alloc=191 dead=188 freed=188 live=3" "m20 uri PASS" @("m20_uri")
+    $httpDir = Join-Path $build "http-client"
+    New-Item -ItemType Directory -Force -Path $httpDir | Out-Null
+    $httpPortFile = Join-Path $httpDir "port.txt"
+    $httpStopFile = Join-Path $httpDir "stop"
+    $httpFixture = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $root "tools/http-client-fixture.ps1"), "-PortFile", $httpPortFile, "-StopFile", $httpStopFile) -PassThru
+    $httpDeadline = (Get-Date).AddSeconds(30)
+    while (-not (Test-Path -LiteralPath $httpPortFile) -and (Get-Date) -lt $httpDeadline) {
+        Start-Sleep -Milliseconds 100
+    }
+    if (-not (Test-Path -LiteralPath $httpPortFile)) {
+        throw "The HTTP client fixture did not start."
+    }
+    $httpPort = [IO.File]::ReadAllText($httpPortFile).Trim()
+    Invoke-Sample m20_http_client "live=3" "m20 http client PASS" @("m20_http_client") -Live 3 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTP_PORT = $httpPort }
+    Complete-ParallelWork
+    [IO.File]::WriteAllText($httpStopFile, "stop")
+    if (-not $httpFixture.WaitForExit(5000)) {
+        Stop-Process -Id $httpFixture.Id -Force
+    }
     $httpsDir = Join-Path $build "https"
     New-Item -ItemType Directory -Force -Path $httpsDir | Out-Null
     $httpsPortFile = Join-Path $httpsDir "port.txt"
@@ -1245,6 +1264,8 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     $httpsPort = [IO.File]::ReadAllText($httpsPortFile).Trim()
     Invoke-Sample m20_tls "live=0" "m20 tls PASS" @("m20_tls") -Live 0 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $httpsPort; ARCSHARP_TLS_TEST_ROOT = $httpsCertFile }
     Invoke-Sample m20_tls_reject "live=0" "m20 tls reject PASS" @("m20_tls") -Live 0 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $httpsPort; ARCSHARP_HTTPS_EXPECT_FAILURE = "1" }
+    Invoke-Sample m20_https "live=3" "m20 https PASS" @("m20_https") -Live 3 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $httpsPort; ARCSHARP_TLS_TEST_ROOT = $httpsCertFile }
+    Invoke-Sample m20_https_reject "live=3" "m20 https reject PASS" @("m20_https") -Live 3 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $httpsPort; ARCSHARP_HTTPS_EXPECT_FAILURE = "1" }
     Complete-ParallelWork
     [IO.File]::WriteAllText($httpsStopFile, "stop")
     if (-not $httpsFixture.WaitForExit(5000)) {
@@ -1265,6 +1286,7 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     }
     $mismatchPort = [IO.File]::ReadAllText($mismatchPortFile).Trim()
     Invoke-Sample m20_tls_mismatch "live=0" "m20 tls reject PASS" @("m20_tls") -Live 0 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $mismatchPort; ARCSHARP_TLS_TEST_ROOT = $mismatchCertFile; ARCSHARP_HTTPS_EXPECT_FAILURE = "1" }
+    Invoke-Sample m20_https_mismatch "live=3" "m20 https reject PASS" @("m20_https") -Live 3 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $mismatchPort; ARCSHARP_TLS_TEST_ROOT = $mismatchCertFile; ARCSHARP_HTTPS_EXPECT_FAILURE = "1" }
     Complete-ParallelWork
     [IO.File]::WriteAllText($mismatchStopFile, "stop")
     if (-not $mismatchFixture.WaitForExit(5000)) {
