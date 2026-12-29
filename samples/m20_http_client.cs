@@ -60,6 +60,37 @@ class Program
             return Fail("redirect");
         }
 
+        HttpResponseMessage preserved = await client.PostAsync(root + "/redirect-post", new StringContent("retained"));
+        if (await preserved.Content.ReadAsStringAsync() != "retained")
+        {
+            return Fail("redirect body");
+        }
+
+        string[] malformed = new string[3];
+        malformed[0] = "/truncated";
+        malformed[1] = "/ambiguous";
+        malformed[2] = "/bad-chunk";
+        for (int i = 0; i < malformed.Length; i++)
+        {
+            try
+            {
+                await client.GetAsync(root + malformed[i]);
+                return Fail("malformed response accepted");
+            }
+            catch (HttpRequestException)
+            {
+            }
+        }
+
+        try
+        {
+            new HttpRequestMessage().Headers.Add("X-Test", "value\r\nInjected: yes");
+            return Fail("header injection accepted");
+        }
+        catch (ArgumentException)
+        {
+        }
+
         string chunked = await client.GetStringAsync(root + "/chunked");
         if (chunked != "hello-http")
         {
@@ -78,6 +109,12 @@ class Program
         if (await first != "hello-http" || await second != "hello-http")
         {
             return Fail("concurrent get");
+        }
+
+        client.Timeout = TimeSpan.FromMilliseconds(800);
+        if (await client.GetStringAsync(root + "/keep-open") != "ok")
+        {
+            return Fail("content-length response waited for close");
         }
 
         Console.WriteLine("m20 http client PASS");

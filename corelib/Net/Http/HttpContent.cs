@@ -31,6 +31,7 @@ namespace System.Net.Http
 
         public async Task<byte[]> ReadAsByteArrayAsync(CancellationToken cancellationToken)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (_buffer != null)
             {
                 return _buffer;
@@ -41,7 +42,7 @@ namespace System.Net.Http
             byte[] chunk = new byte[4096];
             while (true)
             {
-                int read = stream.Read(chunk, 0, chunk.Length);
+                int read = await stream.ReadAsync(chunk, 0, chunk.Length, cancellationToken);
                 if (read == 0)
                 {
                     break;

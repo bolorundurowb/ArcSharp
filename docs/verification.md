@@ -55,8 +55,8 @@ machine. The HTTP client samples printed:
 
 | Sample | Output | Accounting |
 |---|---|---|
-| `m20_http_client` | `m20 http client PASS` | `alloc=4738 dead=4735 freed=4735 live=3` |
-| `m20_https` | `m20 https PASS` | `alloc=535 dead=532 freed=532 live=3` |
+| `m20_http_client` | `m20 http client PASS` | `alloc=14140 dead=14137 freed=14137 live=3` |
+| `m20_https` | `m20 https PASS` | `alloc=1028 dead=1025 freed=1025 live=3` |
 | `m20_https_reject` | `m20 https reject PASS` | `alloc=125 dead=122 freed=122 live=3` |
 | `m20_https_mismatch` | `m20 https reject PASS` | `alloc=125 dead=122 freed=122 live=3` |
 

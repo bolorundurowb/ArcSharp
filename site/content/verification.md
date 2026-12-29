@@ -24,7 +24,7 @@ GitHub Actions runs `tools/verify.ps1` on every pull request targeting `master` 
 
 ### Latest recorded runs
 
-- **M20 HTTP client (28 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **378 passed, 0 failed**, including `m20_http_client` (`m20 http client PASS`, `[arc] alloc=4738 dead=4735 freed=4735 live=3`) and `m20_https` (`m20 https PASS`, `[arc] alloc=535 dead=532 freed=532 live=3`). The surviving objects are the Unicode tables used by URI parsing. Request timing can change the HTTP client allocation count, so the harness checks `live=3`. Linux and macOS were not run on this machine.
+- **M20 HTTP client (28 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **378 passed, 0 failed**, including `m20_http_client` (`m20 http client PASS`, `[arc] alloc=14140 dead=14137 freed=14137 live=3`) and `m20_https` (`m20 https PASS`, `[arc] alloc=1028 dead=1025 freed=1025 live=3`). The surviving objects are the Unicode tables used by URI parsing. Request timing can change the HTTP client allocation count, so the harness checks `live=3`. Linux and macOS were not run on this machine.
 
 - **M20 URI and TLS (28 December 2026, Windows x64, .NET SDK 11.0.101, Clang 22.1.8):** **374 passed, 0 failed**, including `m20_uri` (`m20 uri PASS`, `[arc] alloc=191 dead=188 freed=188 live=3`) and `m20_tls` (`m20 tls PASS`, `[arc] alloc=357 dead=357 freed=357 live=0`). The URI sample leaves the Unicode tables used by URI parsing. Linux and macOS were not run on this machine.
 

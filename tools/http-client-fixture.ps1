@@ -100,6 +100,32 @@ try {
                 continue
             }
 
+            if ($request.Path -eq "/redirect-post") {
+                Write-HttpResponse $stream 307 "Temporary Redirect" @{ Location = "/echo"; "Content-Length" = "0" } $null
+                continue
+            }
+
+            if ($request.Path -eq "/truncated") {
+                Write-HttpResponse $stream 200 "OK" @{ "Content-Length" = "10" } ([Text.Encoding]::ASCII.GetBytes("short"))
+                continue
+            }
+
+            if ($request.Path -eq "/ambiguous") {
+                Write-HttpResponse $stream 200 "OK" @{ "Content-Length" = "5"; "Transfer-Encoding" = "chunked" } ([Text.Encoding]::ASCII.GetBytes("0`r`n`r`n"))
+                continue
+            }
+
+            if ($request.Path -eq "/bad-chunk") {
+                Write-HttpResponse $stream 200 "OK" @{ "Transfer-Encoding" = "chunked" } ([Text.Encoding]::ASCII.GetBytes("a`r`nshort"))
+                continue
+            }
+
+            if ($request.Path -eq "/keep-open") {
+                Write-HttpResponse $stream 200 "OK" @{ "Content-Length" = "2" } ([Text.Encoding]::ASCII.GetBytes("ok"))
+                Start-Sleep -Milliseconds 1200
+                continue
+            }
+
             if ($request.Path -eq "/chunked") {
                 $payload = [Text.Encoding]::ASCII.GetBytes("a`r`nhello-http`r`n0`r`n`r`n")
                 Write-HttpResponse $stream 200 "OK" @{ "Transfer-Encoding" = "chunked"; "Content-Type" = "text/plain" } $payload

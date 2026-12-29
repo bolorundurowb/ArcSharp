@@ -22,27 +22,16 @@ namespace System.Net.Http
                 throw new ArgumentNullException("method");
             }
 
+            if (!HttpHeaders.IsToken(method))
+            {
+                throw new ArgumentException("Invalid HTTP method.");
+            }
             Method = method;
         }
 
         public string Method { get; }
 
         public override string ToString() => Method;
-    }
-
-    public enum HttpStatusCode
-    {
-        Continue = 100,
-        OK = 200,
-        Created = 201,
-        NoContent = 204,
-        MovedPermanently = 301,
-        Found = 302,
-        SeeOther = 303,
-        TemporaryRedirect = 307,
-        BadRequest = 400,
-        NotFound = 404,
-        InternalServerError = 500
     }
 
     public class HttpRequestMessage : IDisposable
@@ -216,8 +205,20 @@ namespace System.Net.Http
                         return response;
                     }
 
-                    uri = new Uri(uri, location);
-                    request = new HttpRequestMessage(code == 303 ? HttpMethod.Get : request.Method, uri);
+                    Uri destination = new Uri(uri, location);
+                    if (string.Equals(uri.Scheme, "https", StringComparison.Ordinal) && !string.Equals(destination.Scheme, "https", StringComparison.Ordinal))
+                    {
+                        return response;
+                    }
+
+                    bool toGet = code == 303 || ((code == 301 || code == 302) && string.Equals(request.Method.Method, "POST", StringComparison.Ordinal));
+                    HttpRequestMessage redirected = new HttpRequestMessage(toGet ? HttpMethod.Get : request.Method, destination);
+                    if (!toGet)
+                    {
+                        redirected.Content = request.Content;
+                    }
+                    uri = destination;
+                    request = redirected;
                     redirects++;
                 }
             }
@@ -256,6 +257,12 @@ namespace System.Net.Http
             SslStream ssl = null;
             try
             {
+                byte[] body = null;
+                if (request.Content != null)
+                {
+                    body = await request.Content.ReadAsByteArrayAsync(cancellationToken);
+                }
+                byte[] payload = BuildRequest(request, uri, body);
                 await client.ConnectAsync(uri.Host, uri.Port, cancellationToken);
                 NetworkStream stream = client.GetStream();
                 Stream transport = stream;
@@ -266,7 +273,6 @@ namespace System.Net.Http
                     transport = ssl;
                 }
 
-                byte[] payload = BuildRequest(request, uri);
                 await transport.WriteAsync(payload, 0, payload.Length, cancellationToken);
                 HttpResponseMessage response = await ReadResponse(transport, cancellationToken);
                 response.RequestMessage = request;
@@ -283,22 +289,54 @@ namespace System.Net.Http
             }
         }
 
-        private static byte[] BuildRequest(HttpRequestMessage request, Uri uri)
+        private static byte[] BuildRequest(HttpRequestMessage request, Uri uri, byte[] body)
         {
+            string target = uri.PathAndQuery;
+            if (!target.StartsWith("/"))
+            {
+                throw new HttpRequestException("Invalid HTTP request target.");
+            }
+            for (int i = 0; i < target.Length; i++)
+            {
+                if (target[i] <= 32 || target[i] == 127)
+                {
+                    throw new HttpRequestException("Invalid HTTP request target.");
+                }
+            }
+            for (int i = 0; i < uri.Host.Length; i++)
+            {
+                if (uri.Host[i] <= 32 || uri.Host[i] == 127 || uri.Host[i] == '@')
+                {
+                    throw new HttpRequestException("Invalid HTTP host.");
+                }
+            }
             var builder = new StringBuilder();
             builder.Append(request.Method.Method);
             builder.Append(' ');
             builder.Append(uri.PathAndQuery);
             builder.Append(" HTTP/1.1\r\nHost: ");
-            builder.Append(uri.Host);
-            if (!uri.IsDefaultPort)
+            string host = request.Headers.Host;
+            if (host != null)
+            {
+                builder.Append(host);
+            }
+            else if (uri.Host.IndexOf(':') >= 0)
+            {
+                builder.Append('[');
+                builder.Append(uri.Host);
+                builder.Append(']');
+            }
+            else
+            {
+                builder.Append(uri.Host);
+            }
+            if (host == null && !uri.IsDefaultPort)
             {
                 builder.Append(':');
                 builder.Append(uri.Port.ToString());
             }
 
             builder.Append("\r\nConnection: close\r\n");
-            byte[] body = request.Content == null ? null : request.Content.Serialize();
             if (body != null)
             {
                 builder.Append("Content-Length: ");
@@ -314,7 +352,16 @@ namespace System.Net.Http
 
             for (int i = 0; i < request.Headers.Count; i++)
             {
-                builder.Append(request.Headers.NameAt(i));
+                string name = request.Headers.NameAt(i);
+                if (string.Equals(name, "Host", StringComparison.OrdinalIgnoreCase) || string.Equals(name, "Connection", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                if (string.Equals(name, "Content-Length", StringComparison.OrdinalIgnoreCase) || string.Equals(name, "Transfer-Encoding", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new HttpRequestException("Request framing headers are generated from the content.");
+                }
+                builder.Append(name);
                 builder.Append(": ");
                 builder.Append(request.Headers.ValueAt(i));
                 builder.Append("\r\n");
@@ -344,14 +391,13 @@ namespace System.Net.Http
         private async Task<HttpResponseMessage> ReadResponse(Stream stream, CancellationToken cancellationToken)
         {
             byte[] raw = await ReadUntilCloseOrLength(stream, cancellationToken);
-            string text = Encoding.UTF8.GetString(raw);
-            int split = text.IndexOf("\r\n\r\n");
+            int split = HeaderEnd(raw);
             if (split < 0)
             {
                 throw new HttpRequestException("The response was malformed.");
             }
 
-            string headerText = text.Substring(0, split);
+            string headerText = Encoding.UTF8.GetString(raw, 0, split);
             string[] lines = headerText.Split("\r\n");
             if (lines.Length == 0 || lines[0].Length < 12)
             {
@@ -368,7 +414,7 @@ namespace System.Net.Http
                 int colon = lines[i].IndexOf(':');
                 if (colon <= 0)
                 {
-                    continue;
+                    throw new HttpRequestException("A response header was malformed.");
                 }
 
                 string name = lines[i].Substring(0, colon).Trim();
@@ -377,29 +423,42 @@ namespace System.Net.Http
                 if (string.Equals(name, "Content-Length", StringComparison.OrdinalIgnoreCase))
                 {
                     int parsed;
-                    if (int.TryParse(value, out parsed))
+                    if (contentLength >= 0 || !int.TryParse(value, out parsed) || parsed < 0)
                     {
-                        contentLength = parsed;
+                        throw new HttpRequestException("Invalid or duplicate Content-Length.");
                     }
+                    contentLength = parsed;
                 }
 
-                if (string.Equals(name, "Transfer-Encoding", StringComparison.OrdinalIgnoreCase) && value.Contains("chunked"))
+                if (string.Equals(name, "Transfer-Encoding", StringComparison.OrdinalIgnoreCase))
                 {
+                    if (chunked || !string.Equals(value, "chunked", StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new HttpRequestException("Unsupported response transfer encoding.");
+                    }
                     chunked = true;
                 }
             }
 
             int bodyStart = split + 4;
             byte[] body;
-            if (chunked)
+            if (chunked && contentLength >= 0)
+            {
+                throw new HttpRequestException("Ambiguous response framing.");
+            }
+            if (status == 204 || status == 304)
+            {
+                body = new byte[0];
+            }
+            else if (chunked)
             {
                 body = DecodeChunked(raw, bodyStart);
             }
             else if (contentLength >= 0)
             {
-                if (bodyStart + contentLength > raw.Length)
+                if (contentLength > raw.Length - bodyStart)
                 {
-                    contentLength = raw.Length - bodyStart;
+                    throw new HttpRequestException("The response body was truncated.");
                 }
 
                 body = Slice(raw, bodyStart, contentLength);
@@ -425,7 +484,7 @@ namespace System.Net.Http
             return response;
         }
 
-        private static async Task<byte[]> ReadUntilCloseOrLength(Stream stream, CancellationToken cancellationToken)
+        private async Task<byte[]> ReadUntilCloseOrLength(Stream stream, CancellationToken cancellationToken)
         {
             MemoryStream memory = new MemoryStream();
             byte[] chunk = new byte[4096];
@@ -444,21 +503,122 @@ namespace System.Net.Http
                 {
                     throw new HttpRequestException("The response exceeded the size limit.");
                 }
+
+                byte[] raw = memory.ToArray();
+                int headerEnd = HeaderEnd(raw);
+                if (headerEnd < 0)
+                {
+                    if (total > 65536)
+                    {
+                        throw new HttpRequestException("The response headers exceeded the size limit.");
+                    }
+                    continue;
+                }
+                string[] lines = Encoding.UTF8.GetString(raw, 0, headerEnd).Split("\r\n");
+                int status = ParseStatus(lines[0]);
+                if (status == 204 || status == 304)
+                {
+                    return raw;
+                }
+                for (int i = 1; i < lines.Length; i++)
+                {
+                    int colon = lines[i].IndexOf(':');
+                    if (colon <= 0 || !string.Equals(lines[i].Substring(0, colon), "Content-Length", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+                    int length;
+                    if (!int.TryParse(lines[i].Substring(colon + 1).Trim(), out length) || length < 0 || length > MaxResponseContentBufferSize)
+                    {
+                        throw new HttpRequestException("Invalid or excessive Content-Length.");
+                    }
+                    if (length <= raw.Length - headerEnd - 4)
+                    {
+                        return raw;
+                    }
+                }
+                for (int i = 1; i < lines.Length; i++)
+                {
+                    int colon = lines[i].IndexOf(':');
+                    if (colon > 0 && string.Equals(lines[i].Substring(0, colon), "Transfer-Encoding", StringComparison.OrdinalIgnoreCase) && string.Equals(lines[i].Substring(colon + 1).Trim(), "chunked", StringComparison.OrdinalIgnoreCase) && HasCompleteChunks(raw, headerEnd + 4))
+                    {
+                        return raw;
+                    }
+                }
             }
 
             return memory.ToArray();
         }
 
+        private static bool HasCompleteChunks(byte[] raw, int index)
+        {
+            while (index < raw.Length)
+            {
+                int lineEnd = IndexOfCrlf(raw, index);
+                if (lineEnd < 0)
+                {
+                    return false;
+                }
+                string sizeText = Encoding.UTF8.GetString(raw, index, lineEnd - index);
+                int semi = sizeText.IndexOf(';');
+                if (semi >= 0)
+                {
+                    sizeText = sizeText.Substring(0, semi);
+                }
+                int size = ParseHex(sizeText.Trim());
+                index = lineEnd + 2;
+                if (size == 0)
+                {
+                    while (index < raw.Length)
+                    {
+                        lineEnd = IndexOfCrlf(raw, index);
+                        if (lineEnd < 0)
+                        {
+                            return false;
+                        }
+                        if (lineEnd == index)
+                        {
+                            return true;
+                        }
+                        index = lineEnd + 2;
+                    }
+                    return false;
+                }
+                if (size > raw.Length - index - 2)
+                {
+                    return false;
+                }
+                if (raw[index + size] != 13 || raw[index + size + 1] != 10)
+                {
+                    throw new HttpRequestException("The chunked response was malformed.");
+                }
+                index += size + 2;
+            }
+            return false;
+        }
+
+        private static int HeaderEnd(byte[] raw)
+        {
+            for (int i = 0; i + 3 < raw.Length; i++)
+            {
+                if (raw[i] == 13 && raw[i + 1] == 10 && raw[i + 2] == 13 && raw[i + 3] == 10)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
         private static int ParseStatus(string line)
         {
             int first = line.IndexOf(' ');
-            if (first < 0 || first + 4 > line.Length)
+            if ((!line.StartsWith("HTTP/1.1 ") && !line.StartsWith("HTTP/1.0 ")) || first < 0 || first + 4 > line.Length)
             {
                 throw new HttpRequestException("The response status line was malformed.");
             }
 
             int status;
-            if (!int.TryParse(line.Substring(first + 1, 3), out status))
+            if (!int.TryParse(line.Substring(first + 1, 3), out status) || status < 100 || status > 599)
             {
                 throw new HttpRequestException("The response status line was malformed.");
             }
@@ -475,7 +635,7 @@ namespace System.Net.Http
                 int lineEnd = IndexOfCrlf(raw, index);
                 if (lineEnd < 0)
                 {
-                    break;
+                    throw new HttpRequestException("The chunked response was truncated.");
                 }
 
                 string sizeText = Encoding.UTF8.GetString(raw, index, lineEnd - index);
@@ -489,19 +649,23 @@ namespace System.Net.Http
                 index = lineEnd + 2;
                 if (size == 0)
                 {
-                    break;
+                    if (!HasCompleteChunks(raw, start))
+                    {
+                        throw new HttpRequestException("The chunked response was truncated.");
+                    }
+                    return memory.ToArray();
                 }
 
-                if (index + size > raw.Length)
+                if (size > raw.Length - index - 2 || raw[index + size] != 13 || raw[index + size + 1] != 10)
                 {
-                    size = raw.Length - index;
+                    throw new HttpRequestException("The chunked response was malformed or truncated.");
                 }
 
                 memory.Write(raw, index, size);
                 index = index + size + 2;
             }
 
-            return memory.ToArray();
+            throw new HttpRequestException("The chunked response was truncated.");
         }
 
         private static int IndexOfCrlf(byte[] raw, int start)
@@ -519,11 +683,15 @@ namespace System.Net.Http
 
         private static int ParseHex(string text)
         {
+            if (text.Length == 0)
+            {
+                throw new HttpRequestException("A chunk size was malformed.");
+            }
             int value = 0;
             for (int i = 0; i < text.Length; i++)
             {
                 int hex = HexValue(text[i]);
-                if (hex < 0)
+                if (hex < 0 || value > (int.MaxValue - hex) / 16)
                 {
                     throw new HttpRequestException("A chunk size was malformed.");
                 }

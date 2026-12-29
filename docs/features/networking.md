@@ -64,7 +64,7 @@ wraps a handshake failure in `HttpRequestException`.
 `HttpClient` supports GET, POST, PUT and DELETE through `SendAsync` and the
 convenience methods, request and response headers, `StringContent`,
 `ByteArrayContent` and `StreamContent`, content-length and chunked responses,
-bounded redirects, a size limit and a timeout. Connections close after each
+bounded redirects, a size limit and a timeout. Content-length and chunked responses complete at the framing boundary. Ambiguous, truncated and malformed responses fail, and request headers reject control characters. Connections close after each
 response.
 
 HTTP reads and writes use asynchronous socket operations. A synchronous
