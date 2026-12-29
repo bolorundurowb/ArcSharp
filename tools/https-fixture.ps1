@@ -70,6 +70,7 @@ try {
             $ssl.Write($headerBytes, 0, $headerBytes.Length)
             $ssl.Write($payload, 0, $payload.Length)
             $ssl.Flush()
+            $ssl.ShutdownAsync().GetAwaiter().GetResult()
             $ssl.Dispose()
         }
         catch {
