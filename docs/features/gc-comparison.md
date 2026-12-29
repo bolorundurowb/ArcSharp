@@ -6,8 +6,8 @@ claim against the ordinary .NET runtime, on source that both compilers accept.
 It also records where the claim does not hold.
 
 The original run used one machine on 20 November 2026. The
-[M20 closeout medians](#m20-closeout-medians-29-december-2026) reflect the
-current networking milestone and direct LLVM backend. Repeat the comparison with
+[release and verify medians](#release-and-verify-medians-29-december-2026)
+compare both ArcSharp build modes on the same machine after M20. Repeat the comparison with
 `tools\compare-gc.ps1` at the end of every milestone in the roadmap, and add
 the new medians here. The script is not part of
 `tools\verify.ps1`. The numbers move with the machine, and the runs are longer
@@ -15,17 +15,17 @@ than the sample suite.
 
 ## What was compared
 
-Three programs in `bench/` were compiled twice: once with ArcSharp to a native
-executable, and once with `dotnet build -c Release` against the .NET 11
-runtime. The .NET build is a normal console program. It uses workstation
+Three programs in `bench/` are compiled in ArcSharp release and verification
+modes and with `dotnet build -c Release` against the .NET 11 runtime. The
+.NET build is a normal console program. It uses workstation
 concurrent GC, which is the console default. Tiered compilation and dynamic
 PGO were switched off so each run pays for one compilation of the methods.
 Server GC was left off. Native AOT was not used: that would remove the JIT and
 keep the garbage collector, which is a different comparison.
 
 The original run used `clang -O2` for the emitted IR and C runtime. The
-current script invokes ArcSharp at `-O2 --verify`. LLVM optimises the ArcSharp
-module before it emits an object file, and Clang uses its default optimisation
+current script invokes ArcSharp at `-O2` with and without `--verify`. LLVM
+optimises the ArcSharp module before it emits an object file, and Clang uses its default optimisation
 level to compile the C runtime and link the executable. The .NET program is a
 Release build.
 
@@ -34,9 +34,10 @@ compile. A background thread polls `GC.GetGCMemoryInfo` once a millisecond and
 records each collection's suspension. The thread is part of the measured .NET
 process.
 
-Both programs print the same checksum. The script fails if the checksums
-differ, if ArcSharp's `live` count is not 0, or if the .NET process does not
-write a `[gc]` line.
+All builds print the same checksum. The script fails for differing checksums,
+non-zero exit codes, missing process memory readings, missing .NET GC reports,
+non-zero `live` or missing accounting in verification builds, or unexpected
+accounting output in ArcSharp release builds.
 
 ## The workloads
 
@@ -45,8 +46,7 @@ write a `[gc]` line.
 `retained` builds 50 buckets of 8,000 nodes and holds them until `Main`
 returns. Each node is a class with one `int` field. A bucket's array stays
 under the .NET large-object threshold of 85,000 bytes, so the arrays are
-ordinary objects. The nodes are not linked together. Releasing a linked chain
-is recursive in the current runtime, and a long chain overflows the stack.
+ordinary objects. The nodes are independent of one another.
 
 `churn` keeps that same set, then builds and drops a further batch five times.
 Each batch is 25 buckets of 8,000 nodes. Storing the next batch releases the
@@ -72,24 +72,25 @@ open. Working set includes shared libraries mapped into the process. Private
 commit is the process's own pagefile usage, which is the closer figure for
 "how much memory this program added".
 
-The ArcSharp runtime is built with `-DARC_VERIFY`, the same configuration as
-`arcsharp --verify`, because the script reads the `[arc-stats]` line and the
-`live` count from each run. A release build, which has no counters, would be
-the fairer baseline for wall time, and is not measured here. See
+Historical ArcSharp medians used `-DARC_VERIFY` and `ARC_STATS=1` to read
+the `[arc-stats]` line and `live` count. The additional counters contribute
+to elapsed time. The current comparison runs both ArcSharp modes in the same
+session. Release omits verification instrumentation while retaining ordinary
+ARC and runtime language checks. See
 [Verify build mode](verify-build-mode.md#compare-gc-measures-the-verify-build).
 
-`ARC_STATS=1` was set for the ArcSharp runs. The counters increment on every
-run; the variable only turns on the extra line. `ARC_CHECK` was left off,
-because checking mode keeps a registry of live objects and would raise the
-peak.
+`ARC_STATS=1` is set for verification runs. The counters increment on every
+verification run; the variable turns on the extra line. `ARC_CHECK` and
+`ARC_LEAKS` are off, because checking mode keeps a registry of live objects
+and would raise the peak.
 
-## Results
+## Original verification-mode results
 
 Windows NT 10.0.26300, 20 processors, .NET SDK 11.0.100, clang 22.1.8.
-Command:
+Equivalent command with the current script:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\compare-gc.ps1 -Runs 5
+powershell -ExecutionPolicy Bypass -File tools\compare-gc.ps1 -Runs 5 -Mode Verify
 ```
 
 A MiB here is 1,048,576 bytes. The range is the minimum and maximum of the
@@ -604,6 +605,42 @@ and TLS runtime.
 
 ---
 
+## Release and verify medians (29 December 2026)
+
+The same-session run on Windows x64 used Windows NT 10.0.26300, 20 logical
+processors, .NET SDK 11.0.101 and Clang 22.1.8. The command was
+`tools/compare-gc.ps1 -Runs 5 -Mode Both`. All 45 measured launches succeeded;
+all checksums matched, and all 15 ArcSharp verification launches reported
+`live=0`. Release output contained no ARC accounting lines. Both ArcSharp
+modes used LLVM `-O2` and the same default Clang C runtime optimisation.
+The .NET Release process included the GC pause sampler described above.
+
+| Workload | Runtime | Median elapsed | Median peak working set | Median peak private commit |
+|---|---|---:|---:|---:|
+| baseline | ArcSharp release | 21.3 ms | 5.1 MiB | 0.9 MiB |
+| baseline | ArcSharp verify | 21.9 ms | 5.2 MiB | 0.9 MiB |
+| baseline | .NET | 59.7 ms | 22.9 MiB | 6.3 MiB |
+| retained | ArcSharp release | 72.9 ms | 26.2 MiB | 23.8 MiB |
+| retained | ArcSharp verify | 102.5 ms | 26.2 MiB | 23.8 MiB |
+| retained | .NET | 62.2 ms | 35.1 MiB | 18.7 MiB |
+| churn | ArcSharp release | 180.9 ms | 36.9 MiB | 35.1 MiB |
+| churn | ArcSharp verify | 319.0 ms | 36.9 MiB | 35.0 MiB |
+| churn | .NET | 106.6 ms | 60.8 MiB | 44.2 MiB |
+
+Removing verification instrumentation reduced median elapsed time by 29%
+for the retained workload and 43% for churn. The release build retained
+lower peak working set on all three workloads; .NET completed the retained
+and churn workloads faster and used less private commit for the retained
+set. Peak memory remains broadly unchanged between ArcSharp modes.
+
+The .NET baseline and retained runs had no collections. Churn recorded two
+collections on each run. The GC sampler observed both collections on four
+of five runs, with a median total pause of 21.982 ms across those complete
+traces. The remaining trace missed one collection. ArcSharp has no tracing
+collector suspensions, but allocation and last-release destruction can still
+contribute latency. These runs measure whole-process elapsed time rather than
+per-operation latency.
+
 ## What the original numbers support
 
 **The empty process is smaller.** The ArcSharp baseline commits 0.6 MiB and
@@ -632,7 +669,7 @@ became garbage: at exit it still reported 38.3 MiB committed for a heap of
 17.4 MiB. Absolute peak commit on the churn program is 34.7 MiB for ArcSharp
 and 44.2 MiB for .NET.
 
-**There were no ArcSharp pauses, and the .NET pauses were real.** Two
+**ArcSharp has no tracing collection pauses.** Two
 suspensions, the longer of them about 15 ms, fell inside a 91 ms process.
 That is the latency claim, and this run supports it. It does not, by itself,
 make the program faster. The churn program still finished in 138 ms under
@@ -671,8 +708,9 @@ powershell -ExecutionPolicy Bypass -File tools\compare-gc.ps1 -Runs 5
 ```
 
 `-Workload baseline`, `retained`, or `churn` runs one program. The script
-needs the .NET 11 SDK and `clang`. It builds the compiler, builds each .NET
-program, and runs the native ArcSharp driver with `-O2 --verify`.
+needs Windows x64, the .NET 11 SDK and `clang`. It defaults to `-Mode Both`,
+building ArcSharp with `-O2` and `-O2 --verify` alongside .NET Release.
+Use `-Mode Release` or `-Mode Verify` to select a single ArcSharp mode.
 
 At the end of every milestone in the [roadmap](../roadmap.md), run the same
 command and record the new medians beside the table above. A slower result does not

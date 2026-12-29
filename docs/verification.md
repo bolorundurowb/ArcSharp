@@ -42,8 +42,12 @@ still retained at exit). **`live=0` means no leaks.**
 
 Peak memory and collector pauses are a separate measurement. The programs in
 `bench/` are compiled with ArcSharp and with the ordinary .NET runtime by
-`tools\compare-gc.ps1`. The original results and the milestone medians are in
-[Comparing ArcSharp with the .NET garbage collector](features/gc-comparison.md).
+`tools\compare-gc.ps1`. The [GC comparison](features/gc-comparison.md) records the original results,
+milestone medians and the latest
+[release and verification comparison](features/gc-comparison.md#release-and-verify-medians-29-december-2026).
+The latter completed 45 measured runs on Windows x64 with matching checksums;
+all 15 ArcSharp verification runs reported `live=0`. Release measurements
+exclude ARC verification counters.
 The script is not part of this harness, and GitHub Actions does not run it.
 The numbers depend on the machine.
 

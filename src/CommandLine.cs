@@ -104,7 +104,7 @@ static class CommandLine
                 case "-h":
                 case "--help":
                     Console.WriteLine(
-                        "usage: arcsharp <input.cs> [input2.cs ...] [@file] [--origin label] [-o name] [--target windows|linux-x64|linux-arm64|macos-arm64] [--library] [--check] [--emit-llvm] [--dump-ownership] [--run] [--no-bounds] [--verify] [--lower-all] [-O0|-O1|-O2|-O3] [-Werror] [--nowarn code] [--runtime path] [--clang path] [--server]");
+                        "usage: arcsharp <input.cs> [input2.cs ...] [@file] [--origin label] [-o name] [--target windows|windows-arm64|linux-x64|linux-arm64|macos-arm64] [--library] [--check] [--emit-llvm] [--dump-ownership] [--run] [--no-bounds] [--verify] [--lower-all] [-O0|-O1|-O2|-O3] [-Werror] [--nowarn code] [--runtime path] [--clang path] [--server]");
                     return 0;
                 default:
                     if (a.StartsWith('-'))

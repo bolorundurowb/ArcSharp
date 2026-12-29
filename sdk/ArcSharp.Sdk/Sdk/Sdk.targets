@@ -13,6 +13,7 @@
     <_ArcSharpRuntimeIdentifier Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</_ArcSharpRuntimeIdentifier>
     <_ArcSharpRuntimeIdentifier Condition="'$(_ArcSharpRuntimeIdentifier)' == ''">$([System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier)</_ArcSharpRuntimeIdentifier>
     <ArcSharpTarget Condition="'$(ArcSharpTarget)' == '' And '$(_ArcSharpRuntimeIdentifier)' == 'win-x64'">windows</ArcSharpTarget>
+    <ArcSharpTarget Condition="'$(ArcSharpTarget)' == '' And '$(_ArcSharpRuntimeIdentifier)' == 'win-arm64'">windows-arm64</ArcSharpTarget>
     <ArcSharpTarget Condition="'$(ArcSharpTarget)' == '' And '$(_ArcSharpRuntimeIdentifier)' == 'linux-x64'">linux-x64</ArcSharpTarget>
     <ArcSharpTarget Condition="'$(ArcSharpTarget)' == '' And '$(_ArcSharpRuntimeIdentifier)' == 'linux-arm64'">linux-arm64</ArcSharpTarget>
     <ArcSharpTarget Condition="'$(ArcSharpTarget)' == '' And '$(_ArcSharpRuntimeIdentifier)' == 'osx-arm64'">macos-arm64</ArcSharpTarget>
@@ -21,8 +22,8 @@
     <ArcSharpVerify Condition="'$(ArcSharpVerify)' == '' And '$(Configuration)' == 'Debug'">true</ArcSharpVerify>
     <ArcSharpVerify Condition="'$(ArcSharpVerify)' == ''">false</ArcSharpVerify>
     <ArcSharpBoundsChecks Condition="'$(ArcSharpBoundsChecks)' == ''">true</ArcSharpBoundsChecks>
-    <ArcSharpOutputSuffix Condition="'$(OutputType)' == 'Exe' And '$(ArcSharpTarget)' == 'windows'">.exe</ArcSharpOutputSuffix>
-    <ArcSharpOutputSuffix Condition="'$(OutputType)' == 'Library' And '$(ArcSharpTarget)' == 'windows'">.dll</ArcSharpOutputSuffix>
+    <ArcSharpOutputSuffix Condition="'$(OutputType)' == 'Exe' And ('$(ArcSharpTarget)' == 'windows' Or '$(ArcSharpTarget)' == 'windows-arm64')">.exe</ArcSharpOutputSuffix>
+    <ArcSharpOutputSuffix Condition="'$(OutputType)' == 'Library' And ('$(ArcSharpTarget)' == 'windows' Or '$(ArcSharpTarget)' == 'windows-arm64')">.dll</ArcSharpOutputSuffix>
     <ArcSharpOutputSuffix Condition="'$(OutputType)' == 'Library' And ('$(ArcSharpTarget)' == 'linux-x64' Or '$(ArcSharpTarget)' == 'linux-arm64')">.so</ArcSharpOutputSuffix>
     <ArcSharpOutputSuffix Condition="'$(OutputType)' == 'Library' And '$(ArcSharpTarget)' == 'macos-arm64'">.dylib</ArcSharpOutputSuffix>
     <TargetFileName>$(AssemblyName)$(ArcSharpOutputSuffix)</TargetFileName>
@@ -33,7 +34,7 @@
   <Target Name="ArcSharpValidate">
     <Error Condition="'$(ArcSharpCompilerPath)' == ''" Text="Set ArcSharpCompilerPath to the path of arcsharp.dll or set ARCSHARP_HOME to its installation directory." />
     <Error Condition="'$(ArcSharpCompilerPath)' != '' And !Exists('$(ArcSharpCompilerPath)')" Text="ArcSharpCompilerPath '$(ArcSharpCompilerPath)' does not exist." />
-    <Error Condition="'$(ArcSharpTarget)' == ''" Text="ArcSharp has no target for runtime identifier '$(_ArcSharpRuntimeIdentifier)'. Use win-x64, linux-x64, linux-arm64 or osx-arm64, or set ArcSharpTarget." />
+    <Error Condition="'$(ArcSharpTarget)' == ''" Text="ArcSharp has no target for runtime identifier '$(_ArcSharpRuntimeIdentifier)'. Use win-x64, win-arm64, linux-x64, linux-arm64 or osx-arm64, or set ArcSharpTarget." />
     <Error Condition="'$(OutputType)' != 'Exe' And '$(OutputType)' != 'Library'" Text="ArcSharp builds only executables and native shared libraries. Set OutputType to Exe or Library." />
   </Target>
 
@@ -51,7 +52,7 @@
       <_ArcSharpResponseFile>$(_ArcSharpObjectBase).rsp</_ArcSharpResponseFile>
       <_ArcSharpInputsFile>$(_ArcSharpObjectBase).inputs</_ArcSharpInputsFile>
       <_ArcSharpSuccessFile>$(_ArcSharpObjectBase).built</_ArcSharpSuccessFile>
-      <_ArcSharpPdb Condition="'$(ArcSharpTarget)' == 'windows'">$(OutDir)$(AssemblyName).pdb</_ArcSharpPdb>
+      <_ArcSharpPdb Condition="'$(ArcSharpTarget)' == 'windows' Or '$(ArcSharpTarget)' == 'windows-arm64'">$(OutDir)$(AssemblyName).pdb</_ArcSharpPdb>
       <_ArcSharpCompilerFile>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(ArcSharpCompilerPath)'))</_ArcSharpCompilerFile>
       <_ArcSharpRuntimeFile>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(ArcSharpRuntimePath)'))</_ArcSharpRuntimeFile>
       <_ArcSharpCompilerDirectory>$([System.IO.Path]::GetDirectoryName('$(_ArcSharpCompilerFile)'))</_ArcSharpCompilerDirectory>
@@ -95,7 +96,7 @@
     <Exec Command="&quot;$(_ArcSharpHost)&quot; &quot;$(ArcSharpCompilerPath)&quot; &quot;@$(_ArcSharpResponseFile)&quot; -o &quot;$(_ArcSharpObjectBase)&quot; --target $(ArcSharpTarget) --clang &quot;$(ArcSharpClangPath)&quot; --runtime &quot;$(ArcSharpRuntimePath)&quot; -O$(ArcSharpOptimization) $(_ArcSharpLibraryFlag) $(_ArcSharpVerifyFlag) $(_ArcSharpWarnAsError) $(_ArcSharpNoBounds)" />
 
     <Copy SourceFiles="$(_ArcSharpObjectBase)$(ArcSharpOutputSuffix)" DestinationFolder="$(OutDir)" />
-    <Copy Condition="'$(ArcSharpTarget)' == 'windows'" SourceFiles="$(_ArcSharpObjectBase).pdb" DestinationFolder="$(OutDir)" />
+    <Copy Condition="'$(ArcSharpTarget)' == 'windows' Or '$(ArcSharpTarget)' == 'windows-arm64'" SourceFiles="$(_ArcSharpObjectBase).pdb" DestinationFolder="$(OutDir)" />
     <Copy Condition="'$(OutputType)' == 'Library' And Exists('$(_ArcSharpObjectBase).h')" SourceFiles="$(_ArcSharpObjectBase).h" DestinationFolder="$(OutDir)" />
     <Touch Files="$(_ArcSharpSuccessFile)" AlwaysCreate="true" />
   </Target>

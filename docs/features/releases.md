@@ -15,7 +15,7 @@ and macOS also need OpenSSL. macOS ARM64 also requires the
 [LLVM setup for macOS](native-targets.md#native-llvm-on-macos-arm64).
 Run the [per-user setup binary](installer.md) for Windows x64, Linux x64 or
 macOS ARM64, then open a new terminal. Portable compiler ZIPs are available
-for those hosts and Linux ARM64. Extract the entire ZIP if you use that
+for those hosts, Windows ARM64 and Linux ARM64. Extract the entire ZIP if you use that
 option. The [distribution guide](distribution.md#what-an-install-contains)
 also covers direct CLI use.
 

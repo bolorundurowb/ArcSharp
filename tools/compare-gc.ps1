@@ -10,12 +10,15 @@
     powershell -ExecutionPolicy Bypass -File tools\compare-gc.ps1
     powershell -ExecutionPolicy Bypass -File tools\compare-gc.ps1 -Runs 1
     powershell -ExecutionPolicy Bypass -File tools\compare-gc.ps1 -Workload churn
+    powershell -ExecutionPolicy Bypass -File tools\compare-gc.ps1 -Mode Release
 #>
 param(
     [string] $Clang = "C:/Program Files/LLVM/bin/clang.exe",
     [int] $Runs = 3,
     [ValidateSet("all", "baseline", "retained", "churn")]
-    [string] $Workload = "all"
+    [string] $Workload = "all",
+    [ValidateSet("Both", "Verify", "Release")]
+    [string] $Mode = "Both"
 )
 
 $ErrorActionPreference = "Stop"
@@ -132,8 +135,7 @@ function Format-MiB {
 $names = @("baseline", "retained", "churn")
 if ($Workload -ne "all") { $names = @($Workload) }
 
-$build = Join-Path $env:TEMP "arc-compare"
-if (Test-Path $build) { Remove-Item -Recurse -Force $build }
+$build = Join-Path $env:TEMP ("arc-compare-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path $build | Out-Null
 
 Push-Location $root
@@ -180,27 +182,36 @@ try {
         if ($name -ne "baseline") {
             $sources = @(Join-Path $root "bench/types.cs") + $sources
         }
-        $arcBase = Join-Path $build "arc/$name"
-        $arcBuild = Invoke-Captured -FileName "dotnet" -Arguments (@($dll) + $sources +
-            @("-o", $arcBase, "-O2", "--verify", "--clang", $Clang, "--runtime", $runtime))
-        if ($arcBuild.ExitCode -ne 0) {
-            Write-Host $arcBuild.Out
-            Write-Host $arcBuild.Err
-            Write-Host "ArcSharp build failed for $name"
-            exit 1
+        $arcModes = switch ($Mode) {
+            "Verify" { "arcsharp-verify" }
+            "Release" { "arcsharp-release" }
+            "Both" { "arcsharp-verify"; "arcsharp-release" }
         }
-        $arcExe = $arcBase + ".exe"
+        $arcExecutables = @{}
+        foreach ($arcMode in $arcModes) {
+            $arcBase = Join-Path $build "arc/$name-$arcMode"
+            $arcArgs = @($dll) + $sources + @("-o", $arcBase, "-O2", "--clang", $Clang, "--runtime", $runtime)
+            if ($arcMode -eq "arcsharp-verify") { $arcArgs += "--verify" }
+            $arcBuild = Invoke-Captured -FileName "dotnet" -Arguments $arcArgs
+            if ($arcBuild.ExitCode -ne 0) {
+                Write-Host $arcBuild.Out
+                Write-Host $arcBuild.Err
+                Write-Host "ArcSharp build failed for $name $arcMode"
+                exit 1
+            }
+            $arcExecutables[$arcMode] = $arcBase + ".exe"
+        }
 
-        foreach ($runtimeName in @("arcsharp", "dotnet")) {
+        foreach ($runtimeName in (@($arcModes) + "dotnet")) {
             $times = @()
             $workingSets = @()
             $commits = @()
             # The first launches of a freshly built executable are slower (disk
             # and scanner). Discard two runs so the recorded times are steady.
-            $warmEnv = @{}
-            $warmExe = $arcExe
-            if ($runtimeName -eq "arcsharp") { $warmEnv["ARC_STATS"] = "1" }
-            else {
+            $warmEnv = @{ ARC_CHECK = "0"; ARC_LEAKS = "0"; ARC_STATS = "0" }
+            $warmExe = $arcExecutables[$runtimeName]
+            if ($runtimeName -eq "arcsharp-verify") { $warmEnv["ARC_STATS"] = "1" }
+            elseif ($runtimeName -eq "dotnet") {
                 $warmExe = $dotnetExe
                 $warmEnv["ARC_GC_REPORT"] = Join-Path $build "$name-$runtimeName-warm.gc.txt"
                 $warmEnv["DOTNET_TieredCompilation"] = "0"
@@ -221,12 +232,12 @@ try {
             for ($run = 1; $run -le $Runs; $run++) {
                 Write-Host "Running $name $runtimeName $run/$Runs"
                 $gcReport = Join-Path $build "$name-$runtimeName-$run.gc.txt"
-                $envVars = @{}
-                $exe = $arcExe
-                if ($runtimeName -eq "arcsharp") {
+                $envVars = @{ ARC_CHECK = "0"; ARC_LEAKS = "0"; ARC_STATS = "0" }
+                $exe = $arcExecutables[$runtimeName]
+                if ($runtimeName -eq "arcsharp-verify") {
                     $envVars["ARC_STATS"] = "1"
                 }
-                else {
+                elseif ($runtimeName -eq "dotnet") {
                     $exe = $dotnetExe
                     $envVars["ARC_GC_REPORT"] = $gcReport
                     $envVars["DOTNET_TieredCompilation"] = "0"
@@ -251,7 +262,7 @@ try {
                 $freed = $null
                 $retain = $null
                 $release = $null
-                if ($runtimeName -eq "arcsharp") {
+                if ($runtimeName -eq "arcsharp-verify") {
                     if ($result.Err -match '\[arc\] alloc=(\d+) dead=(\d+) freed=(\d+) live=(\d+)') {
                         $alloc = $Matches[1]
                         $dead = $Matches[2]
@@ -270,7 +281,8 @@ try {
                 }
 
                 $ok = $result.ExitCode -eq 0 -and $null -ne $checksum -and $result.MemoryOk
-                if ($runtimeName -eq "arcsharp" -and $live -ne "0") { $ok = $false }
+                if ($runtimeName -eq "arcsharp-verify" -and ($live -ne "0" -or $null -eq $retain -or $null -eq $release)) { $ok = $false }
+                if ($runtimeName -eq "arcsharp-release" -and $result.Err -match '\[arc\] alloc=|\[arc-stats\]') { $ok = $false }
                 if ($runtimeName -eq "dotnet" -and $null -eq $gc) { $ok = $false }
                 if (-not $ok) { $failed = $true }
 
@@ -304,7 +316,7 @@ try {
             $medianMs = Get-Median $times
             $medianWs = Get-Median $workingSets
             $medianCommit = Get-Median $commits
-            Write-Host ("{0,-10} {1,-10} median {2,8:N1} ms   peak ws {3,8:N1} MiB   peak commit {4,8:N1} MiB" -f `
+            Write-Host ("{0,-10} {1,-17} median {2,8:N1} ms   peak ws {3,8:N1} MiB   peak commit {4,8:N1} MiB" -f `
                 $name, $runtimeName, $medianMs, ($medianWs / 1MB), ($medianCommit / 1MB))
         }
 

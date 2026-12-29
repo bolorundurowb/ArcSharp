@@ -68,6 +68,10 @@ jobs:
                       rid: win-x64
                       target: windows
                       runner: windows-2025
+                    - platform: Windows ARM64
+                      rid: win-arm64
+                      target: windows-arm64
+                      runner: windows-11-arm
                     - platform: Linux x64
                       rid: linux-x64
                       target: linux-x64
@@ -146,13 +150,13 @@ jobs:
                   if-no-files-found: error
 
             - uses: bolorundurowb/PolyInstall/.github/actions/setup-polyinstall@v3.0.0
-              if: env.PACKAGE_VERSION != '' && matrix.rid != 'linux-arm64'
+              if: env.PACKAGE_VERSION != '' && matrix.rid != 'linux-arm64' && matrix.rid != 'win-arm64'
               with:
                   version: v3.0.0
                   rid: ${{ matrix.rid }}
 
             - name: Build and verify the installer
-              if: env.PACKAGE_VERSION != '' && matrix.rid != 'linux-arm64'
+              if: env.PACKAGE_VERSION != '' && matrix.rid != 'linux-arm64' && matrix.rid != 'win-arm64'
               shell: pwsh
               env:
                   RELEASE_RID: ${{ matrix.rid }}
@@ -165,7 +169,7 @@ jobs:
                   ./tools/test-installer.ps1 -Installer (Join-Path $work "dist/$name") -Version $env:PACKAGE_VERSION -Feed (Join-Path $env:RUNNER_TEMP 'release-feed') -WorkDir (Join-Path $work 'test')
 
             - uses: actions/upload-artifact@v4
-              if: inputs.version != '' && matrix.rid != 'linux-arm64'
+              if: inputs.version != '' && matrix.rid != 'linux-arm64' && matrix.rid != 'win-arm64'
               with:
                   name: installer-${{ matrix.rid }}
                   path: ${{ runner.temp }}/arcsharp-installer/dist/arcsharp-*-setup*
