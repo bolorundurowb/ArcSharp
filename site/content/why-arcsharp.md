@@ -119,7 +119,7 @@ ARC removes tracing collection pauses, but a last release can perform substantia
 
 - You depend on the full .NET base class library, compiled NuGet packages, or unrestricted threading APIs. ArcSharp supports parallel worker-pool tasks and compiles a defined C# 12 subset with its own small core library.
 - Your object graphs rely heavily on reference cycles that cannot be broken with `WeakReference<T>`.
-- You need peak single-threaded throughput on allocation-churn workloads and can tolerate GC pauses. In the [M20 closeout benchmarks](/verification#m20-closeout-medians-29-december-2026), ArcSharp uses less peak working set and has no tracing collection pauses, while .NET finishes the churn workload faster in wall time.
+- You need peak single-threaded throughput on allocation-churn workloads and can tolerate GC pauses. The [release-mode benchmarks](/verification#comparing-with-the-net-garbage-collector) show lower ArcSharp peak working set and faster .NET churn completion. ArcSharp has no tracing collection pauses.
 - Native AOT or the full .NET runtime already meets your needs.
 
 ## Next steps

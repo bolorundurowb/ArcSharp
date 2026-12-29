@@ -27,8 +27,9 @@ to standard error. The second prints only the program output.
   line, the leak report, or the checking diagnostics. A new release section
   builds five samples without `--verify`, with `ARC_CHECK`, `ARC_LEAKS`, and
   `ARC_STATS` set, and checks that stderr has no accounting lines.
-- `tools/compare-gc.ps1` passes `--verify` to ArcSharp because it reads the
-  `[arc-stats]` line and the `live` count from each run.
+- `tools/compare-gc.ps1` measures both release and verification builds by default.
+  The verification runs check `[arc-stats]` and `live`; release runs check
+  the checksum, exit status and absence of accounting output.
 
 ## What a release build keeps
 
@@ -80,11 +81,12 @@ has no new warnings.
 
 ### Compare-gc measures the verify build
 
-`tools/compare-gc.ps1` needs the `[arc-stats]` line and the `live` count from
-each ArcSharp run, so it compiles the runtime with `-DARC_VERIFY`. The timings
-and peak memory in [GC comparison](gc-comparison.md) therefore come from a build
-that keeps the counters. The counters are cheap, but a release build would be
-the fairer baseline for timing. A release-only comparison is left for later.
+Historical timings and peak memory in [GC comparison](gc-comparison.md)
+come from a verification build (`-O2 --verify`, `ARC_STATS=1`). The counter
+increments add work to reference operations. The comparison now measures
+release (`-O2`) and verification mode in the same session, alongside the
+.NET Release build. See the [release and verify medians](gc-comparison.md#release-and-verify-medians-29-december-2026)
+for the measured overhead and memory trade-offs.
 
 ## Verification
 
