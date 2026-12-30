@@ -148,3 +148,16 @@ The C and .NET hosts recover after an exported call raises an exception. Library
 The fixtures verify graph publication, shared reference acquisition, worker scheduling, concurrent faults, finalisation and zero shared-count operations for confined objects. See the [parallel tasks guide](/delegates-and-async#parallel-tasks).
 
 Full test records for each milestone, including sample output and ARC counts, remain in the [verification records](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/verification.md). Historical benchmark tables are in the [GC comparison guide](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/features/gc-comparison.md).
+
+## Roslyn input reuse
+
+On Windows x64, the full verification harness passed 387 checks. Alternating
+executable, library, invalid and edited requests produced matching diagnostics
+and LLVM IR in cold CLI and warm server mode. The reference cache also detected
+same-size, same-timestamp replacements and missing assemblies.
+
+Five `samples/inherit.cs --check` requests gave median cold CLI times of
+1,336.9 ms before and 1,267.1 ms after the change. Warm server medians fell
+from 287.7 ms to 188.0 ms. Separate phase measurements showed compilation input
+creation falling from 62.206 ms to 1.689 ms and export discovery from 23.205 ms
+to 0.025 ms.

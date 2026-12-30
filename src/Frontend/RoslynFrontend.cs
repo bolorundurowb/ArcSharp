@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using ArcSharp.Binding;
 using ArcSharp.Driver;
 using Diagnostic = ArcSharp.Diagnostics.Diagnostic;
@@ -8,6 +9,12 @@ namespace ArcSharp.Frontend;
 
 public static class RoslynFrontend
 {
+    private static readonly CSharpParseOptions ParseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.CSharp12);
+    private static readonly Lazy<ImmutableArray<SyntaxTree>> LibraryTrees = new(() => CoreLibrary().ToImmutableArray());
+    private static readonly object ReferenceLock = new();
+    private static byte[]? _referenceBytes;
+    private static PortableExecutableReference? _reference;
+
     public static BoundProgram Bind(IReadOnlyList<SourceInput> inputs, List<(string file, Diagnostic d)> diags, bool library = false, bool lowerAll = false)
     {
         var program = new BoundProgram();
@@ -18,18 +25,12 @@ public static class RoslynFrontend
             return program;
         }
 
-        var parse = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.CSharp12);
-        var trees = new List<SyntaxTree>
-        {
-            // CompilationOptions.Usings is not applied to ordinary compilations.
-            CSharpSyntaxTree.ParseText("global using System;", parse, path: "global-usings.cs")
-        };
-        trees.AddRange(CoreLibrary(parse));
+        var trees = new List<SyntaxTree>(LibraryTrees.Value);
         var origins = new Dictionary<SyntaxTree, string>();
         foreach (var input in inputs)
         {
             var text = File.ReadAllText(input.Path);
-            var tree = CSharpSyntaxTree.ParseText(text, parse, path: Path.GetFullPath(input.Path));
+            var tree = CSharpSyntaxTree.ParseText(text, ParseOptions, path: Path.GetFullPath(input.Path));
             trees.Add(tree);
             if (input.Origin is { } origin)
             {
@@ -53,7 +54,7 @@ public static class RoslynFrontend
         var compilation = CSharpCompilation.Create(
             "arcsharp-program",
             trees,
-            [MetadataReference.CreateFromFile(reference)],
+            [reference],
             options);
 
         var lowering = new RoslynLowering(compilation, diags, origins, lowerAll);
@@ -71,18 +72,20 @@ public static class RoslynFrontend
 
     // The library written in ArcSharp C#, compiled with every program. The
     // trees come first so that its types are lowered before the program's.
-    private static IEnumerable<SyntaxTree> CoreLibrary(CSharpParseOptions parse)
+    private static IEnumerable<SyntaxTree> CoreLibrary()
     {
+        // CompilationOptions.Usings is not applied to ordinary compilations.
+        yield return CSharpSyntaxTree.ParseText("global using System;", ParseOptions, path: "global-usings.cs");
         var assembly = typeof(RoslynFrontend).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith("corelib/", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
         {
             using var stream = assembly.GetManifestResourceStream(name)!;
             using var reader = new StreamReader(stream);
-            yield return CSharpSyntaxTree.ParseText(reader.ReadToEnd(), parse, path: name.Replace('\\', '/'));
+            yield return CSharpSyntaxTree.ParseText(reader.ReadToEnd(), ParseOptions, path: name.Replace('\\', '/'));
         }
     }
 
-    private static string? ReferenceAssembly()
+    private static PortableExecutableReference? ReferenceAssembly()
     {
         var dir = Path.GetDirectoryName(typeof(RoslynFrontend).Assembly.Location);
         if (dir == null)
@@ -91,7 +94,25 @@ public static class RoslynFrontend
         }
 
         var path = Path.Combine(dir, "ArcSharp.References.dll");
-        return File.Exists(path) ? path : null;
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        // Compare contents so replacing the reference assembly at the same
+        // path (even with unchanged length or timestamp) invalidates the cache.
+        // Image-backed references also avoid holding the on-disk file open.
+        lock (ReferenceLock)
+        {
+            var bytes = File.ReadAllBytes(path);
+            if (_reference == null || !bytes.AsSpan().SequenceEqual(_referenceBytes))
+            {
+                _reference = MetadataReference.CreateFromImage(ImmutableArray.CreateRange(bytes), filePath: path);
+                _referenceBytes = bytes;
+            }
+
+            return _reference;
+        }
     }
 
     internal static Diagnostic Error(int line, int column, string id, string message) => new()

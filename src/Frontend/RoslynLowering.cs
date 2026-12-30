@@ -116,7 +116,7 @@ sealed partial class RoslynLowering
         {
             var model = _compilation.GetSemanticModel(tree);
             var coreLibrary = tree.FilePath.StartsWith("corelib/", StringComparison.Ordinal);
-            foreach (var declaration in tree.GetRoot().DescendantNodes().OfType<TypeDeclarationSyntax>())
+            foreach (var declaration in SyntaxInventory.For(tree).Types)
             {
                 if (model.GetDeclaredSymbol(declaration) is not INamedTypeSymbol symbol)
                 {
@@ -235,8 +235,15 @@ sealed partial class RoslynLowering
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var tree in _compilation.SyntaxTrees)
         {
+            var inventory = SyntaxInventory.For(tree);
+            var candidates = _lowerAll ? inventory.Methods : inventory.ExportCandidates;
+            if (candidates.Count == 0)
+            {
+                continue;
+            }
+
             var model = _compilation.GetSemanticModel(tree);
-            foreach (var declaration in tree.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>())
+            foreach (var declaration in candidates)
             {
                 if (model.GetDeclaredSymbol(declaration) is not IMethodSymbol method)
                 {
