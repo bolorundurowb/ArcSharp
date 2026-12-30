@@ -497,6 +497,7 @@ asserts on purpose.
 | `structs` | struct code generation: value semantics, reference fields, `ref`/`out`, structs inside classes, nested structs, and a temporary struct method call | alloc=66 dead=66 freed=66 **live=0** | `a.sum=5`, `card=card copy tags=1,2`, `temp=42` |
 | `boolprint` | `Console.WriteLine` of a false comparison, and concatenation of `bool` values | alloc=9 dead=9 freed=9 **live=0** | `cmp=False/True direct=False` |
 | `unicode` | `\u` and `\U` escapes and UTF-16 length | alloc=9 dead=9 freed=9 **live=0** | `A`, `letter=A match=True units=2` |
+| `literal_constants` | Empty, embedded NUL, supplementary and unpaired UTF-16 code units | alloc=5 dead=5 freed=5 **live=0** | `literal constants PASS` |
 | `string_library` | UTF-16 indexing, string methods, primitive and composite formatting, builder snapshots and exception cleanup | alloc=110 dead=110 freed=110 **live=0** | `string library PASS` |
 | `overloads` | static and instance methods that share a name and an arity, chosen by argument type | alloc=19 dead=19 freed=19 **live=0** | `int=7 str=ok 4 4` |
 | `charprint` | `Console.WriteLine` of a `char`, and concatenation of a `char` | alloc=5 dead=5 freed=5 **live=0** | `concat=B direct=A` |

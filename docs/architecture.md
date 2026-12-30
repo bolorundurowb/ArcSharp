@@ -108,7 +108,9 @@ What the compiler does today:
 
 The emitter builds and verifies the module in-process with LLVMSharp. It
 creates the method bodies, declarations, globals, native entry wrapper and
-debug metadata through the LLVM C API. With `-O1` or above, the object writer runs the LLVM optimisation pipeline before
+debug metadata through the LLVM C API. The emitter reuses LLVM handles within
+its current module, and the object writer disposes its target machine and
+temporary layout after use. With `-O1` or above, the object writer runs the LLVM optimisation pipeline before
 writing the object. The optimiser treats every retain and release as an
 opaque side effect because the ARC runtime functions are unattributed
 `declare`s. See

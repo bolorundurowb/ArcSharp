@@ -11,6 +11,9 @@ public sealed partial class Emitter
         module.Target = _triple;
         _context = context;
         _module = module;
+        _pointerType = context.CreatePointerType(0);
+        _globals.Clear();
+        _functions.Clear();
         _builder = context.CreateBuilder();
         _entryBuilder = context.CreateBuilder();
         var success = false;
@@ -140,8 +143,8 @@ public sealed partial class Emitter
 
         LLVMValueRef Call(string name, params LLVMValueRef[] args)
         {
-            var function = module.GetNamedFunction(name);
-            return builder.BuildCall2(function.GlobalValueType, function, args);
+            var function = LookupFunction(name);
+            return builder.BuildCall2(function.Type, function.Value, args);
         }
 
         // With opaque pointers the array address also denotes its first element.
@@ -268,8 +271,8 @@ public sealed partial class Emitter
 
         LLVMValueRef Call(string name, params LLVMValueRef[] args)
         {
-            var function = module.GetNamedFunction(name);
-            return builder.BuildCall2(function.GlobalValueType, function, args);
+            var function = LookupFunction(name);
+            return builder.BuildCall2(function.Type, function.Value, args);
         }
 
         LLVMValueRef BeginExport(string name, LLVMTypeRef[] paramTypes, int expectedState)

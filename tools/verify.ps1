@@ -559,6 +559,25 @@ try {
         $script:fail++
     }
 
+    Write-Host "--- server target machine reuse ---"
+    # Stop after object emission deliberately. Cross-target linking depends on
+    # toolchains and system libraries that are outside the host verification.
+    foreach ($case in @(
+        @{ Target = "windows"; Opt = 0; Extension = ".obj" },
+        @{ Target = "linux-arm64"; Opt = 2; Extension = ".o" },
+        @{ Target = "windows-arm64"; Opt = 1; Extension = ".obj" },
+        @{ Target = "linux-x64"; Opt = 3; Extension = ".o" },
+        @{ Target = "macos-arm64"; Opt = 2; Extension = ".o" },
+        @{ Target = "windows"; Opt = 2; Extension = ".obj" }
+    )) {
+        $outBase = Join-Path $build "out/server-target-$($case.Target)-$($case.Opt)"
+        $missingRuntime = Join-Path $build "missing-runtime.c"
+        $run = Invoke-Captured @($dll, (Join-Path $root "samples/literal_constants.cs"), "--target", $case.Target, "-O$($case.Opt)", "--runtime", $missingRuntime, "-o", $outBase)
+        $object = $outBase + $case.Extension
+        $ok = ($run.ExitCode -eq 2) -and ($run.Err -match 'runtime source.*was not found') -and (Test-Path $object) -and ((Get-Item $object).Length -gt 0)
+        Write-SdkResult "server-target/$($case.Target)-O$($case.Opt)" $ok "object emission completed" ($run.Out + $run.Err)
+    }
+
     # The analyser ships with its own Roslyn tests. They run here so the
     # harness stays the single gate; the samples below do the end-to-end work.
     Write-Host "--- analyser unit tests ---"
@@ -1134,6 +1153,7 @@ try {
     Invoke-Sample structs        "alloc=66 dead=66 freed=66 live=0" "card=card copy tags=1,2"    @("structs")              # struct codegen: value semantics, reference fields, ref/out, nesting
     Invoke-Sample boolprint      "alloc=9 dead=9 freed=9 live=0" "cmp=False/True direct=False" @("boolprint")       # false comparison printed with WriteLine, and bool concatenation
     Invoke-Sample unicode        "alloc=9 dead=9 freed=9 live=0" "letter=A match=True units=2" @("unicode")         # \u and \U escapes
+    Invoke-Sample literal_constants "alloc=5 dead=5 freed=5 live=0" "literal constants PASS" @("literal_constants")
     Invoke-Sample string_library "alloc=110 dead=110 freed=110 live=0" "string library PASS" @("string_library")
     Invoke-Sample overloads      "alloc=19 dead=19 freed=19 live=0" "int=7 str=ok 4 4"           @("overloads")        # same-arity overloads, static and instance
     Invoke-Sample charprint      "alloc=5 dead=5 freed=5 live=0" "concat=B direct=A"          @("charprint")        # char prints as a character

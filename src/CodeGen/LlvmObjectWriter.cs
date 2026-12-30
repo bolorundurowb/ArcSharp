@@ -49,16 +49,15 @@ public static class LlvmObjectWriter
         return TryEmit(module, triple, arm64, objectPath, optLevel, out error);
     }
 
-    private static bool TryEmit(LLVMModuleRef module, string triple, bool arm64, string objectPath, int optLevel, out string error)
+    private static unsafe bool TryEmit(LLVMModuleRef module, string triple, bool arm64, string objectPath, int optLevel, out string error)
     {
         if (!LLVMTargetRef.TryGetTargetFromTriple(triple, out var target, out error))
         {
             return false;
         }
 
-        // Use the baseline CPU for the target architecture. LLVMSharp does not wrap
-        // LLVMDisposeTargetMachine. The compiler writes one object per process,
-        // so the machine lives until the process exits.
+        // Use the baseline CPU for the target architecture. The target machine
+        // belongs to this object emission, even in a long-running server.
         var codeGenLevel = optLevel switch
         {
             1 => LLVMCodeGenOptLevel.LLVMCodeGenLevelLess,
@@ -74,28 +73,50 @@ public static class LlvmObjectWriter
             LLVMRelocMode.LLVMRelocPIC,
             LLVMCodeModel.LLVMCodeModelDefault);
 
-        // The IR text has no data layout line, and codegen needs the layout the target uses.
-        module.DataLayoutObject = machine.CreateTargetDataLayout();
-
-        if (optLevel > 0)
+        if (machine.Handle == IntPtr.Zero)
         {
-            // The ARC runtime functions are plain `declare`s with no attributes, so the
-            // optimiser must treat every retain and release as a call with unknown side
-            // effects. It cannot delete one or hoist one past another, which is what
-            // keeps a finaliser on its proved release.
-            using var options = LLVMPassBuilderOptionsRef.Create();
-            if (!module.TryRunPasses($"default<O{optLevel}>", machine, options, out error))
-            {
-                return false;
-            }
-
-            if (!module.TryVerify(LLVMVerifierFailureAction.LLVMReturnStatusAction, out error))
-            {
-                return false;
-            }
+            error = "could not create LLVM target machine";
+            return false;
         }
 
-        return machine.TryEmitToFile(module, objectPath, LLVMCodeGenFileType.LLVMObjectFile, out error);
+        try
+        {
+            // Setting the module layout copies it. Dispose only the layout created
+            // by the target machine, never the module's borrowed layout handle.
+            var layout = machine.CreateTargetDataLayout();
+            try
+            {
+                module.DataLayoutObject = layout;
+            }
+            finally
+            {
+                LLVM.DisposeTargetData(layout);
+            }
+
+            if (optLevel > 0)
+            {
+                // The ARC runtime functions are plain `declare`s with no attributes, so the
+                // optimiser must treat every retain and release as a call with unknown side
+                // effects. It cannot delete one or hoist one past another, which is what
+                // keeps a finaliser on its proved release.
+                using var options = LLVMPassBuilderOptionsRef.Create();
+                if (!module.TryRunPasses($"default<O{optLevel}>", machine, options, out error))
+                {
+                    return false;
+                }
+
+                if (!module.TryVerify(LLVMVerifierFailureAction.LLVMReturnStatusAction, out error))
+                {
+                    return false;
+                }
+            }
+
+            return machine.TryEmitToFile(module, objectPath, LLVMCodeGenFileType.LLVMObjectFile, out error);
+        }
+        finally
+        {
+            LLVM.DisposeTargetMachine(machine);
+        }
     }
 
 }
