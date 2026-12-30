@@ -131,7 +131,7 @@ Both `Main()` and `Main(string[] args)` can return `Task` or `Task<int>`. The ru
 - An `await` on an already completed task continues synchronously; `await Task.Yield()` suspends and queues the continuation.
 - Exceptions thrown across an `await` are captured on the task and rethrown at the await site, where `try`/`catch`/`finally` handles them normally (including awaited `catch` and `finally` blocks).
 - `await using` works on reference types implementing `IAsyncDisposable` and awaits `DisposeAsync()` on normal exit, `return`, loop exit, and exception unwinding.
-- At program exit, any remaining queued continuations are released so their saved locals are reclaimed (`live=0`).
+- At program exit or native library shutdown, any remaining queued continuations are released so their saved locals are reclaimed (`live=0`). The compiler includes scheduler cleanup when transitive lowering reaches the scheduler.
 
 ## Parallel tasks
 

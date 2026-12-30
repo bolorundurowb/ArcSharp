@@ -148,3 +148,23 @@ The C and .NET hosts recover after an exported call raises an exception. Library
 The fixtures verify graph publication, shared reference acquisition, worker scheduling, concurrent faults, finalisation and zero shared-count operations for confined objects. See the [parallel tasks guide](/delegates-and-async#parallel-tasks).
 
 Full test records for each milestone, including sample output and ARC counts, remain in the [verification records](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/verification.md). Historical benchmark tables are in the [GC comparison guide](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/features/gc-comparison.md).
+
+## Scheduler cleanup discovery
+
+On Windows x64, the full verification harness passed 384 checks, including
+synchronous and indirect-async IR checks. A separate native library shutdown
+probe finalised a suspended async method's saved object with `live=0`.
+
+For the churn benchmark, five warm `-O2` native compiles gave the following
+medians, using the same runtime optimisation settings before and after.
+
+| Measurement | Before | After |
+|---|---:|---:|
+| Release compile time | 2,767.0 ms | 1,360.3 ms |
+| Verify compile time | 2,993.1 ms | 1,400.7 ms |
+| LLVM IR lines | 75,294 | 2,556 |
+| LLVM function definitions | 942 | 54 |
+| Release executable | 1,442,816 bytes | 851,968 bytes |
+| Verify executable | 1,453,568 bytes | 863,744 bytes |
+
+Both builds returned the same checksum, and verification reported `live=0`.
