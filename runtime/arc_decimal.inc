@@ -123,9 +123,17 @@ static void big_divmod(const DecBig* n, const DecBig* d, DecBig* q, DecBig* r) {
     }
 }
 
+static const uint32_t dec_pow10_u32[10] = {
+    1u, 10u, 100u, 1000u, 10000u, 100000u, 1000000u, 10000000u, 100000000u, 1000000000u
+};
+
 static void big_pow10(DecBig* out, int n) {
     big_set_u64(out, 1);
-    while (n-- > 0) big_mul_u32(out, 10);
+    while (n >= 9) {
+        big_mul_u32(out, 1000000000u);
+        n -= 9;
+    }
+    if (n > 0) big_mul_u32(out, dec_pow10_u32[n]);
 }
 
 static int big_fits_96(const DecBig* a) {
@@ -142,6 +150,7 @@ static void big_mul(const DecBig* a, const DecBig* b, DecBig* out) {
     memset(out, 0, sizeof *out);
     for (i = 0; i < BIG_LIMBS; i++) {
         uint64_t carry = 0;
+        if (!a->w[i]) continue;
         for (j = 0; i + j < BIG_LIMBS; j++) {
             uint64_t t = (uint64_t)a->w[i] * b->w[j] + out->w[i + j] + carry;
             out->w[i + j] = (uint32_t)t;
@@ -181,11 +190,31 @@ static void dec_overflow(void* out) {
 static int dec_pack(const DecBig* value, int scale, int neg, void* out) {
     DecBig cur;
     DecValue result;
+    if (scale <= DEC_MAX_SCALE && big_fits_96(value)) {
+        result.m[0] = value->w[0];
+        result.m[1] = value->w[1];
+        result.m[2] = value->w[2];
+        result.scale = scale;
+        result.neg = (result.m[0] || result.m[1] || result.m[2]) ? neg : 0;
+        dec_store(out, &result);
+        return 0;
+    }
     int n = scale > DEC_MAX_SCALE ? scale - DEC_MAX_SCALE : 0;
     for (;;) {
         if (n > scale) return 1;
         if (n == 0) {
             cur = *value;
+        } else if (n <= 9) {
+            uint32_t d = dec_pow10_u32[n];
+            DecBig q = *value;
+            uint32_t rem = big_div_u32(&q, d);
+            uint64_t twice = (uint64_t)rem * 2u;
+            if (twice > d || (twice == d && (q.w[0] & 1u))) {
+                DecBig one;
+                big_set_u64(&one, 1);
+                big_add(&q, &one);
+            }
+            cur = q;
         } else {
             DecBig p, q, r, twice, one;
             int c;
@@ -214,11 +243,19 @@ static int dec_pack(const DecBig* value, int scale, int neg, void* out) {
 
 /* Multiplies a mantissa by 10^k, widening it to the common scale. */
 static void dec_align(const DecValue* d, int k, DecBig* out) {
-    DecBig p;
-    DecBig base;
-    big_from_mantissa(&base, d);
-    big_pow10(&p, k);
-    big_mul(&base, &p, out);
+    big_from_mantissa(out, d);
+    while (k >= 9) {
+        big_mul_u32(out, 1000000000u);
+        k -= 9;
+    }
+    if (k > 0) big_mul_u32(out, dec_pow10_u32[k]);
+}
+
+static int dec_cmp_mantissa(const DecValue* a, const DecValue* b) {
+    if (a->m[2] != b->m[2]) return a->m[2] > b->m[2] ? 1 : -1;
+    if (a->m[1] != b->m[1]) return a->m[1] > b->m[1] ? 1 : -1;
+    if (a->m[0] != b->m[0]) return a->m[0] > b->m[0] ? 1 : -1;
+    return 0;
 }
 
 static void dec_add_signed(void* a, void* b, void* out, int negate_b) {
@@ -227,11 +264,43 @@ static void dec_add_signed(void* a, void* b, void* out, int negate_b) {
     int scale, left_neg, right_neg;
     dec_load(a, &x);
     dec_load(b, &y);
+    left_neg = x.neg;
+    right_neg = negate_b ? !y.neg : y.neg;
+    if (x.scale == y.scale) {
+        DecValue res;
+        res.scale = x.scale;
+        if (left_neg == right_neg) {
+            uint64_t t0 = (uint64_t)x.m[0] + y.m[0];
+            uint64_t t1 = (uint64_t)x.m[1] + y.m[1] + (t0 >> 32);
+            uint64_t t2 = (uint64_t)x.m[2] + y.m[2] + (t1 >> 32);
+            if ((t2 >> 32) == 0) {
+                res.m[0] = (uint32_t)t0;
+                res.m[1] = (uint32_t)t1;
+                res.m[2] = (uint32_t)t2;
+                res.neg = (res.m[0] || res.m[1] || res.m[2]) ? left_neg : 0;
+                dec_store(out, &res);
+                return;
+            }
+        } else {
+            int c = dec_cmp_mantissa(&x, &y);
+            const DecValue* hi = c >= 0 ? &x : &y;
+            const DecValue* lo = c >= 0 ? &y : &x;
+            int64_t b0 = (int64_t)hi->m[0] - lo->m[0];
+            int64_t borrow0 = b0 < 0;
+            int64_t b1 = (int64_t)hi->m[1] - lo->m[1] - borrow0;
+            int64_t borrow1 = b1 < 0;
+            int64_t b2 = (int64_t)hi->m[2] - lo->m[2] - borrow1;
+            res.m[0] = (uint32_t)b0;
+            res.m[1] = (uint32_t)b1;
+            res.m[2] = (uint32_t)b2;
+            res.neg = (c == 0) ? 0 : (c > 0 ? left_neg : right_neg);
+            dec_store(out, &res);
+            return;
+        }
+    }
     scale = x.scale > y.scale ? x.scale : y.scale;
     dec_align(&x, scale - x.scale, &left);
     dec_align(&y, scale - y.scale, &right);
-    left_neg = x.neg;
-    right_neg = negate_b ? !y.neg : y.neg;
     if (left_neg == right_neg) {
         big_add(&left, &right);
         if (dec_pack(&left, scale, left_neg, out)) dec_overflow(out);
@@ -356,6 +425,10 @@ int arc_dec_cmp(void* a, void* b) {
     if (dec_is_zero(&x)) x.neg = 0;
     if (dec_is_zero(&y)) y.neg = 0;
     if (x.neg != y.neg) return x.neg ? -1 : 1;
+    if (x.scale == y.scale) {
+        c = dec_cmp_mantissa(&x, &y);
+        return x.neg ? -c : c;
+    }
     scale = x.scale > y.scale ? x.scale : y.scale;
     dec_align(&x, scale - x.scale, &left);
     dec_align(&y, scale - y.scale, &right);
@@ -364,15 +437,15 @@ int arc_dec_cmp(void* a, void* b) {
 }
 
 void arc_dec_from_i64(int64_t v, void* out) {
-    DecBig magnitude;
-    big_set_u64(&magnitude, v < 0 ? (uint64_t)0 - (uint64_t)v : (uint64_t)v);
-    dec_pack(&magnitude, 0, v < 0, out);
+    uint64_t* slots = (uint64_t*)out;
+    slots[0] = v < 0 ? (uint64_t)0 - (uint64_t)v : (uint64_t)v;
+    slots[1] = v < 0 ? ((uint64_t)1 << 63) : 0;
 }
 
 void arc_dec_from_u64(int64_t v, void* out) {
-    DecBig magnitude;
-    big_set_u64(&magnitude, (uint64_t)v);
-    dec_pack(&magnitude, 0, 0, out);
+    uint64_t* slots = (uint64_t*)out;
+    slots[0] = (uint64_t)v;
+    slots[1] = 0;
 }
 
 /* Right shift by k bits, rounding half to even. */

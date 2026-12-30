@@ -1296,6 +1296,7 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Invoke-Sample m18_shutdown_unhandled "alloc=27 dead=27 freed=27 live=0" "" @("m18_shutdown_unhandled") 70 -Balanced -Environment @{ ARC_CHECK = "1" }
     Invoke-Sample m18_cli_async "alloc=302 dead=302 freed=302 live=0" "m18 cli async PASS bytes=35" @("m18_cli_async") -Balanced -Environment @{ ARC_CHECK = "1" }
     Invoke-Sample m19_numerics "alloc=37 dead=36 freed=36 live=1" "m19 numerics PASS" @("m19_numerics")
+    Invoke-Sample decimal_fastpaths "live=0" "decimal_fastpaths PASS" @("decimal_fastpaths") -Live 0
     Invoke-Sample m19_strings "alloc=503 dead=500 freed=500 live=3" "m19 strings PASS" @("m19_strings")
     Invoke-Sample m19_collections "alloc=96 dead=96 freed=96 live=0" "m19 collections PASS" @("m19_collections")
     Invoke-Sample m19_files "alloc=643 dead=643 freed=643 live=0" "m19 files PASS" @("m19_files") -Balanced
