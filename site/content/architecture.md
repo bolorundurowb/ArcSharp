@@ -95,7 +95,7 @@ The lifetime pass (`src/Binding/LifetimeAnalysis.cs`) classifies reference value
 - **Confined allocations:** fresh class or array locals that never escape skip intermediate count traffic while preserving exact destruction timing.
 - **Conservative fallback:** anything else stays ordinary ARC on the same object header.
 
-During `-O1` to `-O3`, LLVM optimises the generated module in-process via LLVMSharp. `arc_retain`, `arc_release`, and related runtime functions remain opaque external declarations so LLVM cannot reorder or elide releases that trigger finalisers.
+During `-O1` to `-O3`, LLVM optimises the generated module in-process via LLVMSharp. Clang compiles the cached C runtime at the same requested level. `arc_retain`, `arc_release`, and related runtime functions remain opaque external declarations so LLVM cannot reorder or elide releases that trigger finalisers.
 
 ## Parallel execution
 

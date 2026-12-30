@@ -25,8 +25,8 @@ keep the garbage collector, which is a different comparison.
 
 The original run used `clang -O2` for the emitted IR and C runtime. The
 current script invokes ArcSharp at `-O2` with and without `--verify`. LLVM
-optimises the ArcSharp module before it emits an object file, and Clang uses its default optimisation
-level to compile the C runtime and link the executable. The .NET program is a
+optimises the ArcSharp module before it emits an object file, and Clang compiles
+the C runtime at the requested level before linking the executable. The .NET program is a
 Release build.
 
 The .NET process includes `bench/dotnet/GcReport.cs`, which ArcSharp does not
@@ -388,7 +388,7 @@ Five runs on a 20-logical-processor Windows x64 workstation used .NET SDK
 
 Five runs on the same Windows x64 workstation used .NET SDK 11.0.100 and
 Clang 22.1.8. The benchmark built ArcSharp executables with the native driver
-at `-O2 --verify`. The driver uses Clang's default optimisation level for
+at `-O2 --verify`. The driver then used Clang's default optimisation level for
 the C runtime. The interim run used `clang -O2` for the runtime too, so the
 elapsed times reflect different build settings. Checksums matched and every
 ArcSharp run reported `live=0`.

@@ -100,7 +100,7 @@ Peak working set includes resident shared pages. Peak private commit measures co
 ::: details Benchmark configuration and reproducibility
 - Windows x64, Windows NT 10.0.26300, 20 logical processors, .NET SDK 11.0.101 and Clang 22.1.8.
 - Two warm-up launches followed by five measured launches per workload and runtime; medians shown. Elapsed time includes process startup and shutdown.
-- Both ArcSharp modes use LLVM `-O2`; the C runtime uses Clang's default optimisation level in both. `ARC_CHECK` and `ARC_LEAKS` are off. Verification mode enables `ARC_STATS=1` and checks `live=0`; release mode checks matching checksums and the absence of accounting output.
+- Both measured ArcSharp modes used LLVM `-O2` with Clang's default runtime optimisation level. Current builds also compile the C runtime at the selected `-O` level. `ARC_CHECK` and `ARC_LEAKS` are off. Verification mode enables `ARC_STATS=1` and checks `live=0`; release mode checks matching checksums and the absence of accounting output.
 - The .NET build uses Release, workstation concurrent GC, tiered compilation and dynamic PGO disabled. It includes a background GC pause sampler whose work is part of the measured process. This is a comparison with ordinary .NET JIT execution and the sampler enabled.
 - All 15 verification runs reported `live=0`. All 15 release runs and 15 .NET runs returned successfully with matching checksums.
 
