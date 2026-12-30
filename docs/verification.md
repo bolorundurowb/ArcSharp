@@ -514,6 +514,7 @@ asserts on purpose.
 | `owners` | interior references stay valid when the callee drops the named owner: a field, an array element reached through a forwarded `ref`, a nested reference, a struct method's `this`, a static `ref`, an `in` read, and a constructor `ref` | alloc=33 dead=33 freed=33 **live=0** | `owners=4,7,5,6,5,2` |
 | `destruction_points` | two strong owners cleared in separate statements | alloc=3 dead=3 freed=3 **live=0** | `destruction points PASS` |
 | `m2_dispatch_logic` | abstract dispatch, string equality and short-circuit temporaries | alloc=6 dead=6 freed=6 **live=0** | `dispatch and logic PASS` |
+| `loop_scratch` and `loop_scratch_no_opt` | 250,000 nested short-circuit and numeric parsing iterations, ordered calls and a throwing right operand | alloc=13 dead=13 freed=13 **live=0** | `loop scratch PASS sum=5125000` |
 | `m2_initialisers` | instance and static field initialisers, implicit base construction and constructor delegation | alloc=7 dead=7 freed=7 **live=0** | `initialisers PASS` |
 | `m2_properties_narrowing` | get-only assignment, inherited auto-properties, narrow casts and arrays | alloc=5 dead=5 freed=5 **live=0** | `properties and narrowing PASS` |
 | `lifetime_reads_and_moves` | stable reads, last-use moves, early return and a by-reference alias | alloc=10 dead=10 freed=10 **live=0** | `lifetime reads and moves PASS` |

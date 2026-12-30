@@ -29,6 +29,9 @@ Integer `Parse` skips surrounding whitespace, accepts an optional sign, and
 raises `FormatException` or `OverflowException`. `TryParse` returns `false` for
 both failures. Floating-point parsing accepts `NaN` and `Infinity`. Decimal
 parsing accepts an optional sign, digits and a single decimal point.
+Native parsing calls write scalar outputs to fixed scratch slots in the
+method prologue, so repeated calls in a loop keep a bounded stack frame.
+See [Scratch storage in loops](conditional-values.md#scratch-storage-in-loops).
 
 `Convert.ToBase64String` uses the standard alphabet and padding.
 `FromBase64String` accepts spaces, tabs and line breaks, and rejects malformed input with `FormatException`.

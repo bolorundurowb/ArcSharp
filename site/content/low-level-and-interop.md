@@ -22,6 +22,7 @@ ArcSharp supports `ref`, `out`, and `in` parameters, `ref` locals, `ref` returns
 - **Supported members:** array constructors, `ref` indexers, `Length`, `IsEmpty`, `Slice`, `ToArray`, `CopyTo`, `TryCopyTo`, `SequenceEqual` and `IndexOf`, plus `Fill` and `Clear` on mutable `Span<T>`.
 - **Heap ownership:** an array-backed span holds a strong reference to its backing array. Dropping the span releases that reference at block or method exit.
 - **Stack allocation:** `Span<int> buf = stackalloc int[8];` allocates a native zero-initialised stack buffer that does not touch the ARC heap. Roslyn's ref-safety rules prevent stack spans from escaping the current frame (`CS8352` / `ARC3001`).
+- **Compiler scratch storage:** built-in short-circuit expressions join values with LLVM `phi` instructions. Integer and native numeric parsing scratch slots are allocated once in the method prologue, so repeated expressions do not grow the stack.
 - **Covariance:** writable `Span<T>` and `Memory<T>` require the exact array element type; `ReadOnlySpan<T>` can safely read a covariant reference array.
 - **`Memory<T>`:** an ordinary struct that holds a strong reference to its backing array, supports slicing, conversion to `ReadOnlyMemory<T>`, copying, and exposes `.Span`.
 
