@@ -615,6 +615,25 @@ try {
         Write-Host ($surface.Out + $surface.Err)
         $script:fail++
     }
+    Write-Host "--- loop scratch IR ---"
+    $loopIrBase = Join-Path $build "out/loop-scratch-ir"
+    $loopIr = Invoke-Captured @($dll, (Join-Path $root "samples/loop_scratch.cs"), "--emit-llvm", "--target", $Target, "-o", $loopIrBase)
+    $outsidePrologue = 0
+    $methodCount = 0
+    if ($loopIr.ExitCode -eq 0 -and (Test-Path "$loopIrBase.ll")) {
+        $module = Get-Content -LiteralPath "$loopIrBase.ll" -Raw
+        foreach ($method in [regex]::Matches($module, '(?ms)^define [^\r\n]*\{.*?^\}')) {
+            if ($method.Value -notmatch '(?m)^prologue:') { continue }
+            $methodCount++
+            $block = ""
+            foreach ($line in ($method.Value -split "`r?`n")) {
+                if ($line -match '^([\w.]+):') { $block = $Matches[1] }
+                if ($block -ne "prologue" -and $line -match ' = alloca ') { $outsidePrologue++ }
+            }
+        }
+    }
+    Write-SdkResult "loop-scratch/ir" (($loopIr.ExitCode -eq 0) -and ($methodCount -gt 0) -and ($outsidePrologue -eq 0)) "method allocas outside prologue=$outsidePrologue" ($loopIr.Out + $loopIr.Err)
+
     }
 
     if ($runNative) {
@@ -1158,6 +1177,7 @@ try {
     Invoke-Sample owners         "alloc=33 dead=33 freed=33 live=0" "owners=4,7,5,6,5,2"         @("owners")           # interior refs stay valid when the callee drops the owner
     Invoke-Sample destruction_points "alloc=3 dead=3 freed=3 live=0" "destruction points PASS" @("destruction_points")
     Invoke-Sample m2_dispatch_logic "alloc=6 dead=6 freed=6 live=0" "dispatch and logic PASS" @("m2_dispatch_logic")
+    Invoke-Sample loop_scratch "alloc=13 dead=13 freed=13 live=0" "loop scratch PASS sum=5125000" @("loop_scratch")
     Invoke-Sample m2_initialisers "alloc=7 dead=7 freed=7 live=0" "initialisers PASS" @("m2_initialisers")
     Invoke-Sample m2_properties_narrowing "alloc=5 dead=5 freed=5 live=0" "properties and narrowing PASS" @("m2_properties_narrowing")
     Invoke-Sample lifetime_reads_and_moves "alloc=10 dead=10 freed=10 live=0" "lifetime reads and moves PASS" @("lifetime_reads_and_moves")
@@ -1441,6 +1461,7 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     # unoptimised object path covered as well, whatever the harness level is.
     Write-Host "--- default build without optimisation ---"
     Invoke-Sample inherit_no_opt "alloc=5 dead=5 freed=5 live=0" "sum=42" @("inherit") -UseDefaultOptimisation
+    Invoke-Sample loop_scratch_no_opt "alloc=13 dead=13 freed=13 live=0" "loop scratch PASS sum=5125000" @("loop_scratch") -UseDefaultOptimisation
     Invoke-Sample finaliser_release_point_no_opt "alloc=17 dead=17 freed=17 live=0" "finaliser release points PASS" @("finaliser_release_point") -UseDefaultOptimisation
 
     Complete-ParallelWork

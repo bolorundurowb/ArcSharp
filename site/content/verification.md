@@ -111,6 +111,21 @@ powershell -ExecutionPolicy Bypass -File tools\compare-gc.ps1 -Runs 5
 Pass `-Mode Release` or `-Mode Verify` to measure one ArcSharp mode alongside .NET, or `-Workload churn` to run a single workload. The script currently measures Windows x64. It writes individual run results and GC traces to its reported temporary summary directory.
 :::
 
+## Loop scratch storage
+
+The Windows x64 full verification harness passed 387 checks. In unoptimised IR,
+method allocas outside prologues fell from 30 to zero. Five warm launches of
+`loop_scratch` in verification builds produced the following medians.
+
+| Optimisation | Iterations | Before | After |
+|---|---:|---:|---:|
+| `-O0` | 2,000 | 13.32 ms | 12.96 ms |
+| `-O2` | 2,000 | 13.61 ms | 13.28 ms |
+| `-O0` | 250,000 | Stack overflow | 57.15 ms |
+| `-O2` | 250,000 | Stack overflow | 36.99 ms |
+
+The fixed large loops printed the expected checksum and reported `live=0`.
+
 ## Historical results
 
 ### Lifetime pass impact (M2 → M3)
