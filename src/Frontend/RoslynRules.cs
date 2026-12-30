@@ -115,8 +115,14 @@ sealed partial class RoslynLowering
     {
         foreach (var tree in _compilation.SyntaxTrees)
         {
+            var destructors = SyntaxInventory.For(tree).Destructors;
+            if (destructors.Count == 0)
+            {
+                continue;
+            }
+
             var model = _compilation.GetSemanticModel(tree);
-            foreach (var destructor in tree.GetRoot().DescendantNodes().OfType<DestructorDeclarationSyntax>())
+            foreach (var destructor in destructors)
             {
                 if (model.GetOperation(destructor) is { } body)
                 {

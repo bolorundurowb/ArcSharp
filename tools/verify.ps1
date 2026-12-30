@@ -574,6 +574,26 @@ try {
         Write-SdkResult "scheduler/$($case.Name)" (($run.ExitCode -eq 0) -and (Test-Path "$outBase.ll") -and ($schedulerPresent -eq $case.Expected)) "scheduler present=$schedulerPresent" ($run.Out + $run.Err)
     }
 
+    Write-Host "--- compiler server input reuse ---"
+    $editSource = Join-Path $build "server-input.cs"
+    $serverOut = Join-Path $build "out/server-input"
+    foreach ($case in @(
+        @{ Name = "executable"; Source = 'class Program { static void Main() { Console.WriteLine(42); } }'; Options = @(); Expected = 0 },
+        @{ Name = "library"; Source = 'using System.Runtime.InteropServices; class Library { [UnmanagedCallersOnly(EntryPoint = "test_export")] public static int Export() => 42; }'; Options = @("--library"); Expected = 0 },
+        @{ Name = "invalid"; Source = 'class Program { static void Main() { Missing(); } }'; Options = @(); Expected = 1 },
+        @{ Name = "missing-entry"; Source = 'class Program { static int Value() => 7; }'; Options = @(); Expected = 1 },
+        @{ Name = "edited"; Source = 'class Program { static void Main() { Console.WriteLine(7); } }'; Options = @(); Expected = 0 }
+    )) {
+        Set-Content -LiteralPath $editSource -Value $case.Source -Encoding UTF8
+        $arguments = @($dll, $editSource, "--emit-llvm", "--target", $Target, "-o", $serverOut) + $case.Options
+        $cold = Invoke-Captured $arguments -StandardInput ([byte[]]@())
+        $coldIr = if ($cold.ExitCode -eq 0) { (Get-FileHash "$serverOut.ll").Hash } else { "" }
+        $warm = Invoke-Captured $arguments
+        $warmIr = if ($warm.ExitCode -eq 0) { (Get-FileHash "$serverOut.ll").Hash } else { "" }
+        $matches = ($cold.ExitCode -eq $case.Expected) -and ($warm.ExitCode -eq $cold.ExitCode) -and ($warm.Out -ceq $cold.Out) -and ($warm.Err -ceq $cold.Err) -and ($warmIr -eq $coldIr)
+        Write-SdkResult "server-input/$($case.Name)" $matches "exit=$($warm.ExitCode), identical diagnostics and IR" ($warm.Out + $warm.Err + $cold.Out + $cold.Err)
+    }
+
     # The analyser ships with its own Roslyn tests. They run here so the
     # harness stays the single gate; the samples below do the end-to-end work.
     Write-Host "--- analyser unit tests ---"

@@ -168,3 +168,16 @@ medians, using the same runtime optimisation settings before and after.
 | Verify executable | 1,453,568 bytes | 863,744 bytes |
 
 Both builds returned the same checksum, and verification reported `live=0`.
+
+## Roslyn input reuse
+
+On Windows x64, the full verification harness passed 387 checks. Alternating
+executable, library, invalid and edited requests produced matching diagnostics
+and LLVM IR in cold CLI and warm server mode. The reference cache also detected
+same-size, same-timestamp replacements and missing assemblies.
+
+Five `samples/inherit.cs --check` requests gave median cold CLI times of
+1,336.9 ms before and 1,267.1 ms after the change. Warm server medians fell
+from 287.7 ms to 188.0 ms. Separate phase measurements showed compilation input
+creation falling from 62.206 ms to 1.689 ms and export discovery from 23.205 ms
+to 0.025 ms.

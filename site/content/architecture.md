@@ -86,6 +86,8 @@ The emitter enforces these invariants to guarantee balanced counts (`live=0` for
 5. **Single exit:** reference-typed locals start as `null` and are released at `func.exit`.
 6. **Iterative destruction:** `arc_release` invokes `arc_destroy` when `strong` hits zero. `arc_destroy` runs the user finaliser chain (derived before base) and then `<Type>__deinit`. Nested zero-count releases during teardown are queued on an explicit worklist so deep graphs never overflow the stack.
 
+In compiler server mode, embedded syntax trees, syntax-only declaration inventories and reference metadata are reused across requests. User sources, semantic models and diagnostics are evaluated for each compilation; reference metadata is refreshed when the assembly content changes.
+
 ## Lifetime pass and LLVM optimisation
 
 The lifetime pass (`src/Binding/LifetimeAnalysis.cs`) classifies reference values before emission:

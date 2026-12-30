@@ -145,6 +145,10 @@ Transitive lowering and generic implementation discovery determine which
 core library types enter the bound program. Scheduler cleanup is included
 when discovery reaches the scheduler, including full lowering.
 
+The compiler server reuses immutable embedded syntax trees and reference
+metadata, checking the reference assembly contents for changes. Each request
+still binds against a fresh compilation. See [Compiler server](features/compiler-server.md).
+
 Source layout:
 
 | Path                             | Responsibility                                                                                                         |
