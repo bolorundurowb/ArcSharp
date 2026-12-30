@@ -11,6 +11,20 @@ sealed partial class RoslynLowering
     {
         var target = call.TargetMethod;
         var owner = target.ContainingType;
+        if (owner.ToDisplayString() == "System.Text.NativeText"
+            && call.Syntax.SyntaxTree.FilePath.StartsWith("corelib/", StringComparison.Ordinal))
+        {
+            var op = target.Name switch
+            {
+                "CheckedLength" => StringOp.CheckedLength,
+                "CopyToChars" => StringOp.CopyToChars,
+                "FromChars" => StringOp.FromChars,
+                _ => throw new InvalidOperationException($"Unknown NativeText call {target.Name}")
+            };
+            return StringOperation(op, MapType(target.ReturnType), null,
+                call.Arguments.Select(argument => LowerExpr(argument.Value)).ToList());
+        }
+
         if (owner.SpecialType == SpecialType.System_Char && call.Instance == null)
         {
             return LowerCharCall(call);

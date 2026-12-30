@@ -1102,8 +1102,8 @@ try {
 
     $script:parallelEnabled = $true
     Invoke-Sample process_async_args "alloc=7 dead=7 freed=7 live=0" "async arguments=0" @("process_async_args")
-    Invoke-Sample files_and_text "alloc=642 dead=642 freed=642 live=0" "lines=12 sum=66 replaced=3 strict=True parse=True cmp=True ex=True" @("files_and_text")
-    Invoke-Sample time_and_json "alloc=666 dead=666 freed=666 live=0" "time_and_json PASS sum=1249975000" @("time_and_json")
+    Invoke-Sample files_and_text "alloc=341 dead=341 freed=341 live=0" "lines=12 sum=66 replaced=3 strict=True parse=True cmp=True ex=True" @("files_and_text")
+    Invoke-Sample time_and_json "alloc=386 dead=386 freed=386 live=0" "time_and_json PASS sum=1249975000" @("time_and_json")
     foreach ($parallelCase in @(
         @{ Name = "m17_publication"; Expected = "m17_publication PASS len=33"; ExpectShared = $true },
         @{ Name = "m17_safe_acquisition"; Expected = "m17_safe_acquisition PASS observed=second:second"; ExpectShared = $true },
@@ -1207,8 +1207,9 @@ try {
     Invoke-Sample structs        "alloc=66 dead=66 freed=66 live=0" "card=card copy tags=1,2"    @("structs")              # struct codegen: value semantics, reference fields, ref/out, nesting
     Invoke-Sample boolprint      "alloc=9 dead=9 freed=9 live=0" "cmp=False/True direct=False" @("boolprint")       # false comparison printed with WriteLine, and bool concatenation
     Invoke-Sample unicode        "alloc=9 dead=9 freed=9 live=0" "letter=A match=True units=2" @("unicode")         # \u and \U escapes
+    Invoke-Sample string_library "alloc=104 dead=104 freed=104 live=0" "string library PASS" @("string_library")
+    Invoke-Sample string_builder_growth "alloc=35 dead=35 freed=35 live=0" "StringBuilder growth PASS" @("string_builder_growth")
     Invoke-Sample literal_constants "alloc=5 dead=5 freed=5 live=0" "literal constants PASS" @("literal_constants")
-    Invoke-Sample string_library "alloc=110 dead=110 freed=110 live=0" "string library PASS" @("string_library")
     Invoke-Sample overloads      "alloc=19 dead=19 freed=19 live=0" "int=7 str=ok 4 4"           @("overloads")        # same-arity overloads, static and instance
     Invoke-Sample charprint      "alloc=5 dead=5 freed=5 live=0" "concat=B direct=A"          @("charprint")        # char prints as a character
     Invoke-Sample staticprop     "alloc=3 dead=3 freed=3 live=0" "count=4"                    @("staticprop")       # static auto-property
@@ -1294,12 +1295,12 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Invoke-Sample m18_async_disposal "alloc=297 dead=297 freed=297 live=0" "m18 async disposal PASS" @("m18_async_disposal") -Balanced -Environment @{ ARC_CHECK = "1" }
     Invoke-Sample m18_shutdown_unhandled "alloc=27 dead=27 freed=27 live=0" "" @("m18_shutdown_unhandled") 70 -Balanced -Environment @{ ARC_CHECK = "1" }
     Invoke-Sample m18_cli_async "alloc=302 dead=302 freed=302 live=0" "m18 cli async PASS bytes=35" @("m18_cli_async") -Balanced -Environment @{ ARC_CHECK = "1" }
-    Invoke-Sample m19_numerics "alloc=51 dead=50 freed=50 live=1" "m19 numerics PASS" @("m19_numerics")
-    Invoke-Sample m19_strings "alloc=692 dead=689 freed=689 live=3" "m19 strings PASS" @("m19_strings")
+    Invoke-Sample m19_numerics "alloc=37 dead=36 freed=36 live=1" "m19 numerics PASS" @("m19_numerics")
+    Invoke-Sample m19_strings "alloc=503 dead=500 freed=500 live=3" "m19 strings PASS" @("m19_strings")
     Invoke-Sample m19_collections "alloc=96 dead=96 freed=96 live=0" "m19 collections PASS" @("m19_collections")
     Invoke-Sample m19_files "alloc=643 dead=643 freed=643 live=0" "m19 files PASS" @("m19_files") -Balanced
     Invoke-Sample m19_regressions "balanced" "m19 regressions PASS" @("m19_regressions") -Balanced
-    Invoke-Sample m19_json "alloc=796 dead=796 freed=796 live=0" "m19 json PASS" @("m19_json")
+    Invoke-Sample m19_json "alloc=603 dead=603 freed=603 live=0" "m19 json PASS" @("m19_json")
     Invoke-Sample m19_sync "alloc=261 dead=261 freed=261 live=0" "m19 sync PASS" @("m19_sync") -Balanced
     Invoke-Sample m19_transform "alloc=844 dead=844 freed=844 live=0" "m19 transform PASS sum=50" @("m19_transform") -Balanced -Environment @{ ARC_CHECK = "1" }
     Invoke-Sample m20_net_foundations "live=10" "m20 net foundations PASS" @("m20_net_foundations") -Live 10

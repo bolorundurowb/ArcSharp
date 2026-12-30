@@ -3,11 +3,16 @@ static TypeInfo arc_str_ti = { "string", 0, arc_str_deinit, 0, 0, 0, 0 };
 
 static uint16_t* arc_str_data(void* s) { return (uint16_t*)((char*)s + 32); }
 
-static void* arc_str_alloc(intptr_t len, const char* site) {
+int32_t arc_str_check_length(intptr_t len) {
     if (len > INT32_MAX) {
         fprintf(stderr, "OutOfMemoryException: string is too long\n");
         exit(70);
     }
+    return (int32_t)len;
+}
+
+static void* arc_str_alloc(intptr_t len, const char* site) {
+    arc_str_check_length(len);
     ObjHeader* h = (ObjHeader*)arc_zalloc(32 + (size_t)len * sizeof(uint16_t), "a string");
     h->strong = 1; h->weak = 1; h->type = &arc_str_ti;
     *(intptr_t*)((char*)h + 24) = len;
@@ -63,6 +68,40 @@ static void* arc_str_new(const char* data, intptr_t len, const char* site) {
 
 void* arc_str_lit(const char* data, intptr_t len, const char* site) { return arc_str_new(data, len, site); }
 intptr_t arc_str_length(void* s) { return s ? *(intptr_t*)((char*)s + 24) : 0; }
+
+/* The managed char[] uses one eight-byte slot per UTF-16 code unit. These
+   internal helpers copy values across the slot/packed-string boundary. */
+void arc_str_copy_to_chars(void* value, void* buffer, int32_t offset) {
+    if (!value || !buffer) {
+        arc_raise(ARC_EXC_ARGUMENT_NULL, "StringBuilder buffer or value was null.");
+        return;
+    }
+    intptr_t len = arc_str_length(value);
+    intptr_t capacity = arc_array_length(buffer);
+    if (offset < 0 || offset > capacity || len > capacity - offset) {
+        arc_raise(ARC_EXC_ARGUMENT_OUT_OF_RANGE, "StringBuilder copy bounds were outside the buffer.");
+        return;
+    }
+    uint64_t* slots = (uint64_t*)((char*)buffer + ARC_ARRAY_ELEMENTS_OFFSET);
+    const uint16_t* source = arc_str_data(value);
+    for (intptr_t i = 0; i < len; i++) slots[offset + i] = source[i];
+}
+
+void* arc_str_from_chars(void* buffer, int32_t length) {
+    if (!buffer) {
+        arc_raise(ARC_EXC_ARGUMENT_NULL, "StringBuilder buffer was null.");
+        return NULL;
+    }
+    if (length < 0 || length > arc_array_length(buffer)) {
+        arc_raise(ARC_EXC_ARGUMENT_OUT_OF_RANGE, "StringBuilder length was outside the buffer.");
+        return NULL;
+    }
+    void* result = arc_str_alloc(length, "<runtime>");
+    const uint64_t* slots = (const uint64_t*)((char*)buffer + ARC_ARRAY_ELEMENTS_OFFSET);
+    uint16_t* target = arc_str_data(result);
+    for (intptr_t i = 0; i < length; i++) target[i] = (uint16_t)slots[i];
+    return result;
+}
 
 int arc_str_equal(void* a, void* b) {
     if (a == b) return 1;

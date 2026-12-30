@@ -159,6 +159,9 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         Declare("arc_str_literal", "ptr", "ptr", "i64", "ptr");
         Declare("arc_str_length", "i64", "ptr");
         Declare("arc_str_concat", "ptr", "ptr", "ptr");
+        Declare("arc_str_check_length", "i32", "i64");
+        Declare("arc_str_copy_to_chars", "void", "ptr", "ptr", "i32");
+        Declare("arc_str_from_chars", "ptr", "ptr", "i32");
         Declare("arc_str_equal", "i32", "ptr", "ptr");
         Declare("arc_str_hash", "i32", "ptr");
         Declare("arc_str_compare", "i32", "ptr", "ptr");
@@ -2263,6 +2266,18 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 var right = arguments[^1];
                 var equal = Call("arc_str_equal", [new("ptr", left), new("ptr", right)]);
                 return Compare(LLVMIntPredicate.LLVMIntNE, "i32", equal, "0");
+            }
+            case StringOp.CheckedLength:
+                return Call("arc_str_check_length", [new("i64", arguments[0])]);
+            case StringOp.CopyToChars:
+                Call("arc_str_copy_to_chars", [new("ptr", arguments[0]), new("ptr", arguments[1]), new("i32", arguments[2])]);
+                EmitPendingCheck();
+                return "0";
+            case StringOp.FromChars:
+            {
+                var result = Call("arc_str_from_chars", [new("ptr", arguments[0]), new("i32", arguments[1])]);
+                EmitPendingCheck();
+                return result;
             }
             case StringOp.Hash:
                 return Call("arc_str_hash", [new("ptr", arguments[0])]);

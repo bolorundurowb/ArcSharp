@@ -660,7 +660,7 @@ collections, LINQ, tasks, reflection, exceptions, files, UTF-8, time, streaming 
 | `Split`, `Join`, `TrimStart`, `TrimEnd`, invariant case, `PadLeft`, `PadRight`, `Insert`, `Remove`, `LastIndexOf`, `ToCharArray`, `char` classification, `Guid`, `Regex` | See [Strings, characters, Guid and regular expressions](features/text-utilities.md) |
 | `string.Concat`, `string.IsNullOrEmpty`, `string.IsNullOrWhiteSpace` | `Concat` accepts two to four string arguments |
 | `ToString()`, numeric `ToString(format)`, `string.Format` | See the supported formats and argument types in [Strings and formatting](features/strings.md) |
-| `System.Text.StringBuilder` | Constructors with no arguments or a string, `Length`, `Append`, `AppendLine`, `Clear` and `ToString` |
+| `System.Text.StringBuilder` | Constructors with no arguments or a string, `Length`, `Append`, `AppendLine`, `Clear` and `ToString`. Appends use a growing UTF-16 buffer and `ToString` returns an immutable snapshot. |
 | `new WeakReference<T>(target)` | |
 | `weak.TryGetTarget(out T target)` | Returns `true` and a strong reference if the target is alive |
 | `weak.SetTarget(target)` | |
