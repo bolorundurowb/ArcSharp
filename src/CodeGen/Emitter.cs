@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text;
 using ArcSharp.Binding;
 using ArcSharp.Syntax;
@@ -1768,7 +1769,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             case BoundStringCompound compound: return EmitStringCompound(compound);
             case BoundDelegateCompound compound: return EmitDelegateCompound(compound);
             case BoundFunctionAddress address:
-                return Record(LLVMValueRef.CreateConstPtrToInt(_module.GetNamedFunction(address.Method.MangledName), Type("i64")));
+                return Record(LLVMValueRef.CreateConstPtrToInt(LookupFunction(address.Method.MangledName).Value, Type("i64")));
             case BoundConversion cv: return EmitConversion(cv);
             case BoundIs i: return EmitIs(i);
             case BoundUnbox unbox: return EmitUnbox(unbox);
@@ -1830,9 +1831,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             case Syntax.LiteralKind.String:
             {
                 var len = l.StringValue.Length;
-                var units = l.StringValue.Select(unit => LLVMValueRef.CreateConstInt(_context.Int16Type, unit)).ToArray();
                 var g = $"@.str.{_strId++}";
-                var data = LLVMValueRef.CreateConstArray(_context.Int16Type, units);
+                var data = CreateDataArray(_context.Int16Type, MemoryMarshal.AsBytes(l.StringValue.AsSpan()));
                 DefineGlobal(g, data.TypeOf, data, isPrivate: true, isConstant: true);
                 return Call("arc_str_literal", [new("ptr", g), new("i64", $"{len}"), new("ptr", SiteOperand(l.Site))]);
             }

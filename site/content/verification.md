@@ -63,6 +63,27 @@ The strong cycle deliberately leaks. Using a weak back-reference allows the grap
 
 For complete accounting, diagnostic fixtures and historical runs, see the [verification records](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/verification.md).
 
+## LLVM emitter and server resources
+
+The Windows x64 full verification harness passed 389 checks for the LLVM
+emitter changes and native resource disposal. Separate instrumented Release
+compiler runs measured five warm `-O2` churn object emissions.
+
+| Measurement | Before | After |
+|---|---:|---:|
+| Module construction | 30.282 ms | 24.651 ms |
+| Managed emission allocation | 14,359,976 bytes | 9,834,648 bytes |
+| Named function lookups | 19,459 | 0 |
+| Initial module verification | 9.710 ms | 7.989 ms |
+| Post-optimisation verification | 8.884 ms | 7.082 ms |
+
+Each server subsequently emitted 40 objects across all five targets and four
+optimisation levels, checking the object machine headers. Private commit grew
+by 50.3 MiB before the change and 0.7 MiB afterwards. Estimated non-GC private
+memory growth (private commit less managed committed bytes) was 49.2 MiB
+before and -0.4 MiB afterwards. Cross-target object emission was isolated from
+linking; native execution and ARC verification ran on the Windows x64 host.
+
 ## Comparing with the .NET garbage collector
 
 ### Latest results: release and verification builds

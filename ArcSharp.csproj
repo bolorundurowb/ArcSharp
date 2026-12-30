@@ -7,6 +7,7 @@
         <LangVersion>12</LangVersion>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <InvariantGlobalization>true</InvariantGlobalization>
         <AssemblyName>arcsharp</AssemblyName>
         <RootNamespace>ArcSharp</RootNamespace>

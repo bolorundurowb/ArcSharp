@@ -18,6 +18,9 @@ public sealed partial class Emitter
     private LLVMBuilderRef _entryBuilder;
     private LLVMValueRef _function;
     private readonly Dictionary<string, LLVMTypeRef> _types = [];
+    private readonly Dictionary<string, LLVMValueRef> _globals = [];
+    private readonly Dictionary<string, (LLVMValueRef Value, LLVMTypeRef Type)> _functions = [];
+    private LLVMTypeRef _pointerType;
     private readonly Dictionary<string, LLVMValueRef> _values = [];
     private readonly Dictionary<string, LLVMBasicBlockRef> _blocks = [];
 
@@ -25,7 +28,7 @@ public sealed partial class Emitter
     {
         if (type == "ptr" || type == "i8*")
         {
-            return _context.CreatePointerType(0);
+            return _pointerType;
         }
 
         if (!_types.TryGetValue(type, out var result))
@@ -62,14 +65,25 @@ public sealed partial class Emitter
 
         if (operand.StartsWith('@'))
         {
-            var symbol = operand[1..];
-            var global = _module.GetNamedGlobal(symbol);
-            if (global.Handle != IntPtr.Zero)
+            if (_globals.TryGetValue(operand, out var global))
             {
                 return global;
             }
 
-            var function = _module.GetNamedFunction(symbol);
+            var symbol = operand[1..];
+            if (_functions.TryGetValue(symbol, out var declared))
+            {
+                return declared.Value;
+            }
+
+            global = _module.GetNamedGlobal(symbol);
+            if (global.Handle != IntPtr.Zero)
+            {
+                _globals.Add(operand, global);
+                return global;
+            }
+
+            var function = LookupFunction(symbol).Value;
             if (function.Handle != IntPtr.Zero)
             {
                 return function;
@@ -97,8 +111,19 @@ public sealed partial class Emitter
 
     private LLVMValueRef Global(string name, LLVMTypeRef type)
     {
-        var global = _module.GetNamedGlobal(name[1..]);
-        return global.Handle == IntPtr.Zero ? _module.AddGlobal(type, name[1..]) : global;
+        if (!_globals.TryGetValue(name, out var global))
+        {
+            var symbol = name[1..];
+            global = _module.GetNamedGlobal(symbol);
+            if (global.Handle == IntPtr.Zero)
+            {
+                global = _module.AddGlobal(type, symbol);
+            }
+
+            _globals.Add(name, global);
+        }
+
+        return global;
     }
 
     private void DefineGlobal(string name, LLVMTypeRef type, LLVMValueRef initializer,
@@ -129,9 +154,26 @@ public sealed partial class Emitter
     private void DefineRecord(string name, string type, bool isPrivate, bool isConstant, params string[] operands) =>
         DefineGlobal(name, Type(type), RecordConstant(type, operands), isPrivate, isConstant);
 
-    private string DefineUtf8(string name, string text) =>
-        EmitConstantTable(name, "i8", Encoding.UTF8.GetBytes(text + '\0')
-            .Select(unit => LLVMValueRef.CreateConstInt(_context.Int8Type, unit)).ToArray());
+    private string DefineUtf8(string name, string text)
+    {
+        var data = CreateDataArray(_context.Int8Type, Encoding.UTF8.GetBytes(text + '\0'));
+        DefineGlobal(name, data.TypeOf, data, isPrivate: true, isConstant: true);
+        return name;
+    }
+
+    private static unsafe LLVMValueRef CreateDataArray(LLVMTypeRef type, ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.IsEmpty)
+        {
+            return LLVMValueRef.CreateConstArray(type, Array.Empty<LLVMValueRef>());
+        }
+
+        // LLVM infers the element count from the raw byte length in host endianness.
+        fixed (byte* data = bytes)
+        {
+            return LLVM.ConstDataArray(type, (sbyte*)data, (nuint)bytes.Length);
+        }
+    }
 
     private string EmitConstantTable(string name, string elementType, IReadOnlyList<LLVMValueRef> elements)
     {
@@ -148,12 +190,34 @@ public sealed partial class Emitter
     private LLVMTypeRef FunctionType(string result, IEnumerable<string> parameters) =>
         LLVMTypeRef.CreateFunction(Type(result), parameters.Select(Type).ToArray());
 
-    private void Declare(string name, string result, params string[] parameters) =>
-        _module.AddFunction(name, FunctionType(result, parameters));
+    private void Declare(string name, string result, params string[] parameters)
+    {
+        var type = FunctionType(result, parameters);
+        var function = _module.AddFunction(name, type);
+        _functions.TryAdd(name, (function, type));
+    }
+
+    private (LLVMValueRef Value, LLVMTypeRef Type) LookupFunction(string name)
+    {
+        if (_functions.TryGetValue(name, out var function))
+        {
+            return function;
+        }
+
+        var value = _module.GetNamedFunction(name);
+        if (value.Handle == IntPtr.Zero)
+        {
+            return default;
+        }
+
+        function = (value, value.GlobalValueType);
+        _functions.Add(name, function);
+        return function;
+    }
 
     private void BeginFunction(string name, Argument[] parameters, bool prologue = false)
     {
-        _function = _module.GetNamedFunction(name);
+        _function = LookupFunction(name).Value;
         _values.Clear();
         _blocks.Clear();
         _tmp = _lbl = 0;
@@ -261,18 +325,30 @@ public sealed partial class Emitter
 
     private LLVMValueRef EmitCall(LLVMBuilderRef builder, string name, Argument[] arguments)
     {
-        var function = _module.GetNamedFunction(name);
-        if (function.Handle == IntPtr.Zero)
+        var function = LookupFunction(name);
+        if (function.Value.Handle == IntPtr.Zero)
         {
             throw new InvalidOperationException($"Unknown function '{name}'.");
         }
 
-        return builder.BuildCall2(function.GlobalValueType, function, arguments.Select(Value).ToArray());
+        return BuildCall(builder, function.Type, function.Value, arguments);
+    }
+
+    private LLVMValueRef BuildCall(LLVMBuilderRef builder, LLVMTypeRef type, LLVMValueRef function, Argument[] arguments)
+    {
+        Span<LLVMValueRef> values = arguments.Length <= 16
+            ? stackalloc LLVMValueRef[arguments.Length]
+            : new LLVMValueRef[arguments.Length];
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            values[i] = Value(arguments[i]);
+        }
+
+        return builder.BuildCall2(type, function, values, ReadOnlySpan<char>.Empty);
     }
 
     private string IndirectCall(string result, string target, Argument[] arguments) =>
-        Record(Builder.BuildCall2(FunctionType(result, arguments.Select(a => a.Type)),
-            Value("ptr", target), arguments.Select(Value).ToArray()));
+        Record(BuildCall(Builder, FunctionType(result, arguments.Select(argument => argument.Type)), Value("ptr", target), arguments));
 
     private string Binary(LLVMOpcode opcode, string type, string left, string right) =>
         Record(Builder.BuildBinOp(opcode, Value(type, left), Value(type, right)));
