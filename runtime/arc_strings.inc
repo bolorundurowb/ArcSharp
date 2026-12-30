@@ -284,15 +284,33 @@ void* arc_str_newline(void) {
 #endif
 }
 
+static void* arc_str_from_ascii(const char* data, intptr_t len, const char* site) {
+    void* result = arc_str_alloc(len, site);
+    uint16_t* out = arc_str_data(result);
+    for (intptr_t i = 0; i < len; i++) out[i] = (uint16_t)(unsigned char)data[i];
+    return result;
+}
+
 void* arc_str_from_int(intptr_t v) {
-    char tmp[32];
-    int n = snprintf(tmp, sizeof tmp, "%lld", (long long)v);
-    return arc_str_new(tmp, n, "<runtime>");
+    uint16_t buf[32];
+    int pos = 32;
+    int negative = v < 0;
+    uint64_t mag = negative ? (uint64_t)(-(v + 1)) + 1u : (uint64_t)v;
+    do {
+        buf[--pos] = (uint16_t)('0' + (mag % 10u));
+        mag /= 10u;
+    } while (mag != 0);
+    if (negative) buf[--pos] = (uint16_t)'-';
+    return arc_str_literal(buf + pos, 32 - pos, "<runtime>");
 }
 void* arc_str_from_uint(uint64_t v) {
-    char tmp[32];
-    int n = snprintf(tmp, sizeof tmp, "%llu", (unsigned long long)v);
-    return arc_str_new(tmp, n, "<runtime>");
+    uint16_t buf[32];
+    int pos = 32;
+    do {
+        buf[--pos] = (uint16_t)('0' + (v % 10u));
+        v /= 10u;
+    } while (v != 0);
+    return arc_str_literal(buf + pos, 32 - pos, "<runtime>");
 }
 /* Encode a Unicode scalar for console output. */
 static int arc_utf8_unit(unsigned int u, unsigned char* out) {
@@ -326,17 +344,17 @@ void* arc_str_from_char(int c) {
     return arc_str_literal(&unit, 1, "<runtime>");
 }
 void* arc_str_from_bool(int v) {
-    return v ? arc_str_new("True", 4, "<runtime>") : arc_str_new("False", 5, "<runtime>");
+    return v ? arc_str_from_ascii("True", 4, "<runtime>") : arc_str_from_ascii("False", 5, "<runtime>");
 }
 void* arc_str_from_float(float v) {
     char tmp[64];
     int n = snprintf(tmp, sizeof tmp, "%g", (double)v);
-    return arc_str_new(tmp, n, "<runtime>");
+    return arc_str_from_ascii(tmp, n, "<runtime>");
 }
 void* arc_str_from_double(double v) {
     char tmp[64];
     int n = snprintf(tmp, sizeof tmp, "%g", v);
-    return arc_str_new(tmp, n, "<runtime>");
+    return arc_str_from_ascii(tmp, n, "<runtime>");
 }
 
 void* arc_str_align(void* s, int width) {
@@ -633,24 +651,43 @@ void* arc_console_read_line(void) {
     return line;
 }
 
-static void arc_str_write(FILE* stream, void* s) {
+static void arc_str_write_ex(FILE* stream, void* s, int nl) {
+    unsigned char buf[1024];
+    size_t used = 0;
     intptr_t length = arc_str_length(s);
+    const uint16_t* data = length ? arc_str_data(s) : NULL;
     for (intptr_t i = 0; i < length; i++) {
-        const uint16_t* data = arc_str_data(s);
-        unsigned int scalar = arc_utf16_scalar(data, length, &i);
-        unsigned char bytes[4];
-        int count = arc_utf8_unit(scalar, bytes);
-        fwrite(bytes, 1, (size_t)count, stream);
+        if (used + 4 > sizeof(buf)) {
+            fwrite(buf, 1, used, stream);
+            used = 0;
+        }
+        uint16_t unit = data[i];
+        if (unit <= 0x7F) {
+            buf[used++] = (unsigned char)unit;
+        } else {
+            unsigned int scalar = arc_utf16_scalar(data, length, &i);
+            used += (size_t)arc_utf8_unit(scalar, buf + used);
+        }
     }
+    if (nl) {
+        if (used == sizeof(buf)) {
+            fwrite(buf, 1, used, stream);
+            used = 0;
+        }
+        buf[used++] = '\n';
+    }
+    if (used) fwrite(buf, 1, used, stream);
+}
+
+static void arc_str_write(FILE* stream, void* s) {
+    arc_str_write_ex(stream, s, 0);
 }
 
 void arc_console_write(void* s, int nl) {
-    arc_str_write(stdout, s);
-    if (nl) fputc('\n', stdout);
+    arc_str_write_ex(stdout, s, nl);
 }
 void arc_console_error_write(void* s, int nl) {
-    arc_str_write(stderr, s);
-    if (nl) fputc('\n', stderr);
+    arc_str_write_ex(stderr, s, nl);
 }
 void arc_console_write_int(long long v, int nl) {
     printf("%lld", v);
