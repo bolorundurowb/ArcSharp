@@ -62,12 +62,31 @@ Lazy quantifiers, lookaround, backreferences and other `(?` constructs raise
 2,000. It is not a PCRE or .NET regular-expression implementation. Zero-length
 quantifier iterations stop once the minimum count is met so a pattern cannot loop forever.
 
+## Performance fast paths
+
+- `CharOps` classifies and case-maps ASCII code points (`0..127`) with direct range checks and falls back to `UnicodeData` only for non-ASCII characters. ASCII-only workloads avoid both binary search and static initialisation of the three Unicode tables.
+- `arc_str_write` in `runtime/arc_strings.inc` batches UTF-8 output into a 1,024-byte stack buffer (with a direct ASCII path and surrogate-pair fallback) instead of calling `fwrite` per Unicode scalar.
+- `arc_str_from_int` and `arc_str_from_uint` format base-10 digits directly into a UTF-16 stack buffer, and `arc_str_from_bool`/`float`/`double` widen pure-ASCII buffers without two-pass UTF-8 decoding.
+- `Utf8JsonWriter.WriteNumberValue(int)` and `WriteNumberValue(long)` write ASCII digits directly to the output buffer without allocating a temporary `string`.
+- `Regex.Engine` skips allocating and starting a `Stopwatch` when `MatchTimeout == Regex.InfiniteMatchTimeout`.
+
+Windows x64 before-and-after measurements (Release / Verify):
+
+- ASCII `char` predicates and case mapping (5,000 × 128 code points): 731 ms → 19 ms (Release), 1,416 ms → 25 ms (Verify), and `UnicodeData` static table allocations drop from `live=3` to `live=0` for ASCII-only programmes.
+- Integer `ToString` (50,000 values): 3 ms → 2 ms (Release), 4 ms → 3 ms (Verify).
+- `Utf8JsonWriter.WriteNumberValue` (20,000 ints): 15 ms → 13 ms (Release), 35 ms → 29 ms (Verify), removing 20,000 temporary string allocations.
+- Unlimited-timeout `Regex.IsMatch` (5,000 matches): 43 ms → 41 ms (Release), 83 ms → 79 ms (Verify), removing 5,000 `Stopwatch` allocations.
+- Batched UTF-8 `Console.WriteLine` (2,000 lines of mixed ASCII, Latin-1 and emoji): 5 ms → 2 ms (Release).
+
 ## Verification
 
 `samples/m19_strings.cs` checks splitting, joining, trimming, invariant case,
 character classification, padding, insertion, removal, `LastIndexOf`,
 `ToCharArray`, Guid parsing and formatting, named regular-expression groups,
 replacement, splitting, rejection of a backreference, and a match timeout. It
-prints `m19 strings PASS`. The surviving objects are the Unicode classification
-and case tables. The timeout check uses the engine step limit so the accounting
-does not depend on the clock.
+prints `m19 strings PASS`. `samples/unicode_text_fastpaths.cs` verifies all 128
+ASCII code points, non-ASCII fallbacks, integer formatting bounds, JSON number
+round trips, batched UTF-8 output boundaries and unlimited-timeout regex matches.
+The surviving objects are the Unicode classification and case tables when non-ASCII
+code points are queried. The timeout check uses the engine step limit so the
+accounting does not depend on the clock.

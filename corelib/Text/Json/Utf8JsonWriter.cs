@@ -191,7 +191,7 @@ namespace System.Text.Json
         {
             EnsureNotDisposed();
             BeginValue();
-            WriteAscii(value.ToString());
+            WriteInt64(value);
             EndValue();
         }
 
@@ -205,8 +205,36 @@ namespace System.Text.Json
         {
             EnsureNotDisposed();
             BeginValue();
-            WriteAscii(value.ToString());
+            WriteInt64(value);
             EndValue();
+        }
+
+        private void WriteInt64(long value)
+        {
+            if (value == 0)
+            {
+                WriteByte((byte)'0');
+                return;
+            }
+
+            if (value < 0)
+            {
+                WriteByte((byte)'-');
+            }
+
+            ulong mag = value < 0 ? (ulong)(-(value + 1)) + 1UL : (ulong)value;
+            ulong divisor = 1;
+            while (mag / divisor >= 10)
+            {
+                divisor *= 10;
+            }
+
+            while (divisor > 0)
+            {
+                WriteByte((byte)('0' + (mag / divisor)));
+                mag %= divisor;
+                divisor /= 10;
+            }
         }
 
         public void WriteNumber(string propertyName, long value)
