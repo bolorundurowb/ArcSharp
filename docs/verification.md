@@ -891,6 +891,20 @@ check, the Linux ARM64 harness reported **257 passed, 0 failed** in a .NET
 `-O0` samples. A separate `fib` run picked up Clang from `PATH` and matched
 the expected output and ARC counts.
 
+## Range-sort verification
+
+The Windows x64 `-O2 --verify` harness passed 401 checks after arrays and
+lists switched to a common in-place range sort. The current collection
+sample accounting is shown below; earlier milestone records retain their
+original results.
+
+| Sample | alloc | dead | freed | live | Output |
+|---|---:|---:|---:|---:|---|
+| `m19_collections` | 95 | 95 | 95 | 0 | `m19 collections PASS` |
+| `range_sort` | 46 | 46 | 46 | 0 | `range sort PASS` |
+
+See [range-sort measurements](features/collection-contracts.md#range-sort-measurements).
+
 ## StringBuilder growth verification
 
 The growing buffer reduces allocations in text readers, encoding, regular

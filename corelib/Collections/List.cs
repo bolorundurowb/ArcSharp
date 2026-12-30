@@ -110,9 +110,11 @@ public sealed class List<T> : IList<T>, IReadOnlyList<T>
         return removed;
     }
 
-    internal void MarkSorted()
+    internal T[] PrepareSort()
     {
+        // An in-place sort can change the order before a comparer throws.
         _version++;
+        return _items;
     }
 
     public void CopyTo(T[] array, int arrayIndex)
