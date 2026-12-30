@@ -547,7 +547,7 @@ The [compatibility target](roadmap.md#compatibility-target) is the bound. These 
 | ARC: retain/release/deinit, statement & scope cleanup  | Implemented                           |
 | `WeakReference<T>` fields, locals, and generic arguments | Implemented |
 | Arrays (value & reference element types)               | Implemented                           |
-| Strings + `Console`                                    | UTF-16 indexing, common methods, formatting, `StringBuilder`, [text utilities](features/text-utilities.md), and [process streams and arguments](features/process-and-console.md) |
+| Strings + `Console`                                    | UTF-16 indexing, common methods, formatting, [buffer-backed `StringBuilder`](features/strings.md), [text utilities](features/text-utilities.md), and [process streams and arguments](features/process-and-console.md) |
 | Collections                                            | `List<T>`, `Dictionary<TKey, TValue>`, `HashSet<T>`, `Queue<T>`, `Stack<T>`, and the [collection contracts](features/collection-contracts.md) (corelib, specialised per closed type, with [generic enumeration](features/collection-enumeration.md)) |
 | Control flow (`if`/`while`/`do`/`for`/`break`/`continue`/`return`, `foreach` over arrays and supported reference enumerators, constant-label `switch`, `lock`)             | Implemented                           |
 | Iterator methods and getters (`yield return`, `yield break`)  | Implemented                           |

@@ -592,8 +592,8 @@ samples run with `live=0`. Reusing an algorithm from the base class library is
 allowed only when it does not assume a garbage collector.
 
 Strings store UTF-16 code units for `Length`, indexing and `char`.
-The current `StringBuilder` copies its text on each append. An amortised
-character buffer is a possible optimisation when append-heavy workloads justify it.
+`StringBuilder` now uses an amortised character buffer and cached immutable
+snapshots. See the [growth measurements](features/strings.md#stringbuilder-growth-measurements).
 
 ---
 

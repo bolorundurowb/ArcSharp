@@ -344,7 +344,7 @@ public enum StringOp
     ContainsChar, ContainsComparison, StartsWith, StartsWithComparison, EndsWith, EndsWithComparison,
     IsNullOrEmpty, IsNullOrWhiteSpace,
     Trim, Replace, ReplaceChar, Concat, NewLine, Format, Align, CompositeFormat, Hash, Compare, CompareComparison,
-    ReadLine, GetEnvironmentVariable
+    ReadLine, GetEnvironmentVariable, CheckedLength, CopyToChars, FromChars
 }
 
 public sealed class BoundStringOp : BoundExpr

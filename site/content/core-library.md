@@ -39,6 +39,10 @@ Strings store immutable length-delimited UTF-16 code units. `Length` counts code
 | **Interpolation & `string.Format`** | Ordinary `$"..."` interpolated strings and `string.Format` with escaped braces, alignment, and numeric format specifiers |
 | **`System.Text.StringBuilder`** | Empty or string constructor, `Length`, `Append` (strings and primitives), `AppendLine`, `Clear`, `ToString()` |
 
+`StringBuilder` grows a UTF-16 character buffer geometrically and appends characters directly. `ToString()` creates an immutable snapshot after a mutation and reuses it until the next mutation. `Clear()` retains the buffer for reuse.
+
+On Windows x64, five warm release benchmark launches appending 100,000 characters gave median times of 379.72 ms before and 28.62 ms after the change. Verify allocations fell from 200,011 to 26 with `live=0`. Release peak private commit rose from 1.64 to 2.93 MiB because managed character slots occupy eight bytes each.
+
 ```csharp Formatting and StringBuilder
 using System;
 using System.Text;

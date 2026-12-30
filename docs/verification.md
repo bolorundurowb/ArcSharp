@@ -498,7 +498,8 @@ asserts on purpose.
 | `structs` | struct code generation: value semantics, reference fields, `ref`/`out`, structs inside classes, nested structs, and a temporary struct method call | alloc=66 dead=66 freed=66 **live=0** | `a.sum=5`, `card=card copy tags=1,2`, `temp=42` |
 | `boolprint` | `Console.WriteLine` of a false comparison, and concatenation of `bool` values | alloc=9 dead=9 freed=9 **live=0** | `cmp=False/True direct=False` |
 | `unicode` | `\u` and `\U` escapes and UTF-16 length | alloc=9 dead=9 freed=9 **live=0** | `A`, `letter=A match=True units=2` |
-| `string_library` | UTF-16 indexing, string methods, primitive and composite formatting, builder snapshots and exception cleanup | alloc=110 dead=110 freed=110 **live=0** | `string library PASS` |
+| `string_library` | UTF-16 indexing, string methods, primitive and composite formatting, builder snapshots and exception cleanup | alloc=104 dead=104 freed=104 **live=0** | `string library PASS` |
+| `string_builder_growth` | Empty/null input, growth boundaries, bulk append, Unicode code units, immutable snapshots and reuse | alloc=35 dead=35 freed=35 **live=0** | `StringBuilder growth PASS` |
 | `overloads` | static and instance methods that share a name and an arity, chosen by argument type | alloc=19 dead=19 freed=19 **live=0** | `int=7 str=ok 4 4` |
 | `charprint` | `Console.WriteLine` of a `char`, and concatenation of a `char` | alloc=5 dead=5 freed=5 **live=0** | `concat=B direct=A` |
 | `staticprop` | a static auto-property, read and written | alloc=3 dead=3 freed=3 **live=0** | `count=4` |
@@ -886,3 +887,25 @@ check, the Linux ARM64 harness reported **257 passed, 0 failed** in a .NET
 11.0.100 container with Clang 21.1.8. The default harness used `-O2` with two
 `-O0` samples. A separate `fib` run picked up Clang from `PATH` and matched
 the expected output and ARC counts.
+
+## StringBuilder growth verification
+
+The growing buffer reduces allocations in text readers, encoding, regular
+expression replacement, primitive formatting and JSON consumers. The Windows
+x64 `-O2 --verify` harness passed all 385 checks and measured the following
+changed accounting lines.
+The original output and exit status matched in every case. The historical
+milestone records above retain the measurements of their original runs.
+
+| Sample | alloc | dead | freed | live | Output |
+|---|---:|---:|---:|---:|---|
+| `files_and_text` | 341 | 341 | 341 | 0 | `lines=12 sum=66 replaced=3 strict=True parse=True cmp=True ex=True` |
+| `time_and_json` | 386 | 386 | 386 | 0 | `time_and_json PASS sum=1249975000` |
+| `string_library` | 104 | 104 | 104 | 0 | `string library PASS` |
+| `string_builder_growth` | 35 | 35 | 35 | 0 | `StringBuilder growth PASS` |
+| `m19_numerics` | 37 | 36 | 36 | 1 | `m19 numerics PASS` |
+| `m19_strings` | 503 | 500 | 500 | 3 | `m19 strings PASS` |
+| `m19_json` | 603 | 603 | 603 | 0 | `m19 json PASS` |
+
+The pre-existing static roots in the numerics and strings samples have the
+same live counts. The benchmark results are in [Strings and formatting](features/strings.md#stringbuilder-growth-measurements).
