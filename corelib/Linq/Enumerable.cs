@@ -961,11 +961,74 @@ public static class Enumerable
         }
     }
 
+    private static bool TryGetCount<T>(IEnumerable<T> source, out int count)
+    {
+        if (source is ICollection<T> collection)
+        {
+            count = collection.Count;
+            return true;
+        }
+
+        if (source is IReadOnlyCollection<T> readOnly)
+        {
+            count = readOnly.Count;
+            return true;
+        }
+
+        if (source is ArraySequence<T> array)
+        {
+            count = array.Count;
+            return true;
+        }
+
+        count = 0;
+        return false;
+    }
+
+    private static bool TryReadIndexed<T>(IEnumerable<T> source, int index, bool last, out bool found, out T value)
+    {
+        if (source is IList<T> list)
+        {
+            int count = list.Count;
+            int position = last ? count - 1 : index;
+            found = position >= 0 && position < count;
+            value = found ? list[position] : default(T);
+            return true;
+        }
+
+        if (source is IReadOnlyList<T> readOnly)
+        {
+            int count = readOnly.Count;
+            int position = last ? count - 1 : index;
+            found = position >= 0 && position < count;
+            value = found ? readOnly[position] : default(T);
+            return true;
+        }
+
+        if (source is ArraySequence<T> array)
+        {
+            int count = array.Count;
+            int position = last ? count - 1 : index;
+            found = position >= 0 && position < count;
+            value = found ? array[position] : default(T);
+            return true;
+        }
+
+        found = false;
+        value = default(T);
+        return false;
+    }
+
     // ---- Quantifiers and counting
 
     public static bool Any<T>(this IEnumerable<T> source)
     {
         Require(source, "source");
+        if (TryGetCount(source, out int count))
+        {
+            return count != 0;
+        }
+
         foreach (T item in source)
         {
             return true;
@@ -1004,7 +1067,15 @@ public static class Enumerable
         return true;
     }
 
-    public static bool Contains<T>(this IEnumerable<T> source, T value) => Contains(source, value, null);
+    public static bool Contains<T>(this IEnumerable<T> source, T value)
+    {
+        if (source is ICollection<T> collection)
+        {
+            return collection.Contains(value);
+        }
+
+        return Contains(source, value, null);
+    }
 
     public static bool Contains<T>(this IEnumerable<T> source, T value, IEqualityComparer<T> comparer)
     {
@@ -1060,6 +1131,11 @@ public static class Enumerable
     public static int Count<T>(this IEnumerable<T> source)
     {
         Require(source, "source");
+        if (TryGetCount(source, out int knownCount))
+        {
+            return knownCount;
+        }
+
         int count = 0;
         foreach (T item in source)
         {
@@ -1088,6 +1164,11 @@ public static class Enumerable
     public static long LongCount<T>(this IEnumerable<T> source)
     {
         Require(source, "source");
+        if (TryGetCount(source, out int knownCount))
+        {
+            return knownCount;
+        }
+
         long count = 0;
         foreach (T item in source)
         {
@@ -1118,6 +1199,16 @@ public static class Enumerable
     public static T First<T>(this IEnumerable<T> source)
     {
         Require(source, "source");
+        if (TryReadIndexed(source, 0, false, out bool found, out T value))
+        {
+            if (found)
+            {
+                return value;
+            }
+
+            throw NoElements();
+        }
+
         foreach (T item in source)
         {
             return item;
@@ -1144,6 +1235,11 @@ public static class Enumerable
     public static T FirstOrDefault<T>(this IEnumerable<T> source)
     {
         Require(source, "source");
+        if (TryReadIndexed(source, 0, false, out bool found, out T value))
+        {
+            return value;
+        }
+
         foreach (T item in source)
         {
             return item;
@@ -1170,6 +1266,16 @@ public static class Enumerable
     public static T Last<T>(this IEnumerable<T> source)
     {
         Require(source, "source");
+        if (TryReadIndexed(source, 0, true, out bool indexedFound, out T value))
+        {
+            if (indexedFound)
+            {
+                return value;
+            }
+
+            throw NoElements();
+        }
+
         bool found = false;
         T last = default(T);
         foreach (T item in source)
@@ -1212,6 +1318,11 @@ public static class Enumerable
     public static T LastOrDefault<T>(this IEnumerable<T> source)
     {
         Require(source, "source");
+        if (TryReadIndexed(source, 0, true, out bool found, out T value))
+        {
+            return value;
+        }
+
         T last = default(T);
         foreach (T item in source)
         {
@@ -1343,6 +1454,16 @@ public static class Enumerable
             throw new ArgumentOutOfRangeException("Specified argument was out of the range of valid values. (Parameter 'index')");
         }
 
+        if (TryReadIndexed(source, index, false, out bool found, out T value))
+        {
+            if (found)
+            {
+                return value;
+            }
+
+            throw new ArgumentOutOfRangeException("Specified argument was out of the range of valid values. (Parameter 'index')");
+        }
+
         int position = 0;
         foreach (T item in source)
         {
@@ -1363,6 +1484,11 @@ public static class Enumerable
         if (index < 0)
         {
             return default(T);
+        }
+
+        if (TryReadIndexed(source, index, false, out bool found, out T value))
+        {
+            return value;
         }
 
         int position = 0;
@@ -1904,11 +2030,52 @@ public static class Enumerable
         return sum / (decimal)count;
     }
 
+    private static bool TryMaterialise<T>(IEnumerable<T> source, out T[] result)
+    {
+        if (source is ArraySequence<T> array)
+        {
+            result = array.Snapshot();
+            return true;
+        }
+
+        if (source is ICollection<T> collection)
+        {
+            T[] items = new T[collection.Count];
+            if (items.Length != 0)
+            {
+                collection.CopyTo(items, 0);
+            }
+
+            result = items;
+            return true;
+        }
+
+        if (source is IReadOnlyList<T> readOnly)
+        {
+            T[] items = new T[readOnly.Count];
+            for (int i = 0; i < items.Length; i++)
+            {
+                items[i] = readOnly[i];
+            }
+
+            result = items;
+            return true;
+        }
+
+        result = null;
+        return false;
+    }
+
     // ---- Conversion to collections
 
     public static List<T> ToList<T>(this IEnumerable<T> source)
     {
         Require(source, "source");
+        if (TryMaterialise(source, out T[] items))
+        {
+            return List<T>.FromArray(items);
+        }
+
         List<T> list = new List<T>();
         foreach (T item in source)
         {
@@ -1921,6 +2088,11 @@ public static class Enumerable
     public static T[] ToArray<T>(this IEnumerable<T> source)
     {
         Require(source, "source");
+        if (TryMaterialise(source, out T[] items))
+        {
+            return items;
+        }
+
         List<T> list = new List<T>();
         foreach (T item in source)
         {

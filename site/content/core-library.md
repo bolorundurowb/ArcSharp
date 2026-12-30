@@ -194,6 +194,15 @@ class Program
 [arc] alloc=57 dead=57 freed=57 live=0
 ```
 
+Known collection counts and indexed sources provide fast paths for `Count`,
+`LongCount`, `Any`, `First`, `Last`, `ElementAt` and the corresponding
+`OrDefault` overloads without enumerating. `Contains` uses the collection's
+own membership check when available; explicit comparers use enumeration.
+`ToArray` and `ToList` copy known sources into exact-sized independent storage.
+Other sequences are enumerated once, with the usual disposal and exception
+behaviour. `HashSet<T>.Add` performs one dictionary probe for insertion and
+duplicate detection.
+
 ### LINQ limits
 
 - `Cast` and `OfType` require a class element type. Comparer overloads of `Contains`, `Distinct` and `SequenceEqual` are provided. `IQueryable` and PLINQ are not provided.

@@ -135,16 +135,7 @@ public sealed class HashSet<T> : ICollection<T>
         return GetEnumerator();
     }
 
-    public bool Add(T item)
-    {
-        if (_items.ContainsKey(item))
-        {
-            return false;
-        }
-
-        _items.Add(item, true);
-        return true;
-    }
+    public bool Add(T item) => _items.TryAdd(item, true);
 
     public bool Contains(T item)
     {
