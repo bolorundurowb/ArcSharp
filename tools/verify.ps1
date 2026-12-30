@@ -547,6 +547,25 @@ try {
     $runNative = $Scope -in "Full", "Native"
 
     if ($runShared) {
+    Write-Host "--- server target machine reuse ---"
+    # Stop after object emission deliberately. Cross-target linking depends on
+    # toolchains and system libraries that are outside the host verification.
+    foreach ($case in @(
+        @{ Target = "windows"; Opt = 0; Extension = ".obj" },
+        @{ Target = "linux-arm64"; Opt = 2; Extension = ".o" },
+        @{ Target = "windows-arm64"; Opt = 1; Extension = ".obj" },
+        @{ Target = "linux-x64"; Opt = 3; Extension = ".o" },
+        @{ Target = "macos-arm64"; Opt = 2; Extension = ".o" },
+        @{ Target = "windows"; Opt = 2; Extension = ".obj" }
+    )) {
+        $outBase = Join-Path $build "out/server-target-$($case.Target)-$($case.Opt)"
+        $missingRuntime = Join-Path $build "missing-runtime.c"
+        $run = Invoke-Captured @($dll, (Join-Path $root "samples/literal_constants.cs"), "--target", $case.Target, "-O$($case.Opt)", "--runtime", $missingRuntime, "-o", $outBase)
+        $object = $outBase + $case.Extension
+        $ok = ($run.ExitCode -eq 2) -and ($run.Err -match 'runtime source.*was not found') -and (Test-Path $object) -and ((Get-Item $object).Length -gt 0)
+        Write-SdkResult "server-target/$($case.Target)-O$($case.Opt)" $ok "object emission completed" ($run.Out + $run.Err)
+    }
+
     Write-Host "--- lower every core library type ---"
     $lowerAll = Invoke-Captured @($dll, (Join-Path $root "samples/inherit.cs"), "--check", "--lower-all", "--target", $Target)
     if ($lowerAll.ExitCode -eq 0) {
@@ -572,25 +591,6 @@ try {
             $schedulerPresent = [bool](Select-String -Path "$outBase.ll" -Pattern '^define .*AsyncScheduler__')
         }
         Write-SdkResult "scheduler/$($case.Name)" (($run.ExitCode -eq 0) -and (Test-Path "$outBase.ll") -and ($schedulerPresent -eq $case.Expected)) "scheduler present=$schedulerPresent" ($run.Out + $run.Err)
-    }
-
-    Write-Host "--- server target machine reuse ---"
-    # Stop after object emission deliberately. Cross-target linking depends on
-    # toolchains and system libraries that are outside the host verification.
-    foreach ($case in @(
-        @{ Target = "windows"; Opt = 0; Extension = ".obj" },
-        @{ Target = "linux-arm64"; Opt = 2; Extension = ".o" },
-        @{ Target = "windows-arm64"; Opt = 1; Extension = ".obj" },
-        @{ Target = "linux-x64"; Opt = 3; Extension = ".o" },
-        @{ Target = "macos-arm64"; Opt = 2; Extension = ".o" },
-        @{ Target = "windows"; Opt = 2; Extension = ".obj" }
-    )) {
-        $outBase = Join-Path $build "out/server-target-$($case.Target)-$($case.Opt)"
-        $missingRuntime = Join-Path $build "missing-runtime.c"
-        $run = Invoke-Captured @($dll, (Join-Path $root "samples/literal_constants.cs"), "--target", $case.Target, "-O$($case.Opt)", "--runtime", $missingRuntime, "-o", $outBase)
-        $object = $outBase + $case.Extension
-        $ok = ($run.ExitCode -eq 2) -and ($run.Err -match 'runtime source.*was not found') -and (Test-Path $object) -and ((Get-Item $object).Length -gt 0)
-        Write-SdkResult "server-target/$($case.Target)-O$($case.Opt)" $ok "object emission completed" ($run.Out + $run.Err)
     }
 
     # The analyser ships with its own Roslyn tests. They run here so the
