@@ -1369,6 +1369,80 @@ interop. Additional boards and these facilities require separate scope decisions
 
 ---
 
+## M22 — Rust runtime migration
+
+**Status.** Planned. Follows M21 and covers hosted and freestanding targets,
+including native library exports.
+
+**Goal.** Replace the entire C runtime with Rust while preserving the existing
+LLVM/C ABI, object layouts, supported C# behaviour and ARC guarantees.
+
+**Steps.**
+1. **Baseline.** Inventory runtime exports, callbacks, layouts, ownership
+   contracts, exception paths and platform dependencies. Record the existing
+   verification results and five-run GC comparison medians.
+2. **Build integration.** Introduce a Cargo project producing a static library
+   with C-compatible exports and `#[repr(C)]` layouts. Pin the toolchain and
+   dependencies. Integrate it with the driver, SDK, packaging and CI. Map
+   `--verify` to Cargo features and prevent Rust panics crossing ABI boundaries.
+   Use `no_std` and the M21 platform contracts for freestanding targets.
+3. **Incremental migration.** Keep C and Rust builds available for comparison,
+   with a single implementation of each exported symbol per build. Migrate
+   mathematics and time, decimal arithmetic, strings and formatting, file and
+   console I/O, networking and TLS, arrays and reflection, then threads, tasks
+   and asynchronous I/O. Preserve cancellation, partial transfers, resource
+   ownership and shutdown behaviour. Run the harness after each stage.
+4. **Exceptions and ARC.** Port pending-exception handling, allocation, retain,
+   release, strong and weak stores, weak promotion, finalisation, destruction
+   worklists and publication. Preserve the managed object representation and
+   ownership rules. Confine `unsafe` operations to documented memory and ABI
+   boundaries, with explicit safety invariants. Validate the runtime exports
+   and structure layouts against the LLVM declarations.
+5. **Parity verification.** Compare C and Rust builds with the same inputs,
+   output, exit codes, diagnostics and exact ARC accounting. Add ABI assertions,
+   isolated runtime tests, controlled concurrent interleavings, concurrency
+   stress tests and supported sanitiser runs. Exercise release and verification
+   builds, native library consumers, and M21 emulator and hardware fixtures.
+6. **Retire the C runtime.** Make Rust the sole runtime implementation once
+   parity is demonstrated. Remove C sources and transitional integration paths.
+   Update the driver, SDK, CI, packages, prerequisites and documentation. Re-run
+   the full verification suite and five-run GC comparison and record results.
+
+**ARC guarantees.**
+
+- Preserve the 24-byte header, 8-byte slots, `TypeInfo` and `ArcSlot` layouts,
+  weak-word flags and C ABI signatures.
+- Preserve owned (+1) results, exactly-once consumption, retaining and releasing,
+  strong ownership transfer, borrowed stores, weak clearing and safe weak
+  promotion. Retain the compiler's proved borrow and move optimisations.
+- Preserve synchronous finalisation on the last-releasing thread, derived
+  before base, suppression, resurrection detection, finaliser exception
+  handling and iterative destruction through a worklist.
+- Preserve pending-exception propagation and cleanup of temporaries, pins and
+  locals, with thread-local exception and destruction state for hosted targets
+  and the single-core state defined by M21 for freestanding targets.
+- Keep confined reference counts non-atomic and shared counts synchronised.
+  Publish reachable graphs before workers observe them, keep shared mode
+  permanent and coordinate shared slot acquisition and replacement.
+- Preserve `ARC3100` warnings, deliberate cycle leaks and `WeakReference<T>`
+  cycle breaking. Preserve accounting, diagnostics and failure exit codes.
+
+**Verification.** Require exact sample output and `[arc]` accounting, including
+intentional cycle leaks, negative diagnostics, `ARC_CHECK` and `ARC_STATS`,
+release builds, deterministic destruction, exception unwinding, weak promotion
+and concurrent publication and acquisition. Check ABI sizes, alignment, offsets
+and exported signatures. Run the full hosted harness and native library consumer
+tests on Windows x64, Linux x64, Linux ARM64 and macOS ARM64. Re-run M21 emulator
+and hardware verification, including exhaustion, image dependencies and heap
+limits. Record actual verification results and five-run GC comparison medians.
+
+**Done when.** The Rust runtime is the sole implementation, all supported targets
+and profiles pass the verification criteria, and tooling, packages and guides
+reflect the migration. New language features, BCL expansion and changes to the
+ARC algorithm are separate work.
+
+---
+
 ## Not scheduled
 
 ### Priorities for future evaluation
