@@ -9,7 +9,8 @@ runner. `-Clang <path>` overrides the default, which is
 See [Getting started](getting-started.md) for the prerequisites.
 
 The harness builds the compiler with the .NET 11 SDK selected by `global.json`,
-starts compiler servers on demand, checks one `--check --lower-all` build so unused core library types still lower,
+starts compiler servers on demand, checks cold CLI and warm server diagnostics and IR for alternating executable, library and edited inputs,
+checks one `--check --lower-all` build so unused core library types still lower,
 checks scheduler omission in synchronous churn IR and scheduler presence in an indirect async program,
 builds each sample's LLVM module in memory, writes the object file through the LLVM C API
 after running the [LLVM optimisation pipeline](features/optimisation-pipeline.md)
@@ -500,6 +501,7 @@ asserts on purpose.
 | `unicode` | `\u` and `\U` escapes and UTF-16 length | alloc=9 dead=9 freed=9 **live=0** | `A`, `letter=A match=True units=2` |
 | `string_library` | UTF-16 indexing, string methods, primitive and composite formatting, builder snapshots and exception cleanup | alloc=104 dead=104 freed=104 **live=0** | `string library PASS` |
 | `string_builder_growth` | Empty/null input, growth boundaries, bulk append, Unicode code units, immutable snapshots and reuse | alloc=35 dead=35 freed=35 **live=0** | `StringBuilder growth PASS` |
+| `literal_constants` | Empty, embedded NUL, supplementary and unpaired UTF-16 code units | alloc=5 dead=5 freed=5 **live=0** | `literal constants PASS` |
 | `overloads` | static and instance methods that share a name and an arity, chosen by argument type | alloc=19 dead=19 freed=19 **live=0** | `int=7 str=ok 4 4` |
 | `charprint` | `Console.WriteLine` of a `char`, and concatenation of a `char` | alloc=5 dead=5 freed=5 **live=0** | `concat=B direct=A` |
 | `staticprop` | a static auto-property, read and written | alloc=3 dead=3 freed=3 **live=0** | `count=4` |
@@ -513,6 +515,7 @@ asserts on purpose.
 | `owners` | interior references stay valid when the callee drops the named owner: a field, an array element reached through a forwarded `ref`, a nested reference, a struct method's `this`, a static `ref`, an `in` read, and a constructor `ref` | alloc=33 dead=33 freed=33 **live=0** | `owners=4,7,5,6,5,2` |
 | `destruction_points` | two strong owners cleared in separate statements | alloc=3 dead=3 freed=3 **live=0** | `destruction points PASS` |
 | `m2_dispatch_logic` | abstract dispatch, string equality and short-circuit temporaries | alloc=6 dead=6 freed=6 **live=0** | `dispatch and logic PASS` |
+| `loop_scratch` and `loop_scratch_no_opt` | 250,000 nested short-circuit and numeric parsing iterations, ordered calls and a throwing right operand | alloc=13 dead=13 freed=13 **live=0** | `loop scratch PASS sum=5125000` |
 | `m2_initialisers` | instance and static field initialisers, implicit base construction and constructor delegation | alloc=7 dead=7 freed=7 **live=0** | `initialisers PASS` |
 | `m2_properties_narrowing` | get-only assignment, inherited auto-properties, narrow casts and arrays | alloc=5 dead=5 freed=5 **live=0** | `properties and narrowing PASS` |
 | `lifetime_reads_and_moves` | stable reads, last-use moves, early return and a by-reference alias | alloc=10 dead=10 freed=10 **live=0** | `lifetime reads and moves PASS` |

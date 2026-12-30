@@ -547,6 +547,25 @@ try {
     $runNative = $Scope -in "Full", "Native"
 
     if ($runShared) {
+    Write-Host "--- server target machine reuse ---"
+    # Stop after object emission deliberately. Cross-target linking depends on
+    # toolchains and system libraries that are outside the host verification.
+    foreach ($case in @(
+        @{ Target = "windows"; Opt = 0; Extension = ".obj" },
+        @{ Target = "linux-arm64"; Opt = 2; Extension = ".o" },
+        @{ Target = "windows-arm64"; Opt = 1; Extension = ".obj" },
+        @{ Target = "linux-x64"; Opt = 3; Extension = ".o" },
+        @{ Target = "macos-arm64"; Opt = 2; Extension = ".o" },
+        @{ Target = "windows"; Opt = 2; Extension = ".obj" }
+    )) {
+        $outBase = Join-Path $build "out/server-target-$($case.Target)-$($case.Opt)"
+        $missingRuntime = Join-Path $build "missing-runtime.c"
+        $run = Invoke-Captured @($dll, (Join-Path $root "samples/literal_constants.cs"), "--target", $case.Target, "-O$($case.Opt)", "--runtime", $missingRuntime, "-o", $outBase)
+        $object = $outBase + $case.Extension
+        $ok = ($run.ExitCode -eq 2) -and ($run.Err -match 'runtime source.*was not found') -and (Test-Path $object) -and ((Get-Item $object).Length -gt 0)
+        Write-SdkResult "server-target/$($case.Target)-O$($case.Opt)" $ok "object emission completed" ($run.Out + $run.Err)
+    }
+
     Write-Host "--- lower every core library type ---"
     $lowerAll = Invoke-Captured @($dll, (Join-Path $root "samples/inherit.cs"), "--check", "--lower-all", "--target", $Target)
     if ($lowerAll.ExitCode -eq 0) {
@@ -572,6 +591,26 @@ try {
             $schedulerPresent = [bool](Select-String -Path "$outBase.ll" -Pattern '^define .*AsyncScheduler__')
         }
         Write-SdkResult "scheduler/$($case.Name)" (($run.ExitCode -eq 0) -and (Test-Path "$outBase.ll") -and ($schedulerPresent -eq $case.Expected)) "scheduler present=$schedulerPresent" ($run.Out + $run.Err)
+    }
+
+    Write-Host "--- compiler server input reuse ---"
+    $editSource = Join-Path $build "server-input.cs"
+    $serverOut = Join-Path $build "out/server-input"
+    foreach ($case in @(
+        @{ Name = "executable"; Source = 'class Program { static void Main() { Console.WriteLine(42); } }'; Options = @(); Expected = 0 },
+        @{ Name = "library"; Source = 'using System.Runtime.InteropServices; class Library { [UnmanagedCallersOnly(EntryPoint = "test_export")] public static int Export() => 42; }'; Options = @("--library"); Expected = 0 },
+        @{ Name = "invalid"; Source = 'class Program { static void Main() { Missing(); } }'; Options = @(); Expected = 1 },
+        @{ Name = "missing-entry"; Source = 'class Program { static int Value() => 7; }'; Options = @(); Expected = 1 },
+        @{ Name = "edited"; Source = 'class Program { static void Main() { Console.WriteLine(7); } }'; Options = @(); Expected = 0 }
+    )) {
+        Set-Content -LiteralPath $editSource -Value $case.Source -Encoding UTF8
+        $arguments = @($dll, $editSource, "--emit-llvm", "--target", $Target, "-o", $serverOut) + $case.Options
+        $cold = Invoke-Captured $arguments -StandardInput ([byte[]]@())
+        $coldIr = if ($cold.ExitCode -eq 0) { (Get-FileHash "$serverOut.ll").Hash } else { "" }
+        $warm = Invoke-Captured $arguments
+        $warmIr = if ($warm.ExitCode -eq 0) { (Get-FileHash "$serverOut.ll").Hash } else { "" }
+        $matches = ($cold.ExitCode -eq $case.Expected) -and ($warm.ExitCode -eq $cold.ExitCode) -and ($warm.Out -ceq $cold.Out) -and ($warm.Err -ceq $cold.Err) -and ($warmIr -eq $coldIr)
+        Write-SdkResult "server-input/$($case.Name)" $matches "exit=$($warm.ExitCode), identical diagnostics and IR" ($warm.Out + $warm.Err + $cold.Out + $cold.Err)
     }
 
     # The analyser ships with its own Roslyn tests. They run here so the
@@ -615,6 +654,25 @@ try {
         Write-Host ($surface.Out + $surface.Err)
         $script:fail++
     }
+    Write-Host "--- loop scratch IR ---"
+    $loopIrBase = Join-Path $build "out/loop-scratch-ir"
+    $loopIr = Invoke-Captured @($dll, (Join-Path $root "samples/loop_scratch.cs"), "--emit-llvm", "--target", $Target, "-o", $loopIrBase)
+    $outsidePrologue = 0
+    $methodCount = 0
+    if ($loopIr.ExitCode -eq 0 -and (Test-Path "$loopIrBase.ll")) {
+        $module = Get-Content -LiteralPath "$loopIrBase.ll" -Raw
+        foreach ($method in [regex]::Matches($module, '(?ms)^define [^\r\n]*\{.*?^\}')) {
+            if ($method.Value -notmatch '(?m)^prologue:') { continue }
+            $methodCount++
+            $block = ""
+            foreach ($line in ($method.Value -split "`r?`n")) {
+                if ($line -match '^([\w.]+):') { $block = $Matches[1] }
+                if ($block -ne "prologue" -and $line -match ' = alloca ') { $outsidePrologue++ }
+            }
+        }
+    }
+    Write-SdkResult "loop-scratch/ir" (($loopIr.ExitCode -eq 0) -and ($methodCount -gt 0) -and ($outsidePrologue -eq 0)) "method allocas outside prologue=$outsidePrologue" ($loopIr.Out + $loopIr.Err)
+
     }
 
     if ($runNative) {
@@ -1149,8 +1207,9 @@ try {
     Invoke-Sample structs        "alloc=66 dead=66 freed=66 live=0" "card=card copy tags=1,2"    @("structs")              # struct codegen: value semantics, reference fields, ref/out, nesting
     Invoke-Sample boolprint      "alloc=9 dead=9 freed=9 live=0" "cmp=False/True direct=False" @("boolprint")       # false comparison printed with WriteLine, and bool concatenation
     Invoke-Sample unicode        "alloc=9 dead=9 freed=9 live=0" "letter=A match=True units=2" @("unicode")         # \u and \U escapes
-    Invoke-Sample string_library "alloc=104 dead=104 freed=104 live=0" "string library PASS" @("string_library")
+    Invoke-Sample string_library "alloc=110 dead=110 freed=110 live=0" "string library PASS" @("string_library")
     Invoke-Sample string_builder_growth "alloc=35 dead=35 freed=35 live=0" "StringBuilder growth PASS" @("string_builder_growth")
+    Invoke-Sample literal_constants "alloc=5 dead=5 freed=5 live=0" "literal constants PASS" @("literal_constants")
     Invoke-Sample overloads      "alloc=19 dead=19 freed=19 live=0" "int=7 str=ok 4 4"           @("overloads")        # same-arity overloads, static and instance
     Invoke-Sample charprint      "alloc=5 dead=5 freed=5 live=0" "concat=B direct=A"          @("charprint")        # char prints as a character
     Invoke-Sample staticprop     "alloc=3 dead=3 freed=3 live=0" "count=4"                    @("staticprop")       # static auto-property
@@ -1159,6 +1218,7 @@ try {
     Invoke-Sample owners         "alloc=33 dead=33 freed=33 live=0" "owners=4,7,5,6,5,2"         @("owners")           # interior refs stay valid when the callee drops the owner
     Invoke-Sample destruction_points "alloc=3 dead=3 freed=3 live=0" "destruction points PASS" @("destruction_points")
     Invoke-Sample m2_dispatch_logic "alloc=6 dead=6 freed=6 live=0" "dispatch and logic PASS" @("m2_dispatch_logic")
+    Invoke-Sample loop_scratch "alloc=13 dead=13 freed=13 live=0" "loop scratch PASS sum=5125000" @("loop_scratch")
     Invoke-Sample m2_initialisers "alloc=7 dead=7 freed=7 live=0" "initialisers PASS" @("m2_initialisers")
     Invoke-Sample m2_properties_narrowing "alloc=5 dead=5 freed=5 live=0" "properties and narrowing PASS" @("m2_properties_narrowing")
     Invoke-Sample lifetime_reads_and_moves "alloc=10 dead=10 freed=10 live=0" "lifetime reads and moves PASS" @("lifetime_reads_and_moves")
@@ -1442,6 +1502,7 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     # unoptimised object path covered as well, whatever the harness level is.
     Write-Host "--- default build without optimisation ---"
     Invoke-Sample inherit_no_opt "alloc=5 dead=5 freed=5 live=0" "sum=42" @("inherit") -UseDefaultOptimisation
+    Invoke-Sample loop_scratch_no_opt "alloc=13 dead=13 freed=13 live=0" "loop scratch PASS sum=5125000" @("loop_scratch") -UseDefaultOptimisation
     Invoke-Sample finaliser_release_point_no_opt "alloc=17 dead=17 freed=17 live=0" "finaliser release points PASS" @("finaliser_release_point") -UseDefaultOptimisation
 
     Complete-ParallelWork

@@ -3,7 +3,9 @@
 This feature is step 3 of [M12, the production
 backend](../roadmap.md#m12--production-backend). With `-O1`, `-O2` or `-O3`,
 the compiler runs the LLVM optimisation pipeline on its in-memory module
-before writing the object file. Clang also compiles the cached C runtime object at the selected level. The CLI defaults to `-O0`. The verification
+before writing the object file. Each native object emission owns and disposes
+its target machine and temporary data layout. Clang also compiles the cached
+C runtime object at the selected level. The CLI defaults to `-O0`. The verification
 harness defaults to `-O2` and also exercises unoptimised builds.
 [Verification](../verification.md)
 

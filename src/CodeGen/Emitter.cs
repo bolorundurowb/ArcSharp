@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text;
 using ArcSharp.Binding;
 using ArcSharp.Syntax;
@@ -1771,7 +1772,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             case BoundStringCompound compound: return EmitStringCompound(compound);
             case BoundDelegateCompound compound: return EmitDelegateCompound(compound);
             case BoundFunctionAddress address:
-                return Record(LLVMValueRef.CreateConstPtrToInt(_module.GetNamedFunction(address.Method.MangledName), Type("i64")));
+                return Record(LLVMValueRef.CreateConstPtrToInt(LookupFunction(address.Method.MangledName).Value, Type("i64")));
             case BoundConversion cv: return EmitConversion(cv);
             case BoundIs i: return EmitIs(i);
             case BoundUnbox unbox: return EmitUnbox(unbox);
@@ -1833,9 +1834,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             case Syntax.LiteralKind.String:
             {
                 var len = l.StringValue.Length;
-                var units = l.StringValue.Select(unit => LLVMValueRef.CreateConstInt(_context.Int16Type, unit)).ToArray();
                 var g = $"@.str.{_strId++}";
-                var data = LLVMValueRef.CreateConstArray(_context.Int16Type, units);
+                var data = CreateDataArray(_context.Int16Type, MemoryMarshal.AsBytes(l.StringValue.AsSpan()));
                 DefineGlobal(g, data.TypeOf, data, isPrivate: true, isConstant: true);
                 return Call("arc_str_literal", [new("ptr", g), new("i64", $"{len}"), new("ptr", SiteOperand(l.Site))]);
             }
@@ -2389,7 +2389,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var input = EmitR(tryParse.Input);
         _stmtTemps.Add(input);
 
-        var slot = Alloca("i64");
+        var slot = EntryAlloca("i64");
         var isSigned = tryParse.ValueType.IsUnsignedInteger ? "0" : "1";
         var width = int.Parse(tryParse.ValueType.LlvmType.AsSpan(1), System.Globalization.CultureInfo.InvariantCulture);
         var ok = Call("arc_int_try_parse", [new("ptr", input), new("i32", isSigned), new("i32", width.ToString()), new("ptr", slot)]);
@@ -2548,7 +2548,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         {
             var input = EmitR(ioCall.Arguments[0]);
             _stmtTemps.Add(input);
-            var slot = Alloca("i64");
+            var slot = EntryAlloca("i64");
             var status = Call("arc_int_parse_status", [new("ptr", input), new("i32", signed.ToString()), new("i32", bits.ToString()), new("ptr", slot)]);
             var parsed = Load("i64", slot);
             var value = bits == 64 ? parsed : Cast(LLVMOpcode.LLVMTrunc, "i64", parsed, llvmType);
@@ -2586,7 +2586,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             {
                 var input = EmitR(ioCall.Arguments[0]);
                 _stmtTemps.Add(input);
-                var slot = Alloca("i32");
+                var slot = EntryAlloca("i32");
                 var ok = Call("arc_bool_try_parse", [new("ptr", input), new("ptr", slot)]);
                 var value = Compare(LLVMIntPredicate.LLVMIntNE, "i32", Load("i32", slot), "0");
                 Store("i1", value, OutAddress(1));
@@ -2596,7 +2596,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             {
                 var input = EmitR(ioCall.Arguments[0]);
                 _stmtTemps.Add(input);
-                var slot = Alloca("float");
+                var slot = EntryAlloca("float");
                 var ok = Call("arc_float_try_parse", [new("ptr", input), new("ptr", slot)]);
                 Store("float", Load("float", slot), OutAddress(1));
                 return Compare(LLVMIntPredicate.LLVMIntNE, "i32", ok, "0");
@@ -2605,7 +2605,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             {
                 var input = EmitR(ioCall.Arguments[0]);
                 _stmtTemps.Add(input);
-                var slot = Alloca("double");
+                var slot = EntryAlloca("double");
                 var ok = Call("arc_double_try_parse", [new("ptr", input), new("ptr", slot)]);
                 Store("double", Load("double", slot), OutAddress(1));
                 return Compare(LLVMIntPredicate.LLVMIntNE, "i32", ok, "0");
@@ -3333,9 +3333,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
 
     private string EmitLogic(BoundBinary b)
     {
-        var slot = Alloca("i1");
         var l = EmitR(b.Left);
-        Store("i1", l, slot);
         var lhsBlock = _block;
         string rhsL = L("logic.rhs"), endL = L("logic.end");
         if (b.Op == OperatorKind.AmpAmp)
@@ -3351,7 +3349,6 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var mark = _stmtTemps.Count;
         var structMark = _stmtStructTemps.Count;
         var r = EmitR(b.Right);
-        Store("i1", r, slot);
         var rhsBlock = _block;
         Jump(endL);
         Label(endL);
@@ -3367,7 +3364,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             _stmtStructTemps[i] = (type, Phi("ptr", [("null", lhsBlock), (addr, rhsBlock)]));
         }
 
-        return Load("i1", slot);
+        return Phi("i1", [(l, lhsBlock), (r, rhsBlock)]);
     }
 
     private string EmitConcat(BoundBinary b)

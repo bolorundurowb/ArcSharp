@@ -63,6 +63,27 @@ The strong cycle deliberately leaks. Using a weak back-reference allows the grap
 
 For complete accounting, diagnostic fixtures and historical runs, see the [verification records](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/verification.md).
 
+## LLVM emitter and server resources
+
+The Windows x64 full verification harness passed 389 checks for the LLVM
+emitter changes and native resource disposal. Separate instrumented Release
+compiler runs measured five warm `-O2` churn object emissions.
+
+| Measurement | Before | After |
+|---|---:|---:|
+| Module construction | 30.282 ms | 24.651 ms |
+| Managed emission allocation | 14,359,976 bytes | 9,834,648 bytes |
+| Named function lookups | 19,459 | 0 |
+| Initial module verification | 9.710 ms | 7.989 ms |
+| Post-optimisation verification | 8.884 ms | 7.082 ms |
+
+Each server subsequently emitted 40 objects across all five targets and four
+optimisation levels, checking the object machine headers. Private commit grew
+by 50.3 MiB before the change and 0.7 MiB afterwards. Estimated non-GC private
+memory growth (private commit less managed committed bytes) was 49.2 MiB
+before and -0.4 MiB afterwards. Cross-target object emission was isolated from
+linking; native execution and ARC verification ran on the Windows x64 host.
+
 ## Comparing with the .NET garbage collector
 
 ### Latest results: release and verification builds
@@ -110,6 +131,21 @@ powershell -ExecutionPolicy Bypass -File tools\compare-gc.ps1 -Runs 5
 
 Pass `-Mode Release` or `-Mode Verify` to measure one ArcSharp mode alongside .NET, or `-Workload churn` to run a single workload. The script currently measures Windows x64. It writes individual run results and GC traces to its reported temporary summary directory.
 :::
+
+## Loop scratch storage
+
+The Windows x64 full verification harness passed 387 checks. In unoptimised IR,
+method allocas outside prologues fell from 30 to zero. Five warm launches of
+`loop_scratch` in verification builds produced the following medians.
+
+| Optimisation | Iterations | Before | After |
+|---|---:|---:|---:|
+| `-O0` | 2,000 | 13.32 ms | 12.96 ms |
+| `-O2` | 2,000 | 13.61 ms | 13.28 ms |
+| `-O0` | 250,000 | Stack overflow | 57.15 ms |
+| `-O2` | 250,000 | Stack overflow | 36.99 ms |
+
+The fixed large loops printed the expected checksum and reported `live=0`.
 
 ## Historical results
 
@@ -168,3 +204,16 @@ medians, using the same runtime optimisation settings before and after.
 | Verify executable | 1,453,568 bytes | 863,744 bytes |
 
 Both builds returned the same checksum, and verification reported `live=0`.
+
+## Roslyn input reuse
+
+On Windows x64, the full verification harness passed 387 checks. Alternating
+executable, library, invalid and edited requests produced matching diagnostics
+and LLVM IR in cold CLI and warm server mode. The reference cache also detected
+same-size, same-timestamp replacements and missing assemblies.
+
+Five `samples/inherit.cs --check` requests gave median cold CLI times of
+1,336.9 ms before and 1,267.1 ms after the change. Warm server medians fell
+from 287.7 ms to 188.0 ms. Separate phase measurements showed compilation input
+creation falling from 62.206 ms to 1.689 ms and export discovery from 23.205 ms
+to 0.025 ms.
