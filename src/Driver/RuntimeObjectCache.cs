@@ -32,7 +32,7 @@ static class RuntimeObjectCache
         }
 
         var temporaryPath = objectPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        var compileArgs = new List<string> { $"--target={triple}" };
+        var compileArgs = new List<string> { $"--target={triple}", $"-O{options.OptLevel}" };
         if (options.Verify)
         {
             compileArgs.Add("-DARC_VERIFY");
@@ -108,13 +108,14 @@ static class RuntimeObjectCache
     private static string BuildKey(Options options, string triple, bool windows, List<string> sources)
     {
         using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        Append(hasher, "runtime-cache-v2");
+        Append(hasher, "runtime-cache-v3");
         Append(hasher, triple);
         Append(hasher, options.Clang);
         AppendClangIdentity(hasher, options.Clang);
         Append(hasher, windows ? "windows" : "unix");
         Append(hasher, options.Verify ? "verify" : "release");
         Append(hasher, options.Library ? "library" : "executable");
+        Append(hasher, $"-O{options.OptLevel}");
         foreach (var source in sources)
         {
             Append(hasher, Path.GetFileName(source));
