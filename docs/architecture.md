@@ -141,6 +141,9 @@ A `using` on a type that has `Dispose()` but does not implement `IDisposable`
 is rejected. Method bodies in the assembly are never run. The C# files under
 `corelib/` are shared with the reference assembly. ArcSharp binds those types
 to the embedded source it compiles with each program.
+Transitive lowering and generic implementation discovery determine which
+core library types enter the bound program. Scheduler cleanup is included
+when discovery reaches the scheduler, including full lowering.
 
 Source layout:
 

@@ -97,6 +97,8 @@ The lifetime pass (`src/Binding/LifetimeAnalysis.cs`) classifies reference value
 
 During `-O1` to `-O3`, LLVM optimises the generated module in-process via LLVMSharp. Clang compiles the cached C runtime at the same requested level. `arc_retain`, `arc_release`, and related runtime functions remain opaque external declarations so LLVM cannot reorder or elide releases that trigger finalisers.
 
+Core library types are discovered through transitive body lowering and generic implementation resolution. The managed scheduler cleanup is included when discovery reaches the scheduler, including full lowering.
+
 ## Parallel execution
 
 ArcSharp supports parallel tasks on a lazy four-worker native pool. Thread-confined objects use non-atomic counts. Before a worker can observe an object, the runtime publishes its reachable graph and switches its counts to synchronised operations for the rest of its lifetime. Shared reference slots coordinate reads, retains and replacement; weak promotion coordinates with finalisation. Applications must still synchronise compound mutations of shared data. The worker pool isolates pending exceptions and destruction worklists per thread and synchronises task completion. See [Parallel tasks](/delegates-and-async#parallel-tasks).
