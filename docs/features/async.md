@@ -40,6 +40,14 @@ continuation. Completed tasks carry their result or exception. Awaiting a
 faulted task raises its exception at the await site, where an enclosing
 `catch` can handle it. At program exit, the scheduler releases queued work.
 
+The compiler discovers scheduler use after lowering transitive method bodies
+and resolving generic implementations. When discovery reaches the scheduler,
+its cleanup method is included and any additional queued lowering is drained.
+This also covers native library shutdown and `--lower-all`. Synchronous
+programs whose lowered types never reach the scheduler omit the managed
+scheduler and its shutdown call. The remaining runtime shutdown and exception
+handling follow their existing paths.
+
 `await using` invokes asynchronous disposal when control leaves the resource
 scope, including a return or an exception. A disposal failure replaces a
 pending exception from the body, as with `finally`. `DisposeAsync()` is an
@@ -101,3 +109,38 @@ remain unsupported, including a `??` right operand, a field or element
 assignment value, and call arguments following a nonconstant argument or an
 explicit receiver such as a local variable. Store the awaited result in a
 local before using it in those expressions.
+
+## Scheduler discovery verification
+
+The Windows x64 full `-O2` harness passed 384 checks, including the new
+synchronous and indirect-async IR checks, full lowering, async entry and
+exception paths, async shutdown, and native library hosts. A separate native
+library export started a suspended async method and returned to the C host.
+Library shutdown finalised its saved object and reported
+`alloc=7 dead=7 freed=7 live=0`.
+
+The synchronous churn module contains 54 function definitions after this
+change. Of those, 44 belong to `System` exception types (including teardown
+functions), and 26 have no other direct symbol reference in the emitted IR.
+This counts textual references within the module; runtime requirements and
+indirect references must be considered before removing individual bodies.
+
+A Windows x64 comparison used the Release compiler with .NET SDK 11.0.101,
+`bench/churn.cs` and `bench/types.cs`, one warm-up compile, and five measured
+compiles per mode. Native builds used `-O2` with a warm runtime object cache.
+Both compiler versions used the same runtime optimisation settings.
+
+| Measurement | Before | After |
+|---|---:|---:|
+| Emit-only median | 1,524.4 ms | 1,140.4 ms |
+| Release native compile median | 2,767.0 ms | 1,360.3 ms |
+| Verify native compile median | 2,993.1 ms | 1,400.7 ms |
+| LLVM IR lines | 75,294 | 2,556 |
+| LLVM IR bytes | 4,261,251 | 113,169 |
+| LLVM function definitions | 942 | 54 |
+| Release executable bytes | 1,442,816 | 851,968 |
+| Verify executable bytes | 1,453,568 | 863,744 |
+
+The resulting binaries printed `checksum=7199100000`. Verification builds
+reported `alloc=1400360 dead=1400360 freed=1400360 live=0` and release builds
+had no ARC accounting output.

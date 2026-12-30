@@ -162,25 +162,17 @@ sealed partial class RoslynLowering
                 : entry;
         }
 
+        DrainBodies();
+
+        // Discover scheduler use through transitive bodies and implementations
+        // before rooting its cleanup, which itself can queue more bodies.
         var scheduler = _compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.AsyncScheduler");
-        if (scheduler?.GetMembers("Clear").OfType<IMethodSymbol>().FirstOrDefault() is { } clear)
+        if (scheduler != null && _named.ContainsKey(scheduler)
+            && scheduler.GetMembers("Clear").OfType<IMethodSymbol>().FirstOrDefault() is { } clear)
         {
             program.ClearAsyncScheduler = MapMethod(clear);
+            DrainBodies();
         }
-
-        // Lowering a body can reach a new generic instantiation, and resolving
-        // an implementation queues a body, so the two repeat until neither adds work.
-        bool resolved;
-        do
-        {
-            while (_bodies.Count > 0)
-            {
-                LowerBody(_bodies.Dequeue());
-            }
-
-            resolved = ResolveGenericDispatch();
-        }
-        while (resolved || _bodies.Count > 0);
 
         program.Types.AddRange(_named.Values.Where(t => t.Kind is BoundKind.Class or BoundKind.Struct or BoundKind.Interface));
         program.Types.AddRange(_generic.Values);
@@ -228,6 +220,23 @@ sealed partial class RoslynLowering
         {
             Report(Location.None, "no supported static 'Main' entry point found", "ARC2050");
         }
+    }
+
+    private void DrainBodies()
+    {
+        // Lowering a body can reach a new generic instantiation, and resolving
+        // an implementation queues a body, so the two repeat until neither adds work.
+        bool resolved;
+        do
+        {
+            while (_bodies.Count > 0)
+            {
+                LowerBody(_bodies.Dequeue());
+            }
+
+            resolved = ResolveGenericDispatch();
+        }
+        while (resolved || _bodies.Count > 0);
     }
 
     private void CollectNativeExports(BoundProgram program)

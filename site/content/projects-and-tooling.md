@@ -47,7 +47,7 @@ Set any of these in `<PropertyGroup>` or on the command line with `-p:`:
 | `ArcSharpRuntimePath` | Bundled `runtime/arc_runtime.c` | C runtime source passed to `--runtime` |
 | `ArcSharpTarget` | Derived from `RuntimeIdentifier` or host RID | Compiler `--target` value (`windows`, `linux-x64`, `linux-arm64`, or `macos-arm64`) |
 | `ArcSharpVerify` | `true` in Debug, `false` in Release | Passes `--verify` to enable accounting, checking mode, and leak reports |
-| `ArcSharpOptimization` | `0` in Debug, `2` in Release | LLVM optimisation level (`-O0` to `-O3`) |
+| `ArcSharpOptimization` | `0` in Debug, `2` in Release | LLVM and C runtime optimisation level (`-O0` to `-O3`) |
 | `ArcSharpBoundsChecks` | `true` | Passes `--no-bounds` when set to `false` |
 | `TreatWarningsAsErrors` | `false` | Passes `-Werror` when set to `true` |
 
