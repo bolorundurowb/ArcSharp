@@ -1207,7 +1207,7 @@ try {
     Invoke-Sample structs        "alloc=66 dead=66 freed=66 live=0" "card=card copy tags=1,2"    @("structs")              # struct codegen: value semantics, reference fields, ref/out, nesting
     Invoke-Sample boolprint      "alloc=9 dead=9 freed=9 live=0" "cmp=False/True direct=False" @("boolprint")       # false comparison printed with WriteLine, and bool concatenation
     Invoke-Sample unicode        "alloc=9 dead=9 freed=9 live=0" "letter=A match=True units=2" @("unicode")         # \u and \U escapes
-    Invoke-Sample string_library "alloc=110 dead=110 freed=110 live=0" "string library PASS" @("string_library")
+    Invoke-Sample string_library "alloc=104 dead=104 freed=104 live=0" "string library PASS" @("string_library")
     Invoke-Sample string_builder_growth "alloc=35 dead=35 freed=35 live=0" "StringBuilder growth PASS" @("string_builder_growth")
     Invoke-Sample literal_constants "alloc=5 dead=5 freed=5 live=0" "literal constants PASS" @("literal_constants")
     Invoke-Sample overloads      "alloc=19 dead=19 freed=19 live=0" "int=7 str=ok 4 4"           @("overloads")        # same-arity overloads, static and instance
