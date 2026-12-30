@@ -16,7 +16,7 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 | `-o <base>` | The first input's name, in the current directory | Output path **without** an extension. The compiler adds `.ll`, `.exe`, `.pdb`, `.obj`, or `.o` as appropriate. |
 | `--clang <path>` | `clang` on `PATH` | Select the Clang driver that compiles the C runtime and links the native executable. |
 | `--run` | Off | Run the executable after building it. |
-| `--runtime <path>` | `runtime/arc_runtime.c` | The C runtime source to compile into the program. When copying the bundled runtime, keep the `.inc` files beside `arc_runtime.c`. The compiler first looks in the current directory, then beside the compiler. Clang compiles that translation unit once for each target and set of defines, then later links reuse the object. See [Runtime object cache](features/runtime-object-cache.md). |
+| `--runtime <path>` | `runtime/arc_runtime.c` | The C runtime source to compile into the program. When copying the bundled runtime, keep the `.inc` files beside `arc_runtime.c`. The compiler first looks in the current directory, then beside the compiler. Clang compiles that translation unit once for each target, set of defines and optimisation level, then later links reuse the object. See [Runtime object cache](features/runtime-object-cache.md). |
 | `--target windows` | Yes | Emit IR for `x86_64-pc-windows-msvc`. |
 | `--target linux-x64` | | Emit IR for `x86_64-pc-linux-gnu`. |
 | `--target linux-arm64` | | Emit IR for `aarch64-unknown-linux-gnu`. |
@@ -28,7 +28,7 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 | `--no-bounds` | Off | Leave out array bounds checks. An out-of-range index then reads or writes arbitrary memory. |
 | `--verify` | Off | Build the runtime with its accounting, checks and leak report (`-DARC_VERIFY`). The `[arc]` line, the `ARC_CHECK`, `ARC_LEAKS`, `ARC_STATS` and `ARC_SHARED_STATS` options, and the leak report exist only in such a build. The verification harness uses it. See [Verify build mode](features/verify-build-mode.md). |
 | `--lower-all` | Off | Lower every core library type, including unused ones. The default lowers a core library type when the program or the runtime needs it. See [Reachable lowering](features/reachable-lowering.md). |
-| `-O0`, `-O1`, `-O2`, `-O3` | `-O0` | The LLVM optimisation level for the object file. `-O1` and above run the LLVM optimisation pipeline in-process before the object is written. The `.ll` file contains the original IR. See [LLVM optimisation pipeline](features/optimisation-pipeline.md). |
+| `-O0`, `-O1`, `-O2`, `-O3` | `-O0` | The optimisation level for both the LLVM object and the Clang-built runtime. `-O1` and above run the LLVM optimisation pipeline in-process before the object is written. The `.ll` file contains the original IR. See [LLVM optimisation pipeline](features/optimisation-pipeline.md). |
 | `--nowarn <code>` | None | Suppress a warning across all inputs before `-Werror` applies. Repeat for multiple codes. |
 | `-Werror` | Off | Treat warnings as errors. |
 | `--server` | Off | Keep the compiler process alive and accept JSON compile requests on standard input. See [Compiler server](features/compiler-server.md). |

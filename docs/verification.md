@@ -10,13 +10,14 @@ See [Getting started](getting-started.md) for the prerequisites.
 
 The harness builds the compiler with the .NET 11 SDK selected by `global.json`,
 starts compiler servers on demand, checks one `--check --lower-all` build so unused core library types still lower,
+checks scheduler omission in synchronous churn IR and scheduler presence in an indirect async program,
 builds each sample's LLVM module in memory, writes the object file through the LLVM C API
 after running the [LLVM optimisation pipeline](features/optimisation-pipeline.md)
 (`-O2` by default; pass `-OptLevel 0` for the unoptimised build, which the
 harness also exercises by omitting the optimisation flag for two samples each
 run), and uses `clang` to link it
 with `runtime/arc_runtime.c` into a native executable. The compiler reuses a
-cached runtime object when the sources, target and defines match,
+cached runtime object when the sources, target, defines and optimisation level match,
 runs it, and checks program output, exit status,
 and ARC accounting. It checks that native sample builds leave no `.ll` file
 and that the emit-only warning checks produce one. It runs every sample with [ARC checking](features/arc-checking-mode.md)

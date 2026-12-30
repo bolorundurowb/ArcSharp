@@ -559,6 +559,21 @@ try {
         $script:fail++
     }
 
+    Write-Host "--- scheduler cleanup discovery ---"
+    foreach ($case in @(
+        @{ Name = "synchronous"; Sources = @("bench/churn.cs", "bench/types.cs"); Expected = $false },
+        @{ Name = "indirect-async"; Sources = @("samples/async_shutdown.cs"); Expected = $true }
+    )) {
+        $outBase = Join-Path $build "out/scheduler_$($case.Name)"
+        $sources = @($case.Sources | ForEach-Object { Join-Path $root $_ })
+        $run = Invoke-Captured (@($dll) + $sources + @("--emit-llvm", "--target", $Target, "-o", $outBase))
+        $schedulerPresent = $false
+        if ($run.ExitCode -eq 0 -and (Test-Path "$outBase.ll")) {
+            $schedulerPresent = [bool](Select-String -Path "$outBase.ll" -Pattern '^define .*AsyncScheduler__')
+        }
+        Write-SdkResult "scheduler/$($case.Name)" (($run.ExitCode -eq 0) -and (Test-Path "$outBase.ll") -and ($schedulerPresent -eq $case.Expected)) "scheduler present=$schedulerPresent" ($run.Out + $run.Err)
+    }
+
     Write-Host "--- server target machine reuse ---"
     # Stop after object emission deliberately. Cross-target linking depends on
     # toolchains and system libraries that are outside the host verification.
