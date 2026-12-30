@@ -562,12 +562,13 @@ asserts on purpose.
 | `enumerable_foreach` | Interface dispatch and enumerator disposal on completion, break and exception | alloc=11 dead=11 freed=11 **live=0** | `enumerable foreach PASS` |
 | `iterators` | Iterator methods and getters, repeated enumeration, `finally` on dispose, `using`, `foreach` and lambdas inside iterators, generics | alloc=120 dead=120 freed=120 **live=0** | `iterators done` |
 | `iterators_regions` | Struct, array and string locals across a `yield`, nested `try` regions, an exception caught inside an iterator, recursion | alloc=99 dead=99 freed=99 **live=0** | `regions done` |
-| `linq_basic` | Filters, projections, set operators, quantifiers, element access, aggregates and conversions | alloc=1007 dead=1007 freed=1007 **live=0** | `linq basic PASS` |
+| `linq_basic` | Filters, projections, set operators, quantifiers, element access, aggregates and conversions | alloc=987 dead=987 freed=987 **live=0** | `linq basic PASS` |
 | `linq_ordering` | `OrderBy` and `ThenBy` over primitives, strings, `IComparable` classes and `IComparer` keys, and a stable sort | alloc=899 dead=899 freed=899 **live=0** | `linq ordering PASS` |
 | `linq_grouping_joins` | `GroupBy`, `ToLookup`, `Join`, `GroupJoin` and `ToDictionary` | alloc=683 dead=683 freed=683 **live=0** | `linq grouping joins PASS` |
 | `linq_query` | Query syntax, transparent identifiers, captured variables and anonymous types | alloc=1327 dead=1327 freed=1327 **live=0** | `linq query PASS` |
 | `linq_lifetime` | Early exit disposes the source, finalisers run at the last release, and execution is deferred | alloc=212 dead=212 freed=212 **live=0** | `linq lifetime PASS` |
-| `linq_errors` | Empty and null sequences, bad ranges and overflow raise the .NET exceptions | alloc=355 dead=355 freed=355 **live=0** | `linq errors PASS` |
+| `linq_errors` | Empty and null sequences, bad ranges and overflow raise the .NET exceptions | alloc=350 dead=350 freed=350 **live=0** | `linq errors PASS` |
+| `collection_fastpaths` | Single-probe colliding inserts, collection count and indexing, independent materialisation, custom comparers, deferred and one-shot enumeration, disposal and errors | alloc=113 dead=113 freed=113 **live=0** | `collection fastpaths PASS` |
 | `checked_arithmetic` | Checked integral overflow and conversions, catchable exceptions, and nested unchecked arithmetic | alloc=13 dead=13 freed=13 **live=0** | `checked PASS` |
 | `bitwise` | Eager Boolean operators, masked shifts, signed and unsigned shifts, and compound updates | alloc=1 dead=1 freed=1 **live=0** | `bitwise PASS` |
 | `numeric_compound` | One evaluation of an update target, numeric promotion, and auto-property updates including string concatenation | alloc=10 dead=10 freed=10 **live=0** | `compound PASS` |

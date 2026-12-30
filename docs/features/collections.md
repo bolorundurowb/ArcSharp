@@ -131,9 +131,24 @@ The collections store their elements in ordinary arrays:
   non-negative hash taken modulo the bucket count. Entries stay in insertion
   order until a resize, when the arrays are rebuilt without the removed
   entries. A removed entry leaves a hole until then.
-- `HashSet<T>` is a `Dictionary<T, bool>` that ignores the value.
+- `HashSet<T>` is a `Dictionary<T, bool>` that ignores the value. `Add` uses
+  the dictionary's single-probe `TryAdd` path, including duplicate detection.
 - `Queue<T>` is a ring buffer that doubles when full.
 - `Stack<T>` is an array with a count that doubles when full.
+
+## Insertion and resizing measurements
+
+In `bench/collection_fastpaths.cs`, 1024 distinct colliding keys followed by
+1024 duplicate insertions required 3072 hash calls and 97792 equality calls
+before the single-probe change, and 2048 hash calls and 65536 equality calls
+after it. Allocations stayed at 2130. The median native execution time fell
+from 30.28 ms to 24.12 ms in five warmed Windows x64 `-O2 --verify` runs.
+
+Growing a dictionary from capacity four to 4096 entries allocated 88 objects
+in both builds, compared with 29 when constructed with capacity 4096. Median
+elapsed times were 13.77 / 13.81 ms for growth and 13.02 / 15.38 ms for the
+pre-sized dictionary (before / after). Resizing is unchanged; its allocation
+cost is recorded for future investigation. Every run finished with `live=0`.
 
 ## Limits
 

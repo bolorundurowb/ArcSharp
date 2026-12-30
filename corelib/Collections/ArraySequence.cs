@@ -15,6 +15,17 @@ internal sealed class ArraySequence<T> : IEnumerable<T>
         _items = items;
     }
 
+    internal int Count => _items.Length;
+
+    internal T this[int index] => _items[index];
+
+    internal T[] Snapshot()
+    {
+        T[] result = new T[_items.Length];
+        ArrayOps.Copy(_items, result, _items.Length);
+        return result;
+    }
+
     public IEnumerator<T> GetEnumerator()
     {
         return new ArraySequenceEnumerator<T>(_items);
