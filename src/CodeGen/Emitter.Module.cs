@@ -25,9 +25,9 @@ public sealed partial class Emitter
                 _debugBuilder.DIBuilderFinalize();
             }
 
+            InternaliseSymbols(module);
             if (_library)
             {
-                HideInternalSymbols(module);
                 EmitNativeExports(context, module);
             }
             else
@@ -232,13 +232,15 @@ public sealed partial class Emitter
         builder.BuildRet(result);
     }
 
-    private static void HideInternalSymbols(LLVMModuleRef module)
+    // The entry point and the native exports are added afterwards and stay
+    // external. LLVM can then drop a definition that nothing refers to.
+    private static void InternaliseSymbols(LLVMModuleRef module)
     {
         for (var fn = module.FirstFunction; fn.Handle != IntPtr.Zero; fn = fn.NextFunction)
         {
             if (!fn.IsDeclaration && fn.Linkage == LLVMLinkage.LLVMExternalLinkage)
             {
-                fn.Visibility = LLVMVisibility.LLVMHiddenVisibility;
+                fn.Linkage = LLVMLinkage.LLVMInternalLinkage;
             }
         }
 
@@ -246,7 +248,7 @@ public sealed partial class Emitter
         {
             if (!g.IsDeclaration && g.Linkage == LLVMLinkage.LLVMExternalLinkage)
             {
-                g.Visibility = LLVMVisibility.LLVMHiddenVisibility;
+                g.Linkage = LLVMLinkage.LLVMInternalLinkage;
             }
         }
     }
