@@ -45,9 +45,9 @@ The accounting line is `[arc] alloc=57 dead=57 freed=57 live=0`.
 The operators are ordinary C# source in `corelib/Linq/`. The compiler embeds
 them and compiles them with every program, in the same way as the collections
 (see [Core library sources](core-library.md)). They are extension methods over
-`IEnumerable<T>`, and each one is an iterator, so the work waits until the
-result is enumerated, as it does in .NET. Arguments are checked when the
-operator is called, not when the result is enumerated.
+`IEnumerable<T>`. Sequence-producing iterator operators defer work until
+enumeration, and terminal operators evaluate immediately. Arguments are checked
+when the operator is called.
 
 | Group | Operators |
 |---|---|
@@ -129,6 +129,41 @@ as the sort finishes, so they are released at the same point every time.
 of parent objects. A chain would put a field of its own type in the class, and
 `ARC3100` would then report a possible cycle.
 
+### Collection fast paths
+
+Parameterless `Count`, `LongCount` and `Any` use a known collection count.
+`First`, `Last`, `ElementAt` and their `OrDefault` variants use indexed access
+when the source is an array, `IList<T>` or `IReadOnlyList<T>`. The ordinary
+`Contains` overload delegates to `ICollection<T>.Contains` when available,
+so a collection's own equality policy applies. The comparer overload still
+enumerates with the supplied comparer.
+
+`ToArray` and `ToList` allocate exactly the known element count and copy the
+source. The list takes ownership of its fresh backing array. Other sequences
+retain the single-pass enumerating fallback; predicates and deferred operators
+retain their ordinary evaluation and disposal behaviour. All copies are shallow
+snapshots with independent storage and normal ARC ownership of each element.
+
+#### Measurements
+
+`bench/collection_fastpaths.cs` compares the original and optimised compiler
+on Windows x64, native `-O2 --verify`, with checking and leak tracing disabled.
+The elapsed times are medians of five runs after one warm-up, including process
+startup. All runs produced matching checksums and `live=0`.
+
+| Workload | Before (ms) | After (ms) | Allocations before / after |
+|---|---:|---:|---:|
+| Array reads, 4096 elements, 500 rounds | 802.09 | 13.27 | 6028 / 3028 |
+| List reads, 4096 elements, 500 rounds | 1554.36 | 14.84 | 6027 / 3027 |
+| Array materialisation, 2048 elements, 64 rounds | 87.23 | 17.81 | 1756 / 348 |
+| List materialisation, 2048 elements, 64 rounds | 121.69 | 23.32 | 1755 / 347 |
+| Repeated empty arrays and sequences, 1000 rounds | 12.11 | 12.92 | 3022 / 3022 |
+
+The read workload calls six terminal operators per round and saves one enumerator
+allocation per operation. Materialisation calls both `ToArray` and `ToList` each
+round. Repeated empty allocations remain a measured opportunity for future work;
+changing shared empty storage would require a separate lifetime decision.
+
 ### Lifetime
 
 Every iterator is an ordinary ARC object. A `foreach` over a LINQ result
@@ -182,6 +217,7 @@ Each sample prints a distinct `PASS` line and ends with `live=0`.
 | `linq_query` | Query syntax, transparent identifiers, captured variables and anonymous types |
 | `linq_lifetime` | Early exit disposes the source, finalisers run at the last release, and execution is deferred |
 | `linq_errors` | Empty and null sequences, bad ranges and overflow raise the .NET exceptions |
+| `collection_fastpaths` | Collection counts, indexed reads, exact-sized copies, comparers, deferred and single-use sources, exceptions and disposal |
 
 Five negative samples check the rejections: `linq_cast` (`ARC3001`, because
 `Cast<long>` is not a class element type), `linq_thenby_unordered` (`CS1061`),

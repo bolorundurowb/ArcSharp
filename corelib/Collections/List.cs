@@ -23,6 +23,15 @@ public sealed class List<T> : IList<T>, IReadOnlyList<T>
         _items = new T[capacity];
     }
 
+    private List(T[] items)
+    {
+        _items = items;
+        _count = items.Length;
+    }
+
+    // The source is a freshly materialised array owned by the new list.
+    internal static List<T> FromArray(T[] items) => new List<T>(items);
+
     public int Count => _count;
 
     public int Capacity => _items.Length;

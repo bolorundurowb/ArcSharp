@@ -1103,7 +1103,7 @@ try {
     $script:parallelEnabled = $true
     Invoke-Sample process_async_args "alloc=7 dead=7 freed=7 live=0" "async arguments=0" @("process_async_args")
     Invoke-Sample files_and_text "alloc=341 dead=341 freed=341 live=0" "lines=12 sum=66 replaced=3 strict=True parse=True cmp=True ex=True" @("files_and_text")
-    Invoke-Sample time_and_json "alloc=386 dead=386 freed=386 live=0" "time_and_json PASS sum=1249975000" @("time_and_json")
+    Invoke-Sample time_and_json "alloc=382 dead=382 freed=382 live=0" "time_and_json PASS sum=1249975000" @("time_and_json")
     foreach ($parallelCase in @(
         @{ Name = "m17_publication"; Expected = "m17_publication PASS len=33"; ExpectShared = $true },
         @{ Name = "m17_safe_acquisition"; Expected = "m17_safe_acquisition PASS observed=second:second"; ExpectShared = $true },
@@ -1279,12 +1279,13 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Invoke-Sample exceptions_finaliser "alloc=32 dead=32 freed=32 live=0" "exceptions finaliser PASS" @("exceptions_finaliser") # a throwing finaliser is reported and teardown continues
     Invoke-Sample collections "alloc=270 dead=270 freed=270 live=0" "collections PASS" @("collections") # List, Dictionary, HashSet, Queue, Stack; element equality and hashing; removal releases at once
     Invoke-Sample collection_enumeration "alloc=38 dead=38 freed=38 live=0" "collection enumeration PASS" @("collection_enumeration")
-    Invoke-Sample linq_basic "alloc=1007 dead=1007 freed=1007 live=0" "linq basic PASS" @("linq_basic") # filters, projections, set operators, quantifiers, element access, aggregates, conversions
+    Invoke-Sample linq_basic "alloc=987 dead=987 freed=987 live=0" "linq basic PASS" @("linq_basic") # filters, projections, set operators, quantifiers, element access, aggregates, conversions
     Invoke-Sample linq_ordering "alloc=899 dead=899 freed=899 live=0" "linq ordering PASS" @("linq_ordering") # OrderBy and ThenBy over primitives, strings, IComparable classes and IComparer keys; the sort is stable
     Invoke-Sample linq_grouping_joins "alloc=683 dead=683 freed=683 live=0" "linq grouping joins PASS" @("linq_grouping_joins") # GroupBy, ToLookup, Join, GroupJoin and ToDictionary
     Invoke-Sample linq_query "alloc=1327 dead=1327 freed=1327 live=0" "linq query PASS" @("linq_query") # query syntax, transparent identifiers, captures, and anonymous types
     Invoke-Sample linq_lifetime "alloc=212 dead=212 freed=212 live=0" "linq lifetime PASS" @("linq_lifetime") # early exit disposes the source, finalisers run at the last release, deferred execution
-    Invoke-Sample linq_errors "alloc=355 dead=355 freed=355 live=0" "linq errors PASS" @("linq_errors") # empty and null sequences, ranges and overflow raise the .NET exceptions
+    Invoke-Sample linq_errors "alloc=350 dead=350 freed=350 live=0" "linq errors PASS" @("linq_errors") # empty and null sequences, ranges and overflow raise the .NET exceptions
+    Invoke-Sample collection_fastpaths "alloc=113 dead=113 freed=113 live=0" "collection fastpaths PASS" @("collection_fastpaths")
     Invoke-Sample async_tasks "alloc=20 dead=20 freed=20 live=0" "async tasks PASS" @("async_tasks") 17
     Invoke-Sample async_control "alloc=125 dead=125 freed=125 live=0" "async control PASS" @("async_control")
     Invoke-Sample async_dispatch "alloc=25 dead=25 freed=25 live=0" "async dispatch PASS" @("async_dispatch")
@@ -1296,17 +1297,18 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Invoke-Sample m18_shutdown_unhandled "alloc=27 dead=27 freed=27 live=0" "" @("m18_shutdown_unhandled") 70 -Balanced -Environment @{ ARC_CHECK = "1" }
     Invoke-Sample m18_cli_async "alloc=302 dead=302 freed=302 live=0" "m18 cli async PASS bytes=35" @("m18_cli_async") -Balanced -Environment @{ ARC_CHECK = "1" }
     Invoke-Sample m19_numerics "alloc=37 dead=36 freed=36 live=1" "m19 numerics PASS" @("m19_numerics")
-    Invoke-Sample m19_strings "alloc=503 dead=500 freed=500 live=3" "m19 strings PASS" @("m19_strings")
+    Invoke-Sample m19_strings "alloc=496 dead=493 freed=493 live=3" "m19 strings PASS" @("m19_strings")
+    Invoke-Sample unicode_text_fastpaths "live=3" "unicode_text_fastpaths PASS" @("unicode_text_fastpaths") -Live 3
     Invoke-Sample m19_collections "alloc=95 dead=95 freed=95 live=0" "m19 collections PASS" @("m19_collections")
     Invoke-Sample range_sort "alloc=46 dead=46 freed=46 live=0" "range sort PASS" @("range_sort")
     Invoke-Sample m19_files "alloc=643 dead=643 freed=643 live=0" "m19 files PASS" @("m19_files") -Balanced
     Invoke-Sample m19_regressions "balanced" "m19 regressions PASS" @("m19_regressions") -Balanced
-    Invoke-Sample m19_json "alloc=603 dead=603 freed=603 live=0" "m19 json PASS" @("m19_json")
+    Invoke-Sample m19_json "alloc=597 dead=597 freed=597 live=0" "m19 json PASS" @("m19_json")
     Invoke-Sample m19_sync "alloc=261 dead=261 freed=261 live=0" "m19 sync PASS" @("m19_sync") -Balanced
     Invoke-Sample m19_transform "alloc=844 dead=844 freed=844 live=0" "m19 transform PASS sum=50" @("m19_transform") -Balanced -Environment @{ ARC_CHECK = "1" }
     Invoke-Sample m20_net_foundations "live=10" "m20 net foundations PASS" @("m20_net_foundations") -Live 10
     Invoke-Sample m20_sockets "live=10" "m20 sockets PASS" @("m20_sockets") -Live 10
-    Invoke-Sample m20_uri "live=3" "m20 uri PASS" @("m20_uri") -Live 3
+    Invoke-Sample m20_uri "live=0" "m20 uri PASS" @("m20_uri") -Live 0
 
     function Start-NetworkFixture {
         param([string] $Script, [string] $ReadyFile, [string[]] $FixtureArguments)
@@ -1351,9 +1353,9 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     $httpStopFile = Join-Path $httpDir "stop"
     $httpFixture = Start-NetworkFixture "tools/http-client-fixture.ps1" $httpPortFile @("-PortFile", $httpPortFile, "-StopFile", $httpStopFile)
     $httpPort = [IO.File]::ReadAllText($httpPortFile).Trim()
-    Invoke-Sample m20_http_client "live=3" "m20 http client PASS" @("m20_http_client") -Live 3 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTP_PORT = $httpPort }
-    Invoke-Sample m20_http "live=3" "m20 http PASS" @("m20_http") -Live 3 -Environment @{ ARC_CHECK = "1" }
-    Invoke-Sample m20_http_json "live=3" "m20 http json PASS" @("m20_http_json") -Live 3 -Environment @{ ARC_CHECK = "1" }
+    Invoke-Sample m20_http_client "live=0" "m20 http client PASS" @("m20_http_client") -Live 0 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTP_PORT = $httpPort }
+    Invoke-Sample m20_http "live=0" "m20 http PASS" @("m20_http") -Live 0 -Environment @{ ARC_CHECK = "1" }
+    Invoke-Sample m20_http_json "live=0" "m20 http json PASS" @("m20_http_json") -Live 0 -Environment @{ ARC_CHECK = "1" }
     Complete-ParallelWork
     Stop-NetworkFixture $httpFixture $httpPortFile $httpStopFile
     $httpsDir = Join-Path $build "https"
@@ -1365,8 +1367,8 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     $httpsPort = [IO.File]::ReadAllText($httpsPortFile).Trim()
     Invoke-Sample m20_tls "live=0" "m20 tls PASS" @("m20_tls") -Live 0 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $httpsPort; ARCSHARP_TLS_TEST_ROOT = $httpsCertFile }
     Invoke-Sample m20_tls_reject "live=0" "m20 tls reject PASS" @("m20_tls") -Live 0 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $httpsPort; ARCSHARP_HTTPS_EXPECT_FAILURE = "1" }
-    Invoke-Sample m20_https "live=3" "m20 https PASS" @("m20_https") -Live 3 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $httpsPort; ARCSHARP_TLS_TEST_ROOT = $httpsCertFile }
-    Invoke-Sample m20_https_reject "live=3" "m20 https reject PASS" @("m20_https") -Live 3 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $httpsPort; ARCSHARP_HTTPS_EXPECT_FAILURE = "1" }
+    Invoke-Sample m20_https "live=0" "m20 https PASS" @("m20_https") -Live 0 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $httpsPort; ARCSHARP_TLS_TEST_ROOT = $httpsCertFile }
+    Invoke-Sample m20_https_reject "live=0" "m20 https reject PASS" @("m20_https") -Live 0 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $httpsPort; ARCSHARP_HTTPS_EXPECT_FAILURE = "1" }
     Complete-ParallelWork
     Stop-NetworkFixture $httpsFixture $httpsPortFile $httpsStopFile
     $mismatchDir = Join-Path $build "https-mismatch"
@@ -1377,7 +1379,7 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     $mismatchFixture = Start-NetworkFixture "tools/https-fixture.ps1" $mismatchPortFile @("-PortFile", $mismatchPortFile, "-CertFile", $mismatchCertFile, "-StopFile", $mismatchStopFile, "-Mismatch")
     $mismatchPort = [IO.File]::ReadAllText($mismatchPortFile).Trim()
     Invoke-Sample m20_tls_mismatch "live=0" "m20 tls reject PASS" @("m20_tls") -Live 0 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $mismatchPort; ARCSHARP_TLS_TEST_ROOT = $mismatchCertFile; ARCSHARP_HTTPS_EXPECT_FAILURE = "1" }
-    Invoke-Sample m20_https_mismatch "live=3" "m20 https reject PASS" @("m20_https") -Live 3 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $mismatchPort; ARCSHARP_TLS_TEST_ROOT = $mismatchCertFile; ARCSHARP_HTTPS_EXPECT_FAILURE = "1" }
+    Invoke-Sample m20_https_mismatch "live=0" "m20 https reject PASS" @("m20_https") -Live 0 -Environment @{ ARC_CHECK = "1"; ARCSHARP_HTTPS_PORT = $mismatchPort; ARCSHARP_TLS_TEST_ROOT = $mismatchCertFile; ARCSHARP_HTTPS_EXPECT_FAILURE = "1" }
     Complete-ParallelWork
     Stop-NetworkFixture $mismatchFixture $mismatchPortFile $mismatchStopFile
     $dotnetDir = Join-Path $build "dotnet-net"
@@ -1390,7 +1392,7 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
         $parts = $line.Split("=")
         if ($parts.Length -eq 2) { $dotnetPorts[$parts[0]] = $parts[1] }
     }
-    Invoke-Sample m20_dotnet_client "live=13" "m20 dotnet client PASS" @("m20_dotnet_client") -Live 13 -Environment @{
+    Invoke-Sample m20_dotnet_client "live=10" "m20 dotnet client PASS" @("m20_dotnet_client") -Live 10 -Environment @{
         ARC_CHECK = "1"
         ARCSHARP_DOTNET_HTTP_PORT = $dotnetPorts["http"]
         ARCSHARP_DOTNET_TCP_PORT = $dotnetPorts["tcp"]
@@ -1471,7 +1473,7 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
                 $arcStdout = $arcOut.GetAwaiter().GetResult()
                 $arcStderr = $arcErr.GetAwaiter().GetResult()
                 $arcLine = ($arcStderr -split "`r?`n" | Where-Object { $_ -match '\[arc\] alloc=' }) -join ""
-                $arcServerOk = ($arcServer.ExitCode -eq 0) -and ($httpBody -eq "hello-from-arcsharp") -and ($tcpText -eq "hello-tcp") -and ($udpText -eq "hello-udp") -and ($arcStdout -match "m20 arc server PASS") -and ($arcLine -cmatch '^\[arc\] alloc=(\d+) dead=(\d+) freed=\2 live=13$') -and ($arcStderr -notmatch '\[arc-check\]')
+                $arcServerOk = ($arcServer.ExitCode -eq 0) -and ($httpBody -eq "hello-from-arcsharp") -and ($tcpText -eq "hello-tcp") -and ($udpText -eq "hello-udp") -and ($arcStdout -match "m20 arc server PASS") -and ($arcLine -cmatch '^\[arc\] alloc=(\d+) dead=(\d+) freed=\2 live=10$') -and ($arcStderr -notmatch '\[arc-check\]')
                 $arcServerDetail = "exit=$($arcServer.ExitCode) $arcLine"
                 $arcServerOutput = $arcStdout + $arcStderr
             }

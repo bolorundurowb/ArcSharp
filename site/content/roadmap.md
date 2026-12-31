@@ -1,11 +1,11 @@
 ---
 title: Roadmap
-description: Settled architectural decisions, the compatibility target, completed milestones M1 through M20, planned bare-metal support and future priorities.
+description: Settled architectural decisions, the compatibility target, completed milestones M1 through M20, planned bare-metal support, Rust runtime migration and future priorities.
 ---
 
 # Roadmap
 
-ArcSharp develops towards a defined **compatibility target**. Milestones **M1 through M20 are complete**. M21 plans freestanding and bare-metal support.
+ArcSharp develops towards a defined **compatibility target**. Milestones **M1 through M20 are complete**. M21 plans freestanding and bare-metal support. M22 plans the migration of the runtime to Rust.
 
 ## Settled architectural decisions
 
@@ -44,6 +44,7 @@ ArcSharp develops towards a defined **compatibility target**. Milestones **M1 th
 | **[M19 — Core library completeness](#m19-core-library-completeness)** | Numerics, strings, utilities, collections, arrays, memory, files, typed JSON and synchronisation | Complete |
 | **[M20 — Networking](#m20-networking)** | DNS, TCP/UDP sockets, URI, TLS, HTTP client and HTTP server | Complete |
 | **[M21 — Freestanding and bare-metal support](#m21-freestanding-and-bare-metal-support)** | Single-core AArch64 firmware, freestanding ARC runtime and board support | Planned |
+| **[M22 — Rust runtime migration](#m22-rust-runtime-migration)** | Rust runtime for hosted and freestanding targets with ABI and ARC parity | Planned |
 
 M16 targets a command-line tool that processes files larger than its read buffer and writes a machine-readable report. Verification covers output, diagnostics, deterministic handle cleanup and ARC accounting on success and failure.
 
@@ -120,6 +121,23 @@ HTTP/2, HTTP/3, HTTPS server hosting and the full ASP.NET Core framework remain 
 The milestone is complete when supported C# firmware boots and runs in QEMU and on a documented physical board with balanced ARC accounting and no operating system dependencies. Managed interrupt handlers, multicore scheduling, 32-bit targets and RTOS integration are outside the initial scope.
 
 See the [detailed M21 implementation plan](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/roadmap.md#m21--freestanding-and-bare-metal-support).
+
+## M22 — Rust runtime migration {#m22-rust-runtime-migration}
+
+**Planned.** Replace the entire C runtime with Rust, preserving the LLVM/C ABI, object layouts, supported C# behaviour and ARC guarantees across hosted and freestanding targets.
+
+1. Establish the ABI, behavioural and benchmark baseline.
+2. Integrate Cargo static libraries, release and verification builds, SDK packaging and the freestanding `no_std` profile.
+3. Incrementally migrate numerics, text, I/O, networking, TLS, arrays, reflection, threads and asynchronous I/O.
+4. Migrate exceptions, allocation, strong and weak ownership, finalisation and concurrent publication, with documented unsafe memory and ABI boundaries.
+5. Compare C and Rust builds using exact output, ARC counts, diagnostics and exit codes. Check layouts, concurrent interleavings, runtime tests and supported sanitisers.
+6. Retire the C implementation, update tooling and documentation, and record verification and benchmark results.
+
+Preserve the 24-byte header and 8-byte slots, owned reference transfers, weak promotion, deterministic derived-before-base finalisation, iterative teardown, exception cleanup, permanent shared mode and safe concurrent acquisition. Visible cycles continue to warn and deliberately leak if ignored.
+
+The milestone is complete when Rust is the sole runtime implementation and all supported profiles pass verification, including native library consumers on all four hosted targets and M21 emulator and hardware fixtures. Record exact ARC accounting and five-run GC comparison medians.
+
+See the [detailed M22 implementation plan](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/roadmap.md#m22--rust-runtime-migration).
 
 ## Future priorities
 

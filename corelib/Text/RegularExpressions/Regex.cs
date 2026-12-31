@@ -243,7 +243,7 @@ namespace System.Text.RegularExpressions
                 _input = input;
                 _starts = new int[regex._groupCount];
                 _ends = new int[regex._groupCount];
-                _watch = Stopwatch.StartNew();
+                _watch = regex._matchTimeout != InfiniteMatchTimeout ? Stopwatch.StartNew() : null;
                 _frames = new Frame[16];
             }
 
@@ -537,7 +537,7 @@ namespace System.Text.RegularExpressions
                     throw new RegexMatchTimeoutException();
                 }
 
-                if (_regex._matchTimeout != InfiniteMatchTimeout
+                if (_watch != null
                     && _watch.ElapsedMilliseconds > _regex._matchTimeout.Ticks / TimeSpan.TicksPerMillisecond)
                 {
                     throw new RegexMatchTimeoutException();
