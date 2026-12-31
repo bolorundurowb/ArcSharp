@@ -104,6 +104,7 @@ for supported constructs and known issues.
 - [Shared CI checks](features/shared-ci-checks.md)
 - [Runtime object cache](features/runtime-object-cache.md)
 - [Parallel verification](features/parallel-verify.md)
+- [Inline runtime checks](features/inline-runtime-checks.md)
 - [Debug information and allocation stacks](features/debug-information.md)
 - [Native platform targets](features/native-targets.md)
 - [Cancel superseded CI runs](features/cancel-superseded-ci.md)

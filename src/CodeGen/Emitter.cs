@@ -159,8 +159,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         Declare("arc_stack_array_size", "i64", "i64", "i64");
         Declare("arc_stack_array_init", "void", "ptr", "i64", "i64", "ptr");
         Declare("arc_array_slice_new", "ptr", "ptr", "i64", "ptr");
-        Declare("arc_array_length", "i64", "ptr");
-        Declare("arc_bounds_check", "void", "ptr", "i64");
+        DeclareFailureHelper("arc_bounds_check", "ptr", "i64");
         Declare("arc_array_store_check", "void", "ptr", "i64", "ptr");
         Declare("arc_str_lit", "ptr", "ptr", "i64", "ptr");
         Declare("arc_str_literal", "ptr", "ptr", "i64", "ptr");
@@ -341,10 +340,10 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         Declare("arc_throw", "void", "ptr");
         Declare("arc_unhandled", "void");
         Declare("arc_finaliser_exception", "void", "ptr");
-        Declare("arc_null_check", "void", "ptr");
+        DeclareFailureHelper("arc_null_check", "ptr");
         Declare("arc_cast_check", "void", "ptr", "ptr");
-        Declare("arc_div_check", "void", "i64", "i64", "i32");
-        Declare("arc_overflow_check", "void", "i32");
+        DeclareFailureHelper("arc_div_check", "i64", "i64", "i32");
+        DeclareFailureHelper("arc_overflow_check", "i32");
         Declare("arc_dec_set", "void", "ptr", "i64", "i64");
         Declare("arc_dec_add", "void", "ptr", "ptr", "ptr");
         Declare("arc_dec_sub", "void", "ptr", "ptr", "ptr");
@@ -1426,6 +1425,24 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         string unwindL = L("exc"), continueL = L("cont");
         Branch(has, unwindL, continueL);
         Label(unwindL);
+        EmitUnwind(extra);
+        Label(continueL);
+    }
+
+    // The runtime helper repeats the failed test and raises the exception, so
+    // only the failure path calls it and the success path reads no flag.
+    private void EmitFailureCheck(string failed, string helper, Argument[] arguments)
+    {
+        string failL = L("fail"), continueL = L("cont");
+        Branch(failed, failL, continueL);
+        Label(failL);
+        Call(helper, arguments);
+        EmitUnwind();
+        Label(continueL);
+    }
+
+    private void EmitUnwind(IEnumerable<string>? extra = null)
+    {
         if (extra != null)
         {
             foreach (var value in extra)
@@ -1451,7 +1468,6 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         }
 
         Jump(UnwindTarget());
-        Label(continueL);
     }
 
     private bool NeedsNullCheck(BoundExpr receiver) =>
@@ -1465,9 +1481,11 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             return;
         }
 
-        Call("arc_null_check", [new("ptr", value)]);
-        EmitPendingCheck();
+        EmitNullCheck(value);
     }
+
+    private void EmitNullCheck(string value) =>
+        EmitFailureCheck(Compare(LLVMIntPredicate.LLVMIntEQ, "ptr", value, "null"), "arc_null_check", [new("ptr", value)]);
 
     private List<string> BeginPins()
     {
@@ -1982,8 +2000,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 var address = Extract("%ManagedRef", pair, 0);
                 var owner = Extract("%ManagedRef", pair, 1);
                 PinOwner(pins, owner);
-                Call("arc_null_check", [new("ptr", address)]);
-                EmitPendingCheck();
+                EmitNullCheck(address);
                 return address;
             }
             case BoundFieldAccess { Field.IsStatic: true } fa:
@@ -2236,10 +2253,13 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var recv = EmitR(len.Receiver);
         TrackReferenceTemp(len.Receiver, recv);
         EmitNullCheck(len.Receiver, recv);
-        var function = len.IsString ? "arc_str_length" : "arc_array_length";
-        var l = Call(function, [new("ptr", recv)]);
-        return Cast(LLVMOpcode.LLVMTrunc, "i64", l, "i32");
+        return Cast(LLVMOpcode.LLVMTrunc, "i64", LoadLength(recv), "i32");
     }
+
+    // Arrays and strings both keep their length at offset 24. The caller has
+    // already proved that the reference is not null.
+    private string LoadLength(string reference) =>
+        Load("i64", Gep("i8", reference, [new("i64", "24")]));
 
     private string EmitStringOp(BoundStringOp text)
     {
@@ -3196,14 +3216,26 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
     {
         if (forceBounds || (checkBounds && _boundsChecks))
         {
-            Call("arc_bounds_check", [new("ptr", arr), new("i64", i64)]);
-            EmitPendingCheck();
+            EmitBoundsCheck(arr, i64);
         }
 
         var mul = Binary(LLVMOpcode.LLVMMul, "i64", i64, $"{Math.Max(8, elem.SlotSize)}");
         var off = Binary(LLVMOpcode.LLVMAdd, "i64", mul, "48");
         var p = Gep("i8", arr, [new("i64", off)]);
         return p;
+    }
+
+    private void EmitBoundsCheck(string array, string index)
+    {
+        string lengthL = L("bounds"), failL = L("fail"), continueL = L("cont");
+        Branch(Compare(LLVMIntPredicate.LLVMIntEQ, "ptr", array, "null"), failL, lengthL);
+        Label(lengthL);
+        // A length is never negative, so the unsigned test also rejects a negative index.
+        Branch(Compare(LLVMIntPredicate.LLVMIntUGE, "i64", index, LoadLength(array)), failL, continueL);
+        Label(failL);
+        Call("arc_bounds_check", [new("ptr", array), new("i64", index)]);
+        EmitUnwind();
+        Label(continueL);
     }
 
     private string EmitIndexRead(BoundIndex ix)
@@ -3313,21 +3345,29 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         {
             // Hardware division traps on zero and on the minimum value divided
             // by -1. The runtime turns both into exceptions.
+            var type = $"i{bits}";
+            var failed = Compare(LLVMIntPredicate.LLVMIntEQ, type, right, "0");
+            if (!unsigned)
+            {
+                var minimum = bits == 64 ? long.MinValue : int.MinValue;
+                var overflowed = Binary(LLVMOpcode.LLVMAnd, "i1",
+                    Compare(LLVMIntPredicate.LLVMIntEQ, type, right, "-1"),
+                    Compare(LLVMIntPredicate.LLVMIntEQ, type, left, $"{minimum}"));
+                failed = Binary(LLVMOpcode.LLVMOr, "i1", failed, overflowed);
+            }
+
             var widen = unsigned ? LLVMOpcode.LLVMZExt : LLVMOpcode.LLVMSExt;
             var wideLeft = bits == 64 ? left : Cast(widen, "i32", left, "i64");
             var wideRight = bits == 64 ? right : Cast(widen, "i32", right, "i64");
-            Call("arc_div_check", [new("i64", wideLeft), new("i64", wideRight), new("i32", $"{(unsigned ? 0 : bits)}")]);
-            EmitPendingCheck();
+            EmitFailureCheck(failed, "arc_div_check",
+                [new("i64", wideLeft), new("i64", wideRight), new("i32", $"{(unsigned ? 0 : bits)}")]);
         }
 
         return Binary(ArithOp(op, unsigned), $"i{bits}", left, right);
     }
 
-    private void EmitOverflowCheck(string overflowed)
-    {
-        Call("arc_overflow_check", [new("i32", ZeroExtendBool(overflowed))]);
-        EmitPendingCheck();
-    }
+    private void EmitOverflowCheck(string overflowed) =>
+        EmitFailureCheck(overflowed, "arc_overflow_check", [new("i32", "1")]);
 
     // A literal divisor other than zero and -1 cannot fail.
     private static bool IsSafeDivisor(string operand) =>
