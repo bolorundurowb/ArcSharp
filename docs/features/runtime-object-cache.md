@@ -28,9 +28,10 @@ sources, the target, optimisation level, or the verify or library flags produces
 Clang uses the same requested optimisation level as the LLVM backend.
 
 Windows objects still compile with `-g` and `-gcodeview`. Linux and macOS
-library objects still compile with `-fPIC`. The linked program is unchanged:
-the same runtime, the same defines, and the same accounting in a `--verify`
-build.
+library objects still compile with `-fPIC`. Caching does not change the linked
+program: it has the same runtime, the same defines, and the same accounting in a
+`--verify` build. Each function and data object has its own section, so the
+linker can drop unused runtime code. See [Smaller native binaries](link-size.md).
 
 `--emit-llvm` and `--check` do not compile the runtime.
 

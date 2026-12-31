@@ -117,7 +117,8 @@ opaque side effect because the ARC runtime functions are unattributed
 [LLVM C API object writer](features/llvm-c-api.md) and
 [LLVM optimisation pipeline](features/optimisation-pipeline.md). Use
 `--emit-llvm` to print the unoptimised module as `.ll`. Clang compiles
-the runtime and links it with the object file.
+the runtime and links it with the object file. The linker drops
+[unused runtime code](features/link-size.md).
 
 Roslyn parses and binds, and the lowering builds the same bound tree the
 emitter consumes. The lifetime pass analyses that tree before emission. The
