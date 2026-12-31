@@ -49,6 +49,7 @@ for supported constructs and known issues.
 - [Discarded assignments and stable reads](features/discarded-assignments.md)
 - [Deterministic finalisers](features/finalisers.md)
 - [Exceptions](features/exceptions.md)
+- [Empty teardown and interface tables](features/empty-teardown.md)
 - [Post-test loops, loop branches, and array iteration](features/do-while.md)
 - [Numeric updates](features/increment.md)
 - [Bitwise operators and shifts](features/bitwise.md)

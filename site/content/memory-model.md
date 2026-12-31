@@ -69,6 +69,8 @@ class Program
 
 Under .NET, the same program typically prints `alive: 1` twice until a GC occurs. Under ArcSharp, the second line is always `released`.
 
+The compiler omits empty teardown helpers. Inherited reference fields, weak slots, managed owners and nested structs still participate in cleanup. A class with no fields can still run a finaliser inherited from its base.
+
 ## Finalisation
 
 Finalisation is deterministic and synchronous:

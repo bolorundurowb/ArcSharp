@@ -96,7 +96,10 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
 
             if (t.Kind == TypeKind.Class)
             {
-                Declare($"{t.Name}__deinit", "void", "ptr");
+                if (NeedsTeardown(t))
+                {
+                    Declare($"{t.Name}__deinit", "void", "ptr");
+                }
                 if (t.Finaliser != null)
                 {
                     Declare($"{t.Name}__finalisers", "void", "ptr");
@@ -105,7 +108,10 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             else if (t.Kind == TypeKind.Struct)
             {
                 Declare($"{t.Name}__copy", "void", "ptr", "ptr");
-                Declare($"{t.Name}__drop", "void", "ptr");
+                if (NeedsTeardown(t))
+                {
+                    Declare($"{t.Name}__drop", "void", "ptr");
+                }
             }
         }
 
@@ -411,12 +417,24 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         return EmitConstantTable($"@{type.Name}__slots", "%ArcSlot", entries);
     }
 
+    private static bool NeedsTeardown(TypeSymbol type) =>
+        type.InstanceFields.Any(field => field.IsManagedReference || field.IsWeak ||
+            field.Type.IsReferenceType || (field.Type.Kind == TypeKind.Struct && NeedsTeardown(field.Type)));
+
+    private void DropStruct(TypeSymbol type, string address)
+    {
+        if (NeedsTeardown(type))
+        {
+            Call($"{type.Name}__drop", [new("ptr", address)]);
+        }
+    }
+
     private void EmitStructTypeInfo(TypeSymbol t)
     {
         var name = EmitTypeName(t);
         var slots = EmitSlots(t, out var count);
         DefineRecord($"@{t.Name}__ti", "%TypeInfo", false, true,
-            name, $"{t.HeapSize}", $"@{t.Name}__drop", "null", "0", "null", "0", "null",
+            name, $"{t.HeapSize}", NeedsTeardown(t) ? $"@{t.Name}__drop" : "null", "null", "0", "null", "0", "null",
             slots, $"{count}", "null", ReflectionDescriptor(t));
     }
 
@@ -446,7 +464,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             .ToArray();
         var vt = EmitConstantTable($"@{t.Name}__vtable", "ptr", vtable);
 
-        var itable = new LLVMValueRef[_program.InterfaceSelectorCount];
+        var hasSelectors = t.InterfaceMembership.Count != 0 || t.InterfaceImpl.Values.Any(method => !method.IsAbstract);
+        var itable = new LLVMValueRef[hasSelectors ? _program.InterfaceSelectorCount : 0];
         for (var selector = 0; selector < itable.Length; selector++)
         {
             var target = t.InterfaceImpl.TryGetValue(selector, out var method) && !method.IsAbstract
@@ -459,13 +478,18 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var slots = EmitSlots(t, out var slotCount);
         var chainOwner = NearestFinaliser(t);
         DefineRecord($"@{t.Name}__ti", "%TypeInfo", false, true,
-            name, $"{t.HeapSize}", $"@{t.Name}__deinit", vt, $"{vtable.Length}", it, $"{itable.Length}",
+            name, $"{t.HeapSize}", NeedsTeardown(t) ? $"@{t.Name}__deinit" : "null", vt, $"{vtable.Length}", it, $"{itable.Length}",
             t.BaseType != null ? $"@{t.BaseType.Name}__ti" : "null",
             slots, $"{slotCount}", chainOwner != null ? $"@{chainOwner.Name}__finalisers" : "null", ReflectionDescriptor(t));
 
         if (t.Finaliser != null)
         {
             EmitFinaliserChain(t);
+        }
+
+        if (!NeedsTeardown(t))
+        {
+            return;
         }
 
         BeginFunction($"{t.Name}__deinit", [new("ptr", "%self")]);
@@ -517,7 +541,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var slot = FieldAddr(selfPtr, f.Owner, f);
         if (f.Type.Kind == TypeKind.Struct)
         {
-            Call($"{f.Type.Name}__drop", [new("ptr", slot)]);
+            DropStruct(f.Type, slot);
             return;
         }
 
@@ -584,6 +608,11 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         Return();
         EndFunction();
 
+        if (!NeedsTeardown(t))
+        {
+            return;
+        }
+
         BeginFunction($"{t.Name}__drop", [new("ptr", "%p")]);
         var missing = Compare(LLVMIntPredicate.LLVMIntEQ, "ptr", "%p", "null");
         Branch(missing, "exit", "drop");
@@ -598,7 +627,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             }
             else if (f.Type.Kind == TypeKind.Struct)
             {
-                Call($"{f.Type.Name}__drop", [new("ptr", slot)]);
+                DropStruct(f.Type, slot);
             }
             else if (f.IsWeak)
             {
@@ -819,7 +848,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             }
             else if (loc.Type.Kind == TypeKind.Struct)
             {
-                Call($"{loc.Type.Name}__drop", [new("ptr", $"%loc{loc.Id}")]);
+                DropStruct(loc.Type, $"%loc{loc.Id}");
             }
         }
 
@@ -969,7 +998,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         // the storage is reused; the first drop sees the zeroed storage.
         if (d.Symbol.Type.InstanceFields.Count > 0)
         {
-            Call($"{d.Symbol.Type.Name}__drop", [new("ptr", slot)]);
+            DropStruct(d.Symbol.Type, slot);
             Store(ty, "zeroinitializer", slot);
         }
 
@@ -1183,7 +1212,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             for (var i = values.Count - 1; i >= 0; i--)
             {
                 var (type, address) = values[i];
-                Call($"{type.Name}__drop", [new("ptr", address)]);
+                DropStruct(type, address);
             }
         }
 
@@ -1263,7 +1292,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 CopyStruct(type, "%struct.result", v);
                 abandonReturn = () =>
                 {
-                    Call($"{type.Name}__drop", [new("ptr", "%struct.result")]);
+                    DropStruct(type, "%struct.result");
                     Store(type.LlvmType, "zeroinitializer", "%struct.result");
                 };
             }
@@ -1418,7 +1447,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         for (var i = _stmtStructTemps.Count - 1; i >= 0; i--)
         {
             var (type, addr) = _stmtStructTemps[i];
-            Call($"{type.Name}__drop", [new("ptr", addr)]);
+            DropStruct(type, addr);
         }
 
         Jump(UnwindTarget());
@@ -1708,7 +1737,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         for (var i = _stmtStructTemps.Count - 1; i >= mark; i--)
         {
             var (type, addr) = _stmtStructTemps[i];
-            Call($"{type.Name}__drop", [new("ptr", addr)]);
+            DropStruct(type, addr);
         }
 
         _stmtStructTemps.RemoveRange(mark, _stmtStructTemps.Count - mark);
@@ -2931,7 +2960,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         for (var i = copies.Count - 1; i >= 0; i--)
         {
             var (type, address) = copies[i];
-            Call($"{type.Name}__drop", [new("ptr", address)]);
+            DropStruct(type, address);
             _stmtStructTemps.Remove(copies[i]);
         }
     }

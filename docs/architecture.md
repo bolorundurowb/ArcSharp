@@ -234,7 +234,7 @@ metadata.
   binder so an override occupies the same slot as the base method.
 - **Interface calls** load the function pointer from
   `obj->type->itable[selector]`. The binder gives every interface method a
-  selector that is unique across the whole program, and each class's itable has
+  selector that is unique across the whole program, and each emitted itable has
   one slot per selector, with `null` for the selectors it does not implement.
   This makes a call a single indexed load, at the cost of itables that grow with
   the number of interface methods in the program. The compiler appends
@@ -302,7 +302,7 @@ Two cleanup scopes guarantee balance:
    A local declared in an inner block therefore lives until the method
    returns, not until the block ends.
 
-Object teardown: the emitter generates `<Type>__deinit` for every class. It
+Object teardown: the emitter generates `<Type>__deinit` only for classes with fields that need cleanup. It
 releases each strong reference field and clears each weak field; the runtime
 releases each element when an array of references dies and drops each inline struct when a struct array dies. `arc_release` calls
 `arc_destroy` when `strong` hits 0. `__deinit` is the generated teardown. It is
@@ -381,8 +381,8 @@ This section records only how the subset is lowered.
   `double`. Scalar fields and array elements occupy one 8-byte slot. Inline
   struct fields and elements occupy as many slots as their layout requires.
 - **Classes** get a `TypeInfo`, a vtable when they have virtual methods, an
-  itable when the program declares interface methods, and a generated
-  `__deinit`. Auto-properties lower to a backing field plus `get_` and `set_`
+  itable for dispatch or membership, and a generated
+  `__deinit` when fields require cleanup. Auto-properties lower to a backing field plus `get_` and `set_`
   methods. Each class and struct `TypeInfo` also lists its strong reference
   slots, including references nested inside an inline struct. Weak fields are
   not slots. Reference-typed static fields are emitted as a root list passed
@@ -401,8 +401,8 @@ This section records only how the subset is lowered.
   slot `ByteOffset / 8`, and a nested struct spans as many slots as its own layout, so the
   fields after it move along. Every struct gets
   `<T>__copy` (value semantics: copy value fields, retain reference fields) and
-  `<T>__drop` (release reference fields); a class `__deinit` calls `__drop` for
-  each struct field. A struct local is zero-initialised and dropped at
+  only structs with ownership work get `<T>__drop`. A class calls it for
+  each such struct field. A struct local is zero-initialised and dropped at
   `func.exit`, and a struct temporary is dropped at the end of its statement.
 - **`ref`, `out`, and `in`** lower to pointers to the slot. A reference-typed
   `ref` borrows the slot and does not transfer ownership. When the slot is
