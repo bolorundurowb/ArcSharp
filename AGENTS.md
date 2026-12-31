@@ -205,7 +205,8 @@ These rules are what keep every sample at `live=0`. They are described in
   reference temporary must add it to `_stmtTemps` unless ownership was
   transferred or the lifetime pass proved a borrow.
 - **Exceptions unwind through a pending flag.** `throw` stores the exception in
-  the thread-local `arc_exception` through `arc_set_exception`. After every call and every runtime check that can
+  the thread-local `arc_exception` through `arc_set_exception`. Null, bounds, division and overflow tests are inline
+  and call their runtime helper only on failure (`EmitFailureCheck`). After every other call and runtime check that can
   fail, the emitter calls `EmitPendingCheck`, which releases `_stmtTemps`, the
   open pin lists and the struct temporaries, then branches to the nearest
   handler or to `func.unwind`. An owned value that is in flight and not yet in

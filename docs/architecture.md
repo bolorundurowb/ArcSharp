@@ -432,7 +432,9 @@ This section records only how the subset is lowered.
 - **Runtime checks that raise exceptions:** `arc_null_check` before a member
   access, call, `.Length`, or element access on a possibly null reference,
   `arc_bounds_check`, `arc_cast_check`, `arc_div_check` for `/` and `%`, and
-  `arc_array_store_check`. `main` registers the exception classes with
+  `arc_array_store_check`. Null, bounds, division and overflow tests are
+  [inline](features/inline-runtime-checks.md), and their helpers run only on
+  failure. `main` registers the exception classes with
   `arc_set_exception_types`, then calls `arc_unhandled` if `Main` returns with
   an exception in flight.
 - **Generics** are monomorphised during binding. Open declarations remain

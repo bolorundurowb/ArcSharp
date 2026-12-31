@@ -27,7 +27,9 @@ harness defaults to `-O2` and also exercises unoptimised builds.
 ## Why ARC survives optimisation
 
 The ARC runtime functions are emitted as plain `declare` lines with no
-attributes. The optimiser must therefore treat `arc_retain`, `arc_release`,
+memory or side-effect attributes. The only attribute in use is `cold`, on the
+[failure helpers](inline-runtime-checks.md#attributes), which affects placement
+alone. The optimiser must therefore treat `arc_retain`, `arc_release`,
 `arc_assign_take`, and every other runtime call as a call with unknown side
 effects. It cannot delete such a call, and it cannot reorder two of them,
 because it cannot prove either is safe to move past.

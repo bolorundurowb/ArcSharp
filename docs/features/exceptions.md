@@ -151,6 +151,9 @@ also stores the original cause. See [Static constructors](static-constructors.md
 | `new T[n]` with a negative `n`, or a `ulong` `n` above `long.MaxValue` | `arc_array_new` | `OverflowException` |
 | `throw null` | `arc_throw` | `NullReferenceException` |
 
+The null, bounds and division tests are emitted inline, and the named helper
+runs only when the test fails. See [Inline runtime checks](inline-runtime-checks.md).
+
 Before this change each of these printed a message and exited with code 70, and
 the cast and null cases were not checked at all.
 
