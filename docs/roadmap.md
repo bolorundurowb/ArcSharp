@@ -1443,6 +1443,19 @@ ARC algorithm are separate work.
 
 ---
 
+## Runtime cost investigations
+
+The [runtime cost investigation](features/runtime-costs.md) measures scheduler
+polling, external I/O, worker queues, stripe contention, small-object churn,
+literal construction and binary staging. Keep the four-worker scheduler,
+notification protocol and compact stripes until representative workloads
+justify a change. Prioritise evaluating bounded native staging across buffer
+sizes and stack limits before considering packed slots. Object pooling requires proof of
+last weak release and fresh object state. Literal deduplication requires an
+explicit decision about identity, weak lifetime and publication. Packed
+arrays require a separate emitter/runtime ABI and compatibility decision.
+The uniform layout and current allocation semantics remain the baseline.
+
 ## Not scheduled
 
 ### Priorities for future evaluation

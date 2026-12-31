@@ -217,3 +217,7 @@ The C and .NET hosts recover after an exported call raises an exception. Library
 The fixtures verify graph publication, shared reference acquisition, worker scheduling, concurrent faults, finalisation and zero shared-count operations for confined objects. See the [parallel tasks guide](/delegates-and-async#parallel-tasks).
 
 Full test records for each milestone, including sample output and ARC counts, remain in the [verification records](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/verification.md). Historical benchmark tables are in the [GC comparison guide](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/features/gc-comparison.md).
+
+## Runtime cost investigation
+
+The [runtime cost investigation](/runtime-costs) records the five-run scheduler, allocation and binary I/O measurements and temporary runtime experiments. The Windows x64 full verification suite passed all 410 checks.

@@ -112,6 +112,19 @@ The [full roadmap](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/ro
 
 Direct OS thread management beyond the worker pool and compiled NuGet dependencies remain unscheduled. Supporting binary-only libraries would require a CIL importer and ownership analysis.
 
+### Runtime cost investigations
+
+The [runtime cost investigation](/runtime-costs) measures scheduler
+polling, external I/O, worker queues, stripe contention, small-object churn,
+literal construction and binary staging. Keep the four-worker scheduler,
+notification protocol and compact stripes until representative workloads
+justify a change. Prioritise evaluating bounded native staging across buffer
+sizes and stack limits before considering packed slots. Object pooling requires proof of
+last weak release and fresh object state. Literal deduplication requires an
+explicit decision about identity, weak lifetime and publication. Packed
+arrays require a separate emitter/runtime ABI and compatibility decision.
+The uniform layout and current allocation semantics remain the baseline.
+
 ## Not scheduled
 
 These items are explicitly outside the compatibility target:

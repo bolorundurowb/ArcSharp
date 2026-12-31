@@ -9,6 +9,8 @@
 `alloc=131 dead=131 freed=131 live=0`. The IR check found no runtime check
 helpers on success paths. See the [five-run benchmark medians](features/gc-comparison.md#windows-x64-at-e7724d1-31-december-2026).
 
+The scheduler and allocation investigation repeated the full Windows x64 suite with 410 passed and zero failed. See the [runtime cost investigation](features/runtime-costs.md) for five-run benchmark medians, experimental variants and limitations.
+
 ## Running the suite
 
 Run `pwsh -NoProfile -File tools/verify.ps1` on a supported host. After the

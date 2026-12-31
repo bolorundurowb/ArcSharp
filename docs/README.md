@@ -40,6 +40,7 @@ for supported constructs and known issues.
 ## Feature implementation
 
 - [NuGet analyser package](features/analyser-package.md)
+- [Runtime cost investigation](features/runtime-costs.md)
 - [ARC checking mode](features/arc-checking-mode.md)
 - [Release allocation sites and verification costs](features/release-allocation-sites.md)
 - [Retain and release statistics](features/arc-statistics.md)
