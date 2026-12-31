@@ -769,18 +769,18 @@ try {
     $cliLibExists = (Test-Path -LiteralPath $cliLibPath) -and (Test-Path -LiteralPath $cliHeaderPath)
     Write-SdkResult "native-lib/cli" (($cliLib.ExitCode -eq 0) -and $cliLibExists) "exit=$($cliLib.ExitCode), output=$(Split-Path -Leaf $cliLibPath)" ($cliLib.Out + $cliLib.Err)
 
-    # Import names are stored as ASCII in every supported executable format.
-    # The TLS program shows that the pattern can find them.
-    $networkLibraries = '(?i)ws2_32\.dll|secur32\.dll|crypt32\.dll|libssl|libcrypto'
+    # Windows import names and Linux and macOS symbol names are ASCII in the
+    # executable. The TLS program shows that the pattern can find them.
+    $networkCode = if ($Target -in @("windows", "windows-arm64")) { '(?i)ws2_32\.dll|secur32\.dll|crypt32\.dll' } else { 'arc_tls_create' }
     foreach ($case in @(@{ Name = "without-network"; Source = "inherit"; Expected = $false }, @{ Name = "with-tls"; Source = "m20_tls"; Expected = $true })) {
         $linkBase = Join-Path $build "out/link_$($case.Name)"
         $link = Invoke-Captured @($dll, (Join-Path $root "samples/$($case.Source).cs"), "-o", $linkBase, "--target", $Target, "--clang", $Clang, "--runtime", $runtime, "-O$OptLevel")
         $linkImage = $linkBase + $(if ($Target -in @("windows", "windows-arm64")) { ".exe" } else { "" })
         $linked = $null
         if ($link.ExitCode -eq 0) {
-            $linked = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($linkImage)) -match $networkLibraries
+            $linked = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($linkImage)) -match $networkCode
         }
-        Write-SdkResult "link/$($case.Name)" ($linked -eq $case.Expected) "network libraries linked=$linked" ($link.Out + $link.Err)
+        Write-SdkResult "link/$($case.Name)" ($linked -eq $case.Expected) "network code linked=$linked" ($link.Out + $link.Err)
     }
 
     $cHostExe = Join-Path $build ("native_lib_host" + $(if ($Target -in @("windows", "windows-arm64")) { ".exe" } else { "" }))
