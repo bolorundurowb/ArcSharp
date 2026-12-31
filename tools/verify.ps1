@@ -673,6 +673,22 @@ try {
     }
     Write-SdkResult "loop-scratch/ir" (($loopIr.ExitCode -eq 0) -and ($methodCount -gt 0) -and ($outsidePrologue -eq 0)) "method allocas outside prologue=$outsidePrologue" ($loopIr.Out + $loopIr.Err)
 
+    Write-Host "--- runtime check IR ---"
+    $checkIrBase = Join-Path $build "out/runtime-checks-ir"
+    $checkIr = Invoke-Captured @($dll, (Join-Path $root "samples/runtime_checks.cs"), "--emit-llvm", "--target", $Target, "-o", $checkIrBase)
+    $failureCalls = 0
+    $hotCalls = 0
+    if ($checkIr.ExitCode -eq 0 -and (Test-Path "$checkIrBase.ll")) {
+        $block = ""
+        foreach ($line in (Get-Content -LiteralPath "$checkIrBase.ll")) {
+            if ($line -match '^([\w.]+):') { $block = $Matches[1] }
+            if ($line -match 'call void @arc_(null|bounds|div|overflow)_check\(') {
+                if ($block -match '^fail\d+$') { $failureCalls++ } else { $hotCalls++ }
+            }
+        }
+    }
+    Write-SdkResult "runtime-checks/ir" (($checkIr.ExitCode -eq 0) -and ($failureCalls -gt 0) -and ($hotCalls -eq 0)) "check helpers on success paths=$hotCalls" ($checkIr.Out + $checkIr.Err)
+
     }
 
     if ($runNative) {
@@ -1275,6 +1291,8 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Invoke-Sample switch_statement "alloc=4 dead=4 freed=4 live=0" "switch PASS" @("switch_statement")
     Invoke-Sample loop_branches "alloc=3 dead=3 freed=3 live=0" "loop branches PASS" @("loop_branches")
     Invoke-Sample do_while "alloc=1 dead=1 freed=1 live=0" "do while PASS" @("do_while")
+    Invoke-Sample runtime_checks "alloc=131 dead=131 freed=131 live=0" "runtime checks PASS" @("runtime_checks") # inline check boundaries and owned temporaries
+    Invoke-Sample runtime_checks_no_opt "alloc=131 dead=131 freed=131 live=0" "runtime checks PASS" @("runtime_checks") -UseDefaultOptimisation
     Invoke-Sample exceptions_using "alloc=74 dead=74 freed=74 live=0" "exceptions using PASS" @("exceptions_using")       # Dispose runs while unwinding
     Invoke-Sample exceptions_finaliser "alloc=32 dead=32 freed=32 live=0" "exceptions finaliser PASS" @("exceptions_finaliser") # a throwing finaliser is reported and teardown continues
     Invoke-Sample collections "alloc=270 dead=270 freed=270 live=0" "collections PASS" @("collections") # List, Dictionary, HashSet, Queue, Stack; element equality and hashing; removal releases at once
@@ -1662,6 +1680,7 @@ Invoke-MustFail lambda_ref_parameter "ARC3001" @("lambda_ref_parameter")
 
     Write-Host "--- an unhandled exception ends the program with exit code 70 ---"
     Invoke-RuntimeAbort exception_unhandled "Unhandled exception. System.InvalidOperationException: nobody catches this" @("exception_unhandled") "alloc=4 dead=4 freed=4 live=0"
+    Invoke-RuntimeAbort runtime_check_unhandled "Unhandled exception. System.IndexOutOfRangeException: Index was outside the bounds of the array." @("runtime_check_unhandled") "alloc=4 dead=4 freed=4 live=0"
     Invoke-RuntimeAbort async_unhandled "Unhandled exception. System.InvalidOperationException: async entry fault" @("async_unhandled") "alloc=11 dead=11 freed=11 live=0"
 
     Write-Host "--- release build (no --verify) is quiet and keeps exit codes ---"
