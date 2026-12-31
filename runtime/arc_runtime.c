@@ -677,7 +677,7 @@ static void run_finalisers(ObjHeader* h) {
     void* outer;
     intptr_t w = atomic_load_explicit((_Atomic intptr_t*)&h->weak, memory_order_acquire);
     int shared = (w & ARC_FLAG_SHARED) != 0;
-    if (!t || !t->finalizer || (w & ARC_FLAG_NO_FINALISE)) return;
+    if (w & ARC_FLAG_NO_FINALISE) return;
     /* A release can happen while an exception is in flight, on an unwind path.
        The finaliser must not see that exception as its own, so it is set aside
        and put back afterwards. */
@@ -724,7 +724,7 @@ static void arc_destroy(ObjHeader* h) {
     while (g_pending_len > base) {
         ObjHeader* o = g_pending[--g_pending_len];
         check_shared_invariants(o);
-        run_finalisers(o);
+        if (o->type && o->type->finalizer) run_finalisers(o);
         mark = g_pending_len;
         g_in_teardown = 1;
         if (o->type && o->type->deinit) o->type->deinit(o);
@@ -1040,6 +1040,7 @@ static intptr_t arc_struct_stride(TypeInfo* elem) {
 
 static void arc_array_struct_deinit(void* p) {
     TypeInfo* elem = arc_array_elem_type(p);
+    if (!elem->deinit) return;
     intptr_t stride = arc_struct_stride(elem);
     intptr_t length = *(intptr_t*)((char*)p + 24);
     char* elements = (char*)p + ARC_ARRAY_ELEMENTS_OFFSET;

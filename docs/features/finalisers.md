@@ -41,7 +41,7 @@ class Derived : Base
 `arc_destroy` does the following for each dying object:
 
 1. Run the finaliser chain, unless `GC.SuppressFinalize` was called.
-2. Run the generated teardown (`<Type>__deinit`), which releases the fields.
+2. Run any generated teardown (`<Type>__deinit`), which releases the fields.
 3. Count the object as dead and release its implicit weak reference. The
    memory is freed when the weak count reaches zero.
 
