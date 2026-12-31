@@ -41,6 +41,7 @@ for supported constructs and known issues.
 
 - [NuGet analyser package](features/analyser-package.md)
 - [ARC checking mode](features/arc-checking-mode.md)
+- [Release allocation sites and verification costs](features/release-allocation-sites.md)
 - [Retain and release statistics](features/arc-statistics.md)
 - [M2 verification baseline](features/verification-baseline.md)
 - [Lifetime classification, borrows and moves](features/lifetime-reads-and-moves.md)

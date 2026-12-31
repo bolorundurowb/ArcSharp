@@ -26,7 +26,7 @@ dotnet bin/Release/net11.0/arcsharp.dll <input.cs> [more.cs ...] [options]
 | `--emit-llvm` | Off | Print the assembled module to `.ll` using the native LLVM library, then stop. |
 | `--dump-ownership` | Off | Print reference ownership classifications and moves to stderr. |
 | `--no-bounds` | Off | Leave out array bounds checks. An out-of-range index then reads or writes arbitrary memory. |
-| `--verify` | Off | Build the runtime with its accounting, checks and leak report (`-DARC_VERIFY`). The `[arc]` line, the `ARC_CHECK`, `ARC_LEAKS`, `ARC_STATS` and `ARC_SHARED_STATS` options, and the leak report exist only in such a build. The verification harness uses it. See [Verify build mode](features/verify-build-mode.md). |
+| `--verify` | Off | Emit allocation frames and diagnostic source sites. Build the runtime with its accounting, checks and leak report (`-DARC_VERIFY`). The `[arc]` line, the `ARC_CHECK`, `ARC_LEAKS`, `ARC_STATS` and `ARC_SHARED_STATS` options, and the leak report exist only in such a build. The verification harness uses it. See [Verify build mode](features/verify-build-mode.md). |
 | `--lower-all` | Off | Lower every core library type, including unused ones. The default lowers a core library type when the program or the runtime needs it. See [Reachable lowering](features/reachable-lowering.md). |
 | `-O0`, `-O1`, `-O2`, `-O3` | `-O0` | The optimisation level for both the LLVM object and the Clang-built runtime. `-O1` and above run the LLVM optimisation pipeline in-process before the object is written. The `.ll` file contains the original IR. See [LLVM optimisation pipeline](features/optimisation-pipeline.md). |
 | `--nowarn <code>` | None | Suppress a warning across all inputs before `-Werror` applies. Repeat for multiple codes. |
