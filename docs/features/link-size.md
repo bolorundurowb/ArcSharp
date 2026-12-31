@@ -1,7 +1,8 @@
 # Smaller native binaries
 
-A native program contains only the parts of the runtime that it uses. A program
-without networking does not load the network and TLS libraries.
+A native program contains only the parts of the runtime that it uses. On
+Windows, a program without networking does not load the network and TLS
+libraries.
 
 ## Behaviour
 
@@ -11,14 +12,17 @@ without networking does not load the network and TLS libraries.
 - Generated functions and globals have internal linkage in the LLVM module.
   Only the entry point and the native library exports stay external, so LLVM
   can remove a generated definition that nothing uses.
-- Linux uses `--as-needed` and macOS uses `-dead_strip_dylibs`, so a program
-  that does not use TLS does not depend on OpenSSL at run time. On Windows the
-  imports disappear with the code that used them.
+- On Windows, the imports disappear with the code that used them.
 
 These rules apply at every optimisation level, to executables and libraries.
-The build machine still needs the OpenSSL headers and libraries on Linux and
-macOS, because the whole runtime is compiled before the linker removes parts of
-it.
+
+## Limits
+
+Linux and macOS programs still depend on OpenSSL, even when they do not use
+TLS. On Linux, `--as-needed` does not help: GNU ld and gold decide which shared
+libraries are needed before they discard unused sections. On macOS, the
+executable still named OpenSSL when CI linked it with `-dead_strip_dylibs`.
+Neither option is used.
 
 ## Decisions
 
@@ -69,8 +73,10 @@ The run time of churn did not change in a meaningful way: the medians were
 
 ## Verification
 
-`tools/verify.ps1` checks that `samples/inherit.cs` has no network library in
-its executable and that `samples/m20_tls.cs` still has one. The existing C and
+`tools/verify.ps1` checks that `samples/inherit.cs` has no network code in its
+executable and that `samples/m20_tls.cs` still has it. The check looks for the
+network library imports on Windows and for the runtime function `arc_tls_create`
+on Linux and macOS. The existing C and
 .NET hosts check library exports, and the other samples cover reflection,
 virtual dispatch, delegates and runtime callbacks.
 

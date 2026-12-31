@@ -909,10 +909,10 @@ See [range-sort measurements](features/collection-contracts.md#range-sort-measur
 ## Binary size verification
 
 The Windows x64 harness passed 406 checks at `-O2` and 406 at `-O0` after the
-linker began to drop unused runtime code. Two new checks inspect the network
-libraries in an executable:
+linker began to drop unused runtime code. Two new checks look for network code
+in an executable:
 
-| Check | Program | Network libraries |
+| Check | Program | Network code |
 |---|---|---|
 | `link/without-network` | `samples/inherit.cs` | None |
 | `link/with-tls` | `samples/m20_tls.cs` | Present |
