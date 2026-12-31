@@ -135,7 +135,7 @@ public static class Compilation
             return 0;
         }
 
-        var emitter = new Emitter(program, triple, lifetime, o.BoundsChecks, o.Library);
+        var emitter = new Emitter(program, triple, lifetime, o.BoundsChecks, o.Library, o.Verify);
         using var context = LlvmObjectWriter.CreateContext();
         if (!emitter.TryEmitModule(context, out var emittedModule, out var emitError))
         {

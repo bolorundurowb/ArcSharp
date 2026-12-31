@@ -6,12 +6,13 @@ using LLVMSharp.Interop;
 
 namespace ArcSharp.CodeGen;
 
-public sealed partial class Emitter(BoundProgram program, string triple, LifetimeAnalysis lifetime, bool boundsChecks = true, bool library = false)
+public sealed partial class Emitter(BoundProgram program, string triple, LifetimeAnalysis lifetime, bool boundsChecks = true, bool library = false, bool verify = false)
 {
     private readonly BoundProgram _program = program;
     private readonly string _triple = triple;
     private readonly bool _boundsChecks = boundsChecks;
     private readonly bool _library = library;
+    private readonly bool _verify = verify;
 
     private readonly Dictionary<string, string> _siteOperands = [];
 
@@ -419,6 +420,8 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             slots, $"{count}", "null", ReflectionDescriptor(t));
     }
 
+    private string AllocationSiteOperand(string site) => _verify ? SiteOperand(site) : "null";
+
     private string SiteOperand(string site)
     {
         if (string.IsNullOrEmpty(site))
@@ -667,8 +670,11 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var m = b.Method;
         BeginFunction(m.MangledName, MethodParameters(m), prologue: true);
         BeginMethodDebug(b);
-        Name("%alloc.frame", EntryAlloca("%ArcAllocFrame"));
-        EntryCall("arc_alloc_frame_enter", [new("ptr", "%alloc.frame"), new("ptr", SiteOperand(m.MangledName))]);
+        if (_verify)
+        {
+            Name("%alloc.frame", EntryAlloca("%ArcAllocFrame"));
+            EntryCall("arc_alloc_frame_enter", [new("ptr", "%alloc.frame"), new("ptr", SiteOperand(m.MangledName))]);
+        }
 
         if (!m.IsStatic)
         {
@@ -823,7 +829,10 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             Call("arc_release", [new("ptr", held)]);
         }
 
-        Call("arc_alloc_frame_leave", [new("ptr", "%alloc.frame")]);
+        if (_verify)
+        {
+            Call("arc_alloc_frame_leave", [new("ptr", "%alloc.frame")]);
+        }
         if (isVoid)
         {
             Return();
@@ -1837,7 +1846,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
                 var g = $"@.str.{_strId++}";
                 var data = CreateDataArray(_context.Int16Type, MemoryMarshal.AsBytes(l.StringValue.AsSpan()));
                 DefineGlobal(g, data.TypeOf, data, isPrivate: true, isConstant: true);
-                return Call("arc_str_literal", [new("ptr", g), new("i64", $"{len}"), new("ptr", SiteOperand(l.Site))]);
+                return Call("arc_str_literal", [new("ptr", g), new("i64", $"{len}"), new("ptr", AllocationSiteOperand(l.Site))]);
             }
         }
 
@@ -2972,7 +2981,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             EmitTypeInitialiserCall(n.Type);
         }
 
-        var obj = Call("arc_alloc", [new("ptr", $"@{n.Type.Name}__ti"), new("ptr", SiteOperand(n.Site))]);
+        var obj = Call("arc_alloc", [new("ptr", $"@{n.Type.Name}__ti"), new("ptr", AllocationSiteOperand(n.Site))]);
         if (n.Ctor != null)
         {
             // While its constructor runs, the new object belongs to the
@@ -3047,7 +3056,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         }
         else
         {
-            array = Call("arc_array_new", [new("i64", s64), new("i32", $"{elementKind}"), new("ptr", elemTi), new("ptr", identity), new("ptr", SiteOperand(a.Site))]);
+            array = Call("arc_array_new", [new("i64", s64), new("i32", $"{elementKind}"), new("ptr", elemTi), new("ptr", identity), new("ptr", AllocationSiteOperand(a.Site))]);
             EmitPendingCheck();
         }
         if (a.Initializers.Count == 0)
@@ -3088,7 +3097,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
         var start = EmitR(slice.Start);
         var length = EmitR(slice.Length);
         var wideLength = Cast(LLVMOpcode.LLVMSExt, "i32", length, "i64");
-        var result = Call("arc_array_slice_new", [new("ptr", array), new("i64", wideLength), new("ptr", SiteOperand(slice.Site))]);
+        var result = Call("arc_array_slice_new", [new("ptr", array), new("i64", wideLength), new("ptr", AllocationSiteOperand(slice.Site))]);
 
         var slot = T();
         Name(slot, EntryAlloca("i32"));
@@ -4338,7 +4347,7 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             _stmtTemps.Add(target);
         }
 
-        return Call("arc_weakref_new", [new("ptr", target), new("ptr", SiteOperand(n.Site)), new("ptr", ReflectionWeakTypeInfo(n.Type))]);
+        return Call("arc_weakref_new", [new("ptr", target), new("ptr", AllocationSiteOperand(n.Site)), new("ptr", ReflectionWeakTypeInfo(n.Type))]);
     }
 
     private string EmitWeakRefTryGet(BoundWeakRefTryGet n)
