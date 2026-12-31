@@ -41,6 +41,7 @@ for supported constructs and known issues.
 
 - [NuGet analyser package](features/analyser-package.md)
 - [Runtime cost investigation](features/runtime-costs.md)
+- [Runtime optimisation follow-up investigations](features/runtime-cost-followups.md)
 - [ARC checking mode](features/arc-checking-mode.md)
 - [Release allocation sites and verification costs](features/release-allocation-sites.md)
 - [Retain and release statistics](features/arc-statistics.md)

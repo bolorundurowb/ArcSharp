@@ -221,3 +221,5 @@ Full test records for each milestone, including sample output and ARC counts, re
 ## Runtime cost investigation
 
 The [runtime cost investigation](/runtime-costs) records the five-run scheduler, allocation and binary I/O measurements and temporary runtime experiments. The Windows x64 full verification suite passed all 410 checks.
+
+The [runtime optimisation follow-ups](/runtime-cost-followups) document wider benchmarks, the six-configuration stress matrix (126 successful processes), and the repeated full Windows x64 verification result of 410 passed and zero failed.

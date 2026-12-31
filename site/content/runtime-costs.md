@@ -4,6 +4,8 @@ Issues [#143](https://github.com/bolorundurowb/ArcSharp/issues/143) and
 [#144](https://github.com/bolorundurowb/ArcSharp/issues/144) investigate
 scheduler overhead, allocation traffic and data layout.
 
+See the [follow-up investigations](/runtime-cost-followups) for broader measurements and the resulting roadmap decisions.
+
 ## Reproduction
 
 On Windows x64, build the compiler with .NET 11 and run:

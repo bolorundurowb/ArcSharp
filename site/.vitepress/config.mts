@@ -68,6 +68,7 @@ export default defineConfig({
           { text: 'Architecture', link: '/architecture' },
           { text: 'Verification & benchmarks', link: '/verification' },
           { text: 'Runtime cost investigation', link: '/runtime-costs' },
+          { text: 'Runtime optimisation follow-ups', link: '/runtime-cost-followups' },
           { text: 'Roadmap', link: '/roadmap' },
         ],
       },

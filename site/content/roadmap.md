@@ -125,6 +125,15 @@ explicit decision about identity, weak lifetime and publication. Packed
 arrays require a separate emitter/runtime ABI and compatibility decision.
 The uniform layout and current allocation semantics remain the baseline.
 
+The [follow-up investigations](/runtime-cost-followups) evaluated wider staging sizes,
+cache-line padding, a locked empty-poll guard, a bounded object cache
+and explicit literal reuse. Keep the 4 KiB staging threshold, compact
+stripes, current scheduler polling path, system allocator and current
+literal identity and weak-lifetime semantics. The experiments found
+isolated gains and mixed results in the wider workloads. Future work
+requires representative repeatable benefits, native-target verification
+and the compatibility decisions described in the report.
+
 ## Not scheduled
 
 These items are explicitly outside the compatibility target:

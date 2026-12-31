@@ -11,6 +11,8 @@ helpers on success paths. See the [five-run benchmark medians](features/gc-compa
 
 The scheduler and allocation investigation repeated the full Windows x64 suite with 410 passed and zero failed. See the [runtime cost investigation](features/runtime-costs.md) for five-run benchmark medians, experimental variants and limitations.
 
+The [runtime optimisation follow-ups](features/runtime-cost-followups.md) repeated the Windows x64 full suite (410 passed, zero failed) and passed 126 final stress processes across the baseline and five temporary candidates, including ARC checking mode.
+
 ## Running the suite
 
 Run `pwsh -NoProfile -File tools/verify.ps1` on a supported host. After the
