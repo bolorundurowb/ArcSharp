@@ -80,6 +80,8 @@ label. A label must contain a non-whitespace character and cannot begin with
 
 ## Verify vs release builds and environment variables
 
+Use `--verify --emit-llvm` to inspect allocation frames and source sites. Release IR omits frame calls and passes null for diagnostic-only sites.
+
 A release build (without `--verify`) compiles out all accounting counters, runtime checks, and leak tracking while keeping exact ARC destruction, finalisers, and language runtime exceptions.
 
 In a program built with `--verify`, these environment variables control diagnostics at run time:
