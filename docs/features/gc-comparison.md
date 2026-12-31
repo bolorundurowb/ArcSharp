@@ -641,6 +641,28 @@ collector suspensions, but allocation and last-release destruction can still
 contribute latency. These runs measure whole-process elapsed time rather than
 per-operation latency.
 
+## Release and verify medians (31 December 2026)
+
+Re-run on Windows x64 after the performance work through #137 (`Windows NT 10.0.26300`, 20 logical processors, .NET SDK 11.0.101, Clang 22.1.8, `tools\compare-gc.ps1 -Runs 5`). All 45 measured launches succeeded with matching checksums and `live=0` on all 15 verification launches.
+
+| Workload | Runtime | Median elapsed | Median peak working set | Median peak private commit |
+|---|---|---:|---:|---:|
+| baseline | ArcSharp release | 20.3 ms | 5.1 MiB | 1.0 MiB |
+| baseline | ArcSharp verify | 21.7 ms | 5.1 MiB | 1.0 MiB |
+| baseline | .NET | 58.7 ms | 22.9 MiB | 6.3 MiB |
+| retained | ArcSharp release | 67.4 ms | 26.2 MiB | 23.8 MiB |
+| retained | ArcSharp verify | 91.4 ms | 26.2 MiB | 23.8 MiB |
+| retained | .NET | 74.5 ms | 35.2 MiB | 18.7 MiB |
+| churn | ArcSharp release | 125.2 ms | 36.9 MiB | 35.1 MiB |
+| churn | ArcSharp verify | 234.2 ms | 36.9 MiB | 35.1 MiB |
+| churn | .NET | 105.0 ms | 60.8 MiB | 44.2 MiB |
+
+Compared with the 29 December 2026 medians, ArcSharp release elapsed time fell
+from 72.9 ms to 67.4 ms on `retained` and from 180.9 ms to 125.2 ms on `churn`
+(with verify falling from 102.5 ms to 91.4 ms and 319.0 ms to 234.2 ms).
+The .NET churn runs recorded two collections per run, with complete sampler
+traces observing 18.438 ms and 18.935 ms of total pause time.
+
 ## What the original numbers support
 
 **The empty process is smaller.** The ArcSharp baseline commits 0.6 MiB and
