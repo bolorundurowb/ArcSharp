@@ -1,11 +1,11 @@
 # Confined allocation lifetimes
 
-The lifetime pass can borrow every read of a method-level local initialised
+The lifetime pass can borrow every read of a local in any block initialised
 with a fresh array or a fresh class instance whose constructor has an empty
 lowered body or needs no call. The pass checks every use of the local. The
 proof covers type tests, length reads, array element reads and reads of fields
 whose types are references or scalars. The original local owns the allocation
-until the same function-exit release as before. The object keeps its ARC
+until its next initialisation in a loop or function exit. The object keeps its ARC
 header, and the read of a reference element or field still yields an owned
 value.
 
