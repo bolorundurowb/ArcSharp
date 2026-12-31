@@ -95,7 +95,7 @@ public static class LlvmObjectWriter
 
             if (optLevel > 0)
             {
-                // The ARC runtime functions are plain `declare`s with no attributes, so the
+                // The ARC runtime functions declare no memory or side-effect attributes, so the
                 // optimiser must treat every retain and release as a call with unknown side
                 // effects. It cannot delete one or hoist one past another, which is what
                 // keeps a finaliser on its proved release.

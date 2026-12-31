@@ -197,6 +197,16 @@ public sealed partial class Emitter
         _functions.TryAdd(name, (function, type));
     }
 
+    // These helpers run only when a check has failed. `cold` moves the call out
+    // of the hot path. It makes no claim about side effects, because raising an
+    // exception allocates and can release the previous one.
+    private void DeclareFailureHelper(string name, params string[] parameters)
+    {
+        Declare(name, "void", parameters);
+        _functions[name].Value.AddAttributeAtIndex(LLVMAttributeIndex.LLVMAttributeFunctionIndex,
+            _context.CreateEnumAttribute("cold", 0));
+    }
+
     private (LLVMValueRef Value, LLVMTypeRef Type) LookupFunction(string name)
     {
         if (_functions.TryGetValue(name, out var function))
