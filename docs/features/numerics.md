@@ -47,9 +47,36 @@ also reads OS entropy.
 `Random.Shared` is a static root, so a program that touches it reports that
 instance as live at exit.
 
+## Decimal arithmetic fast paths
+
+`runtime/arc_decimal.inc` avoids redundant 256-bit alignment and binary long
+division on common paths while keeping the 256-bit general path as fallback:
+
+- Equal-scale addition, subtraction and comparison operate directly on 96-bit
+  mantissas without widening to `DecBig` or calling `dec_pack` (falling back
+  only on a 96-bit carry).
+- `dec_align` and `big_pow10` multiply in chunks of up to `10^9` via
+  `big_mul_u32` instead of building a 256-bit power of ten and calling 8×8
+  `big_mul`.
+- `dec_pack` stores values that already fit 96 bits and scale ≤ 28 directly,
+  and uses `big_div_u32` for half-to-even rounding shifts of 1–9 digits before
+  falling back to `big_divmod`.
+- `big_mul` skips zero limbs, and `arc_dec_from_i64`/`arc_dec_from_u64` write
+  the 64-bit magnitude directly into the decimal slots.
+
+Windows x64 before-and-after measurements (Release / Verify):
+
+- Equal-scale add/sub (400,000 ops): 71 ms → 6 ms (Release), 71 ms → 7 ms (Verify).
+- Mixed-scale add (400,000 ops): 72 ms → 10 ms (Release), 73 ms → 10 ms (Verify).
+- Multiplication with packing (50,000 ops): 16 ms → 3 ms (Release), 16 ms → 3 ms (Verify).
+- Equal-scale comparison (500,000 ops): 78 ms → 4 ms (Release), 78 ms → 5 ms (Verify).
+
 ## Verification
 
 `samples/m19_numerics.cs` checks integer and floating-point math, rounding
 ties, parsing failures, decimal rounding, Base64 round trips and seeded
 `Random` sequences. It prints `m19 numerics PASS`. Because the sample reads
-`Random.Shared`, the static instance remains live.
+`Random.Shared`, the static instance remains live. `samples/decimal_fastpaths.cs`
+verifies equal-scale and mixed-scale arithmetic, trailing zeros, signed zeros,
+96-bit carry fallback, half-to-even rounding ties on both fast and fallback
+paths, 64-bit conversions and overflow exceptions (`live=0`).
