@@ -140,20 +140,62 @@ namespace System
                 throw new ArgumentNullException("array");
             }
 
-            IComparer<T> order = comparer == null ? Comparer<T>.Default : (IComparer<T>)comparer;
+            SortRange(array, 0, array.Length, comparer);
+        }
 
-            for (int i = 1; i < array.Length; i++)
+        // Heapsort uses only swaps: even if the comparer throws, all of the
+        // original values are still present in the range.
+        internal static void SortRange<T>(T[] array, int index, int length, object comparer)
+        {
+            IComparer<T> order = comparer == null ? Comparer<T>.Default : (IComparer<T>)comparer;
+            int ordered = 1;
+            while (ordered < length && order.Compare(array[index + ordered - 1], array[index + ordered]) <= 0)
             {
-                T item = array[i];
-                int j = i - 1;
-                while (j >= 0 && order.Compare(array[j], item) > 0)
+                ordered++;
+            }
+
+            if (ordered >= length)
+            {
+                return;
+            }
+
+            for (int root = length / 2 - 1; root >= 0; root--)
+            {
+                SiftDown(array, index, root, length, order);
+            }
+
+            for (int end = length - 1; end > 0; end--)
+            {
+                Swap(array, index, index + end);
+                SiftDown(array, index, 0, end, order);
+            }
+        }
+
+        private static void SiftDown<T>(T[] array, int index, int root, int length, IComparer<T> order)
+        {
+            while (root < length / 2)
+            {
+                int child = 2 * root + 1;
+                if (child + 1 < length && order.Compare(array[index + child], array[index + child + 1]) < 0)
                 {
-                    array[j + 1] = array[j];
-                    j--;
+                    child++;
                 }
 
-                array[j + 1] = item;
+                if (order.Compare(array[index + root], array[index + child]) >= 0)
+                {
+                    return;
+                }
+
+                Swap(array, index + root, index + child);
+                root = child;
             }
+        }
+
+        private static void Swap<T>(T[] array, int left, int right)
+        {
+            T value = array[left];
+            array[left] = array[right];
+            array[right] = value;
         }
 
         public static void Resize<T>(ref T[] array, int newSize)

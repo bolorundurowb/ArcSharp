@@ -1299,7 +1299,8 @@ Invoke-Sample delegates_lambdas "alloc=70 dead=70 freed=70 live=0" "delegates la
     Invoke-Sample m19_numerics "alloc=37 dead=36 freed=36 live=1" "m19 numerics PASS" @("m19_numerics")
     Invoke-Sample m19_strings "alloc=496 dead=493 freed=493 live=3" "m19 strings PASS" @("m19_strings")
     Invoke-Sample unicode_text_fastpaths "live=3" "unicode_text_fastpaths PASS" @("unicode_text_fastpaths") -Live 3
-    Invoke-Sample m19_collections "alloc=96 dead=96 freed=96 live=0" "m19 collections PASS" @("m19_collections")
+    Invoke-Sample m19_collections "alloc=95 dead=95 freed=95 live=0" "m19 collections PASS" @("m19_collections")
+    Invoke-Sample range_sort "alloc=46 dead=46 freed=46 live=0" "range sort PASS" @("range_sort")
     Invoke-Sample m19_files "alloc=643 dead=643 freed=643 live=0" "m19 files PASS" @("m19_files") -Balanced
     Invoke-Sample m19_regressions "balanced" "m19 regressions PASS" @("m19_regressions") -Balanced
     Invoke-Sample m19_json "alloc=597 dead=597 freed=597 live=0" "m19 json PASS" @("m19_json")

@@ -14,18 +14,6 @@ public static class ListSort
             throw new ArgumentNullException("list");
         }
 
-        T[] live = new T[list.Count];
-        for (int i = 0; i < list.Count; i++)
-        {
-            live[i] = list[i];
-        }
-
-        ArrayOps.Sort(live, comparer);
-        for (int i = 0; i < list.Count; i++)
-        {
-            list[i] = live[i];
-        }
-
-        list.MarkSorted();
+        ArrayOps.SortRange(list.PrepareSort(), 0, list.Count, comparer);
     }
 }
