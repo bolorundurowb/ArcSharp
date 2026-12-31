@@ -192,14 +192,13 @@ public static class Compilation
             return runtimeExit;
         }
 
-        // Drop unreferenced runtime code and the system libraries that only it
-        // needs. Folding identical functions stays off because delegate equality
-        // compares function addresses.
+        // Drop unreferenced runtime code. Folding identical functions stays off
+        // because delegate equality compares function addresses.
         string[] stripFlags = windows
             ? ["-Xlinker", "/OPT:REF", "-Xlinker", "/OPT:NOICF"]
             : o.Target == "macos-arm64"
-                ? ["-Wl,-dead_strip", "-Wl,-dead_strip_dylibs"]
-                : ["-Wl,--gc-sections", "-Wl,--as-needed"];
+                ? ["-Wl,-dead_strip"]
+                : ["-Wl,--gc-sections"];
         string[] linkArgs = windows
             ? [$"--target={triple}", .. sharedFlags, objPath, runtimeObject, "-g", "-gcodeview", "-o", outputPath,
                 "-Xlinker", "/DEBUG:FULL", "-Xlinker", $"/PDB:{Path.GetFullPath(pdbPath)}", .. stripFlags, .. linkLibraries]
