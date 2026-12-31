@@ -1014,6 +1014,18 @@ public sealed partial class Emitter(BoundProgram program, string triple, Lifetim
             return;
         }
 
+        // A direct local owns the incoming +1 until its next write or exit.
+        // There is no separate consumer for a discarded assignment result.
+        if (e.Expression is BoundAssign { RebindsReference: false, Type.IsReferenceType: true,
+            Target: BoundLocal { Symbol.ManagedOwner: null } local } assignment)
+        {
+            var value = EmitR(assignment.Value);
+            Call("arc_assign_take", [new("ptr", _localSlot[local.Symbol.Id]), new("ptr", value)]);
+            ReleaseTemps(mark);
+            ReleaseStructTemps(smark);
+            return;
+        }
+
         var v = EmitR(e.Expression);
         if (e.Expression.Type.IsReferenceType)
         {

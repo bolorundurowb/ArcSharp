@@ -16,6 +16,8 @@ The lifetime pass elides retain and release pairs whenever it can prove a borrow
 - **Strong references:** every reference-typed local, parameter, field, static field, array element, and captured variable keeps its target alive.
 - **Weak references:** `System.WeakReference<T>` points at an object without contributing to its strong count.
 
+A discarded assignment to an ordinary reference local transfers ownership directly into the slot. The compiler can also borrow stable receivers for scalar field reads in binary expressions and check confined locals in nested blocks.
+
 ## When an object dies
 
 A strong reference is released in these situations:

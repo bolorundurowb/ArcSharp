@@ -181,7 +181,7 @@ public sealed class LifetimeAnalysis
                     break;
             }
 
-            BorrowConfinedReads(body.Body, nodes, bodies, stableReads, result);
+            BorrowConfinedReads(nodes, bodies, stableReads, result);
 
             if (trace != null)
             {
@@ -200,7 +200,7 @@ public sealed class LifetimeAnalysis
         return result;
     }
 
-    private static void BorrowConfinedReads(BoundBlock block, object[] nodes,
+    private static void BorrowConfinedReads(object[] nodes,
         Dictionary<MethodSymbol, object[]> bodies, HashSet<BoundExpr> stableReads, LifetimeAnalysis result)
     {
         var addressTargets = nodes.OfType<BoundAssign>().Select(assignment => assignment.Target).ToHashSet();
@@ -218,8 +218,19 @@ public sealed class LifetimeAnalysis
             _ => null
         }).OfType<BoundLocal>().ToHashSet();
 
+        // Scalar reads finish before another expression can replace the slot.
+        foreach (var field in nodes.OfType<BoundBinary>().SelectMany(binary => new[] { binary.Left, binary.Right }).OfType<BoundFieldAccess>())
+        {
+            if (!field.Type.IsReferenceType && field.Type.Kind != TypeKind.Struct &&
+                !field.Field.IsManagedReference && !addressTargets.Contains(field) &&
+                field.Receiver is BoundLocal or BoundParam && stableReads.Contains(field.Receiver))
+            {
+                result.Borrow(field.Receiver);
+            }
+        }
+
         var usesByLocal = nodes.OfType<BoundLocal>().ToLookup(local => local.Symbol);
-        foreach (var declaration in block.Statements.OfType<BoundLocalDecl>())
+        foreach (var declaration in nodes.OfType<BoundLocalDecl>())
         {
             // A constructor with executable code could publish this before any local read.
             var confinedAllocation = declaration.Initializer switch

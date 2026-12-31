@@ -45,6 +45,7 @@ for supported constructs and known issues.
 - [M2 verification baseline](features/verification-baseline.md)
 - [Lifetime classification, borrows and moves](features/lifetime-reads-and-moves.md)
 - [Confined allocation lifetimes](features/confined-allocation-lifetimes.md)
+- [Discarded assignments and stable reads](features/discarded-assignments.md)
 - [Deterministic finalisers](features/finalisers.md)
 - [Exceptions](features/exceptions.md)
 - [Post-test loops, loop branches, and array iteration](features/do-while.md)
