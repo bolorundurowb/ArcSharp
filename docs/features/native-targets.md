@@ -1,7 +1,7 @@
 # Native platform targets
 
-[M12](../roadmap.md#m12--production-backend) expands the native backend and
-configures the same verification harness across four platforms.
+[M12](../roadmap.md#m12--production-backend) expanded the native backend and
+introduced four native CI jobs. The matrix now also includes Windows ARM64.
 
 | Platform | CLI target | LLVM triple | GitHub runner | Verified |
 |---|---|---|---|---|
@@ -18,13 +18,13 @@ The SDK's host runtime identifier selects the native LLVM library that the
 compiler loads. Separately, the CLI target selects the object format and LLVM
 backend. The driver uses the same triple for object emission and the
 `clang` compile and link. Linux links the maths library for operations that
-LLVM lowers to library calls. All four targets retain the same 64-bit object
+LLVM lowers to library calls. All five targets retain the same 64-bit object
 layout and ARC rules.
 
 The CI jobs compile and run every sample with ARC checking enabled. They check
 output, exit codes and ARC accounting, then report failures independently for
 each architecture. Platform-independent checks run once on Linux x64. A new push to a pull request cancels the previous
-`Verify samples` run for that pull request, so superseded four-platform
+`Verify samples` run for that pull request, so superseded
 matrices do not keep occupying runners. Tagged release runs are not cancelled.
 See [Verification](../verification.md) for recorded results
 and [Getting started](../getting-started.md) for native toolchain setup. The

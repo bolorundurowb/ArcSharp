@@ -6,12 +6,38 @@ claim against the ordinary .NET runtime, on source that both compilers accept.
 It also records where the claim does not hold.
 
 The original run used one machine on 20 November 2026. The
-[release and verify medians](#release-and-verify-medians-29-december-2026)
+[release and verify medians](#windows-x64-at-e7724d1-31-december-2026)
 compare both ArcSharp build modes on the same machine after M20. Repeat the comparison with
 `tools\compare-gc.ps1` at the end of every milestone in the roadmap, and add
 the new medians here. The script is not part of
 `tools\verify.ps1`. The numbers move with the machine, and the runs are longer
 than the sample suite.
+
+## Windows x64 at e7724d1 (31 December 2026)
+
+After the [full verification run](../verification.md#windows-x64-at-e7724d1-31-december-2026), we ran
+`tools\compare-gc.ps1 -Runs 5 -Mode Both` on Windows 10.0.26300 with 20 logical
+processors, .NET SDK 11.0.101 and Clang 22.1.8. Each combination had two
+warm-ups and five measured launches. All 45 launches succeeded with matching
+checksums per workload. All 15 verification launches reported `live=0`.
+
+| Workload | Runtime | Median elapsed | Median peak working set | Median peak private commit |
+|---|---|---:|---:|---:|
+| baseline | ArcSharp release | 19.8 ms | 3.8 MiB | 0.6 MiB |
+| baseline | ArcSharp verify | 20.4 ms | 3.8 MiB | 0.6 MiB |
+| baseline | .NET | 59.6 ms | 22.9 MiB | 6.3 MiB |
+| retained | ArcSharp release | 52.7 ms | 25.0 MiB | 23.4 MiB |
+| retained | ArcSharp verify | 88.8 ms | 25.1 MiB | 23.4 MiB |
+| retained | .NET | 73.9 ms | 35.2 MiB | 18.7 MiB |
+| churn | ArcSharp release | 118.7 ms | 35.8 MiB | 34.8 MiB |
+| churn | ArcSharp verify | 235.3 ms | 35.8 MiB | 34.8 MiB |
+| churn | .NET | 107.0 ms | 60.8 MiB | 44.2 MiB |
+
+ArcSharp release had the lower peak working set on all three workloads.
+It finished sooner on startup and the retained graph. .NET finished sooner
+on churn and used less private commit on the retained graph.
+
+The .NET baseline and retained runs recorded no collections. Each churn run recorded two collections. The sampler captured both in two runs (20.867 ms and 18.165 ms total suspension) and missed one in each of the other three. The traces cannot establish a five-run median for total suspension.
 
 ## What was compared
 

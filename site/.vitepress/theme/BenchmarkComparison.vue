@@ -15,19 +15,19 @@ const runtimes = [
   { label: '.NET 11', colour: 'dotnet' },
 ]
 
-// Five-run medians from tools/compare-gc.ps1 -Runs 5 -Mode Both, 29 Dec 2026.
+// Five-run medians from tools/compare-gc.ps1 -Runs 5 -Mode Both, e7724d1, 31 Dec 2026.
 const workloads = [
   {
     name: 'Baseline', description: 'Startup and exit',
-    elapsed: [21.3, 21.9, 59.7], workingSet: [5.1, 5.2, 22.9], commit: [0.9, 0.9, 6.3],
+    elapsed: [19.8, 20.4, 59.6], workingSet: [3.8, 3.8, 22.9], commit: [0.6, 0.6, 6.3],
   },
   {
     name: 'Retained', description: '400,000 nodes held until exit',
-    elapsed: [72.9, 102.5, 62.2], workingSet: [26.2, 26.2, 35.1], commit: [23.8, 23.8, 18.7],
+    elapsed: [52.7, 88.8, 73.9], workingSet: [25.0, 25.1, 35.2], commit: [23.4, 23.4, 18.7],
   },
   {
     name: 'Churn', description: 'Retained nodes plus five replacement batches',
-    elapsed: [180.9, 319.0, 106.6], workingSet: [36.9, 36.9, 60.8], commit: [35.1, 35.0, 44.2],
+    elapsed: [118.7, 235.3, 107.0], workingSet: [35.8, 35.8, 60.8], commit: [34.8, 34.8, 44.2],
   },
 ]
 const maximum = computed(() => Math.max(...workloads.flatMap(workload => workload[selected.value.key])))
@@ -57,7 +57,7 @@ const maximum = computed(() => Math.max(...workloads.flatMap(workload => workloa
         </div>
       </section>
     </div>
-    <figcaption>Windows x64, 29 December 2026. Five measured launches per workload and runtime, after two warm-ups.</figcaption>
+    <figcaption>Windows x64, 31 December 2026 (e7724d1). Five measured launches per workload and runtime, after two warm-ups.</figcaption>
     <details class="benchmark-data">
       <summary>View all median values</summary>
       <div class="benchmark-table-wrapper">

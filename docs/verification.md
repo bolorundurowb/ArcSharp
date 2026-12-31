@@ -1,5 +1,16 @@
 # ArcSharp — Verification Results
 
+## Windows x64 at e7724d1 (31 December 2026)
+
+**410 passed, 0 failed** in the full suite (shared and native checks) with
+.NET SDK 11.0.101 and Clang 22.1.8. We ran
+`powershell -ExecutionPolicy Bypass -File tools\verify.ps1` at the default
+`-O2` level. Both `runtime_checks` and `runtime_checks_no_opt` reported
+`alloc=131 dead=131 freed=131 live=0`. The IR check found no runtime check
+helpers on success paths. See the [five-run benchmark medians](features/gc-comparison.md#windows-x64-at-e7724d1-31-december-2026).
+
+## Running the suite
+
 Run `pwsh -NoProfile -File tools/verify.ps1` on a supported host. After the
 SDK checks, independent samples compile together using a pool of compiler servers; pass `-Jobs 1` to keep the
 old sequential order. The harness
@@ -26,7 +37,7 @@ enabled. It also compiles the must-fail samples, checks the `ARC3100` cycle
 warnings, runs the analyser and [language server](features/language-server.md)
 unit tests, and checks the reference assembly
 surface, including the exception, delegate and task APIs from `corelib/`. The
-CI matrix includes Windows x64, Linux x64, Linux ARM64 and macOS ARM64.
+CI matrix includes Windows x64, Windows ARM64, Linux x64, Linux ARM64 and macOS ARM64.
 A separate Linux x64 job runs the platform-independent checks once: analyser
 and language-server tests, the reference surface, must-fail diagnostics,
 command-line errors, and cycle warnings. Each native job still compiles and
