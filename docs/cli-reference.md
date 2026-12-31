@@ -87,9 +87,13 @@ label. A label must contain a non-whitespace character and cannot begin with
 
 The compiler passes the target triple to `clang`. Native runs
 use the platform's C toolchain and libraries. Building for another platform
-requires its linker, headers and libraries. Windows links Winsock, Schannel
-and CryptoAPI. Linux and macOS link OpenSSL (`libssl` and `libcrypto`). See
+requires its linker, headers and libraries. Windows builds need Winsock, Schannel
+and CryptoAPI. Linux and macOS builds need OpenSSL (`libssl` and `libcrypto`). See
 [Networking](features/networking.md) and [TLS client transport](features/tls.md).
+The linker drops runtime code that the program does not use. On Windows, a
+program without networking does not load these libraries. Linux and macOS
+programs always depend on OpenSSL. See
+[Smaller native binaries](features/link-size.md).
 
 ## Output streams
 

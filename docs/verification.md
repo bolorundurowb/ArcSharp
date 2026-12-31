@@ -907,6 +907,19 @@ original results.
 
 See [range-sort measurements](features/collection-contracts.md#range-sort-measurements).
 
+## Binary size verification
+
+The Windows x64 harness passed 406 checks at `-O2` and 406 at `-O0` after the
+linker began to drop unused runtime code. Two new checks look for network code
+in an executable:
+
+| Check | Program | Network code |
+|---|---|---|
+| `link/without-network` | `samples/inherit.cs` | None |
+| `link/with-tls` | `samples/m20_tls.cs` | Present |
+
+See [Smaller native binaries](features/link-size.md) for sizes and link times.
+
 ## StringBuilder growth verification
 
 The growing buffer reduces allocations in text readers, encoding, regular

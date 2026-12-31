@@ -33,6 +33,10 @@ static class RuntimeObjectCache
 
         var temporaryPath = objectPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         var compileArgs = new List<string> { $"--target={triple}", $"-O{options.OptLevel}" };
+        // One section for each function and object lets the linker drop the parts
+        // of the runtime that a program does not use.
+        compileArgs.Add("-ffunction-sections");
+        compileArgs.Add("-fdata-sections");
         if (options.Verify)
         {
             compileArgs.Add("-DARC_VERIFY");
@@ -108,7 +112,7 @@ static class RuntimeObjectCache
     private static string BuildKey(Options options, string triple, bool windows, List<string> sources)
     {
         using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        Append(hasher, "runtime-cache-v3");
+        Append(hasher, "runtime-cache-v4");
         Append(hasher, triple);
         Append(hasher, options.Clang);
         AppendClangIdentity(hasher, options.Clang);

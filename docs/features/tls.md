@@ -15,6 +15,10 @@ licence is compatible with this repository. Linux builds expect the
 distribution development packages. macOS builds expect OpenSSL from Homebrew
 (`openssl@3`) or another prefix recorded in `ARCSHARP_OPENSSL_PREFIX`.
 
+A Windows program that does not use networking does not load its network and TLS
+libraries. Linux and macOS programs always depend on OpenSSL. See
+[Smaller native binaries](link-size.md).
+
 The runtime does not implement TLS itself. Certificate validation bypass and
 custom cryptography stay outside the supported surface.
 

@@ -78,6 +78,8 @@ label. A label must contain a non-whitespace character and cannot begin with
 | Native build (Windows) | `<base>.obj`, `<base>.exe`, and `<base>.pdb` |
 | Native build (Linux / macOS) | `<base>.o` and `<base>` |
 
+The linker drops runtime code that the program does not use. On Windows, a program without networking does not load the network and TLS libraries. Linux and macOS programs always depend on OpenSSL. See [Smaller native binaries](https://github.com/bolorundurowb/ArcSharp/blob/master/docs/features/link-size.md).
+
 ## Verify vs release builds and environment variables
 
 Use `--verify --emit-llvm` to inspect allocation frames and source sites. Release IR omits frame calls and passes null for diagnostic-only sites.

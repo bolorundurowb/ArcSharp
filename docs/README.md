@@ -103,6 +103,7 @@ for supported constructs and known issues.
 - [Compiler server](features/compiler-server.md)
 - [Shared CI checks](features/shared-ci-checks.md)
 - [Runtime object cache](features/runtime-object-cache.md)
+- [Smaller native binaries](features/link-size.md)
 - [Parallel verification](features/parallel-verify.md)
 - [Inline runtime checks](features/inline-runtime-checks.md)
 - [Debug information and allocation stacks](features/debug-information.md)

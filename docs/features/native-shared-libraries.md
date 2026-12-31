@@ -55,7 +55,7 @@ Supported parameter types are `sbyte`, `byte`, `short`, `ushort`, `int`, `uint`,
 - Invalid signatures, non-static or generic methods, `ref`/`out`/`in`/`params` parameters, `CallConvs`, or missing/invalid `EntryPoint` names report `ARC2019`. The `arc_` and `ARCSHARP_` prefixes are reserved.
 - Duplicate `EntryPoint` names report `ARC2020`.
 - When a library has one or more exports, the compiler writes a C header `<base>.h` containing `extern "C"` declarations, and `ArcSharp.Sdk` copies it to the output directory.
-- Internal ArcSharp symbols and runtime functions are hidden from the public symbol table (`dllexport` only on Windows; `-fvisibility=hidden` and hidden LLVM visibility on Linux and macOS).
+- Internal ArcSharp symbols and runtime functions are hidden from the public symbol table (`dllexport` only on Windows; `-fvisibility=hidden` for the runtime on Linux and macOS). Generated symbols have internal linkage on every platform; see [Smaller native binaries](link-size.md).
 
 ## Runtime boundary
 
